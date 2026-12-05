@@ -158,6 +158,9 @@ All of it is an enhancement: content is visible without JS, and none of it runs 
 - Blocks that start below the fold get `.rv`, then `.rv-in` as they scroll in (fade and
   rise 12px, once). `backwards` fill only, so hover transforms still work afterwards.
 - The rail's `.toc-marker` slides to the active entry.
+- The theme switch grows the new theme as a circle from the toggle (a view transition,
+  `toggleTheme()`), with `.theme-switching` turning colour transitions off while it runs;
+  the sun and moon cross-fade with a turn. Instant without `startViewTransition`.
 - Home: the progress ring counts up, read stops on the map fill in order, cards stagger in;
   the hero network animates (still frame under reduced motion).
 - Maths and tables that scroll sideways fade the edge with more behind it (`.xs-l`/`.xs-r`,

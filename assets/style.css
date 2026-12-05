@@ -324,6 +324,24 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
 .tb-btn:hover { border-color: var(--accent-bd); color: var(--accent); }
 .tb-btn svg { width: 13px; height: 13px; }
 .tb-btn[hidden] { display: none; }
+/* Theme toggle: sun and moon share one cell and cross-fade with a turn, showing the theme
+   you would switch to (moon in light, sun in dark). The switch itself is a circle growing
+   from this button (toggleTheme in app.js). */
+#theme-toggle { display: inline-grid; place-items: center; overflow: hidden; }
+#theme-toggle .theme-ico {
+  grid-area: 1 / 1;
+  transition: transform .45s var(--ease), opacity .3s var(--ease);
+}
+.ti-sun { opacity: 0; transform: rotate(-90deg) scale(.5); }
+[data-theme="dark"] .ti-sun { opacity: 1; transform: none; }
+[data-theme="dark"] .ti-moon { opacity: 0; transform: rotate(90deg) scale(.5); }
+/* During the circular reveal, colour fades on large surfaces would run again inside the
+   new snapshot; only the toggle's icons keep their transition. */
+.theme-switching *:not(.theme-ico),
+.theme-switching *::before,
+.theme-switching *::after { transition: none !important; }
+::view-transition-old(root),
+::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 .tb-read-btn.tb-read-done { background: var(--green-bg); border-color: var(--green-bd); color: var(--green); }
 .tb-read-btn:not(.tb-read-done) svg { opacity: .55; }
 

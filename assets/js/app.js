@@ -811,18 +811,42 @@ function resetCode(runnerId) {
 
 /* ═══════════════ THEME / CHROME ═══════════════ */
 
+/* The toggle's sun and moon swap by CSS from data-theme (style.css §3), so this only
+   sets the attribute and the label. */
 function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
-  const use = $('#theme-icon use');
-  if (use) use.setAttribute('href', theme === 'dark' ? '#i-sun' : '#i-moon');
+  const label = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+  $('#theme-toggle')?.setAttribute('aria-label', label);
+  $('#theme-toggle')?.setAttribute('title', label);
   window.__cmSyncTheme?.();
   if (window.Prism?.highlightAll) window.Prism.highlightAll();
 }
 
+/* The new theme grows as a circle from the toggle (a view transition clipping the new
+   snapshot). Instant under reduced motion or without startViewTransition. While it runs,
+   .theme-switching turns off the colour transitions, which would otherwise fade the
+   colours a second time inside the circle. Same feel as SQL Atlas. */
+let themeVT = null;
 function toggleTheme() {
   const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-  store.set(THEME_KEY, next);
-  applyTheme(next);
+  const commit = () => { store.set(THEME_KEY, next); applyTheme(next); };
+  const btn = $('#theme-toggle');
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reduced || !document.startViewTransition || !btn) return commit();
+
+  const box = btn.getBoundingClientRect();
+  const x = box.left + box.width / 2, y = box.top + box.height / 2;
+  const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const root = document.documentElement;
+  root.classList.add('theme-switching');
+  const vt = themeVT = document.startViewTransition(commit);
+  vt.ready
+    .then(() => root.animate(
+      { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+      { duration: 480, easing: 'cubic-bezier(.22, .61, .36, 1)', pseudoElement: '::view-transition-new(root)' }))
+    .catch(() => {});   // a skipped transition still commits the change
+  const done = () => { if (themeVT === vt) { themeVT = null; root.classList.remove('theme-switching'); } };
+  vt.finished.then(done, done);
 }
 
 function toggleSidebar() {
