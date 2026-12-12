@@ -77,7 +77,10 @@
 <tr><td>Non-normal / ordinal, 2 groups</td><td>Mann-Whitney U</td><td>None parametric</td></tr>
 <tr><td>Linear relationship between 2 vars</td><td>Pearson correlation</td><td>Normality, linearity</td></tr>
 <tr><td>Rank-based correlation</td><td>Spearman</td><td>Monotonic relationship</td></tr>
-<tr><td>Paired samples</td><td>Paired t-test / Wilcoxon</td><td>Before/after same subjects</td></tr></table></div>
+<tr><td>Paired samples</td><td>Paired t-test / Wilcoxon</td><td>Before/after same subjects</td></tr></table>
+<div class="card-body" style="margin-top:10px"><strong>Where the t in t-test comes from.</strong> The statistic is the observed difference divided by its <em>estimated</em> standard error:</div>
+<div class="formula math-formula">$$t = \frac{\bar{x} - \mu_0}{s/\sqrt{n}} \qquad\qquad t_{\text{Welch}} = \frac{\bar{x}_1 - \bar{x}_2}{\sqrt{s_1^2/n_1 + s_2^2/n_2}}$$</div>
+<div class="card-body" style="margin-top:8px">Because s is estimated from the same data, the statistic follows a Student's t distribution (Probability Theory covers why) rather than a normal: n − 1 degrees of freedom for one sample or paired differences, n₁ + n₂ − 2 for Student's pooled test, and a Welch–Satterthwaite estimate for Welch's, usually fractional. A z-test — compare against 1.96 — is fine when σ is genuinely known or n runs to the hundreds: the t cut-off is 2.045 at n = 30 and 1.984 at n = 100. That is why large A/B tests on conversion rates are run as z-tests.</div></div>
 
 <div class="card cr"><div class="card-title">Mistakes that invalidate real experiments</div>
 <ul class="bul">
