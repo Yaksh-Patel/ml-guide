@@ -83,6 +83,18 @@ f'(x) &= \lim_{h \to 0} \frac{f(x+h) - f(x)}{h} \\
 </svg></div>
 </div>
 
+<div class="card cb"><div class="card-title">The Jacobian: the chain rule for layers with many outputs</div>
+<div class="card-body">A layer maps a vector to a vector, so one gradient is not enough. For f : ℝⁿ → ℝᵐ the <strong>Jacobian</strong> is the m × n matrix of every first partial derivative. Row i is the gradient of output i; column j says how every output moves when you nudge input j. The gradient is the special case m = 1: a Jacobian with a single row.</div>
+<div class="formula math-formula">$$J_{ij} = \frac{\partial f_i}{\partial x_j} \qquad\qquad J_{g \circ f}(x) = J_g\big(f(x)\big)\, J_f(x)$$</div>
+<div class="card-body" style="margin-top:8px">The second formula is the chain rule from the card above, done properly: the derivative of a composition is the <strong>product of the Jacobians</strong> along the path, and the shapes line up the way matrix shapes have to.</div>
+<div class="box mem"><div class="bl">worked — the softmax Jacobian, and why softmax and cross-entropy are fused</div>
+<p>Softmax turns logits z into probabilities p, and every output depends on every input: ∂pᵢ/∂zⱼ = pᵢ(δᵢⱼ − pⱼ), which is J = diag(p) − ppᵀ. For z = (1, 2, 3), p = (0.090, 0.245, 0.665) and</p>
+<div class="formula math-formula">$$J = \begin{bmatrix} 0.082 & -0.022 & -0.060 \\ -0.022 & 0.185 & -0.163 \\ -0.060 & -0.163 & 0.223 \end{bmatrix}$$</div>
+<p style="margin-top:8px">Every row sums to zero: raising all logits by the same amount changes nothing, which is the same fact the log-sum-exp trick relies on. Now take cross-entropy with the true class 3, L = −log p₃, so ∂L/∂p = (0, 0, −1/0.665). Push that row vector through the Jacobian and the result collapses to <strong>p − y = (0.090, 0.245, −0.335)</strong>. That clean answer is why every framework fuses the two into one op: the 3 × 3 matrix is never needed, only its product with one vector.</p></div>
+<div class="card-body" style="margin-top:8px"><strong>Why autodiff never builds the matrix.</strong> An elementwise activation over 4,096 units has a 4,096 × 4,096 Jacobian: 16,777,216 entries, all zero off the diagonal. Backprop instead carries one row vector vᵀ = ∂L/∂(output) and asks each op for vᵀJ directly; for ReLU that is v times a 0/1 mask, 4,096 multiplications.</div>
+<div class="formula math-formula">$$\underbrace{v^{T} J}_{\text{reverse mode (backprop)}} \qquad\qquad \underbrace{J\,u}_{\text{forward mode}}$$</div>
+<div class="card-body" style="margin-top:8px">Reverse mode costs one backward pass per <em>output</em>; forward mode one pass per <em>input</em> direction. Training has one output (a scalar loss) and billions of inputs (the weights), so reverse mode gives the whole gradient in a single pass. That asymmetry is the reason backprop is reverse mode. Asking a framework for the full Jacobian (<code>torch.autograd.functional.jacobian</code>, <code>jax.jacrev</code>) costs one vector-Jacobian product per output row, which is why it is slow and rarely what you want.</div></div>
+
 <div class="g2">
 <div class="card ca"><div class="card-title">Convexity: whether "the" minimum exists</div>
 <div class="card-body">A convex function has exactly one basin. Any local minimum is the global one, so gradient descent cannot get stuck in a bad place — only converge slowly.</div>
@@ -100,6 +112,120 @@ f'(x) &= \lim_{h \to 0} \frac{f(x+h) - f(x)}{h} \\
 <div class="card-body" style="margin-top:8px">This is also the honest answer to "why not use second-order methods": you cannot afford them, and the diagonal approximation captures most of the benefit.</div></div>
 </div>
 
+<div class="card cp"><div class="card-title">Reading the Hessian: minimum, maximum or saddle</div>
+<div class="card-body">At a critical point the gradient is zero, so it can no longer tell you anything. The Hessian can. Each of its eigenvalues is the curvature along the matching eigenvector u: step a distance t that way and the function changes by ½λt², up if λ &gt; 0, down if λ &lt; 0.</div>
+<div class="formula math-formula">$$f(x^* + t\,u) \approx f(x^*) + \tfrac{1}{2}\,t^2\, u^{T} \nabla^2 f(x^*)\, u = f(x^*) + \tfrac{1}{2}\,\lambda\, t^2$$</div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>Hessian eigenvalues</th><th>The point is</th><th>Example at the origin</th><th>Eigenvalues there</th></tr>
+<tr><td>all positive</td><td><strong>local minimum</strong>: curves up in every direction</td><td>x² + y²</td><td>2, 2</td></tr>
+<tr><td>all negative</td><td><strong>local maximum</strong></td><td>−x² − y²</td><td>−2, −2</td></tr>
+<tr><td>mixed signs</td><td><strong>saddle</strong>: up along one direction, down along another</td><td>x² − y²</td><td>2, −2</td></tr>
+<tr><td>some zero, the rest one sign</td><td><strong>inconclusive</strong>: higher-order terms decide</td><td>x² + y⁴ (a minimum) and x² + y³ (not one)</td><td>2, 0 for both</td></tr>
+</table>
+<div class="box warn"><div class="bl">worked — a positive diagonal is not a minimum</div>
+<p>Take f = x² + 4xy + y². Both diagonal entries of its Hessian are 2, so each axis on its own curves upward, and it is tempting to call the origin a minimum. The eigenvalues of [[2, 4], [4, 2]] are <strong>6 and −2</strong>, so it is a saddle. Walk along u = (1, −1)/√2 and f = −t²: −1 at t = 1, −4 at t = 2. Check the eigenvalues (for a 2 × 2, a negative determinant, here 4 − 16 = −12, is enough), never the diagonal.</p></div>
+<div class="card-body" style="margin-top:8px">Two places this shows up in training. In a network with a billion parameters, one negative eigenvalue among a billion makes a critical point a saddle, which is the precise form of "most critical points are saddles" above. And at a minimum, the ratio of the largest to the smallest eigenvalue (the <strong>condition number</strong>) is the ravine the second-order card describes: the larger it is, the more gradient descent zig-zags across the steep direction while crawling along the flat one.</div></div>
+
+<div class="card cg"><div class="card-title">Convex sets, and when a local minimum is guaranteed to be global</div>
+<div class="card-body">The convexity card above is about the function. The guarantee also needs the <strong>feasible set</strong>, the region you are allowed to search, to be convex. A set is convex if the straight segment between any two of its points stays inside it; a function is convex if the chord between any two points on its graph never dips below the graph.</div>
+<div class="formula math-formula">$$x, y \in C,\ \theta \in [0,1] \;\Rightarrow\; \theta x + (1-\theta)\, y \in C \qquad\qquad f\big(\theta x + (1-\theta)\, y\big) \le \theta f(x) + (1-\theta) f(y)$$</div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>Convex sets</th><th>Not convex</th></tr>
+<tr><td>a half-space aᵀx ≤ b: any single linear constraint</td><td>a ring 1 ≤ ‖x‖ ≤ 2: the segment across the hole leaves it</td></tr>
+<tr><td>a norm ball ‖w‖ ≤ t: the L2 disc of ridge, the L1 diamond of lasso</td><td>the sphere ‖w‖ = 1: the midpoint of w and −w is 0</td></tr>
+<tr><td>a polyhedron (an intersection of half-spaces), so every linear-programming feasible set</td><td>two disjoint intervals [0, 1] ∪ [2, 3]</td></tr>
+<tr><td>the probability simplex: p ≥ 0, Σp = 1</td><td>integer points such as {0, 1}ⁿ, which is why integer programming is hard</td></tr>
+<tr><td>positive semi-definite matrices: covariances, kernel matrices</td><td>matrices of rank at most k, the set low-rank factorisation searches</td></tr>
+</table>
+<div class="card-body" style="margin-top:10px"><strong>Jensen's inequality</strong> is the chord condition stated for averages: for convex f, f(E[X]) ≤ E[f(X)]. With f = x² and X equally likely to be 0 or 4, f(E[X]) = f(2) = 4 while E[f(X)] = (0 + 16)/2 = 8. The gap of 4 is exactly Var(X), which is the familiar E[X²] ≥ (E[X])². Run the same inequality on the concave log and you get log E[·] ≥ E[log ·], the step that produces the ELBO in variational inference.</div>
+<div class="box ideal"><div class="bl">the guarantee</div>
+<p>Minimise a convex function over a convex set and <strong>every local minimum is a global minimum</strong>; the set of minimisers is itself convex, so if two points tie, the whole segment between them ties too. Make the function <strong>strictly</strong> convex and there is <em>at most one</em> minimiser. "At most" matters: eˣ is strictly convex and never attains a minimum, and unregularised logistic regression on separable data is the same story, with weights that grow forever.</p></div>
+<div class="card-body" style="margin-top:8px">You rarely prove convexity from the definition. You build the objective from pieces whose convexity is known, using operations that preserve it:</div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>Operation that preserves convexity</th><th>Where it does the work in ML</th></tr>
+<tr><td>non-negative weighted sum</td><td>a loss summed over examples, plus λ times a penalty</td></tr>
+<tr><td>composition with an affine map, f(Aw + b)</td><td>any convex loss of the linear score wᵀx: squared error, log(1 + e<sup>−y·wᵀx</sup>)</td></tr>
+<tr><td>pointwise maximum</td><td>hinge loss max(0, 1 − y·wᵀx); the L1 norm, a max of linear functions</td></tr>
+<tr><td>a convex, non-decreasing function of a convex function</td><td>log-sum-exp of affine scores, the multinomial logistic loss</td></tr>
+<tr><td>intersection (for sets)</td><td>several constraints imposed at once</td></tr>
+</table>
+<div class="card-body" style="margin-top:10px">Products, ratios and minimums do not preserve it, and neither does stacking two layers with a nonlinearity between them, because the output then depends on products of weights. Applied to the models in the list above:</div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>Objective</th><th>Convex in the weights?</th><th>Why, and what follows</th></tr>
+<tr><td><strong>Least squares</strong></td><td>yes; strictly only if X has full column rank</td><td>affine map, then a square. With perfectly collinear features many weight vectors tie</td></tr>
+<tr><td><strong>Ridge</strong></td><td>strictly, for any λ &gt; 0</td><td>the penalty adds 2λI to the Hessian, so every eigenvalue is at least 2λ: always one answer</td></tr>
+<tr><td><strong>Logistic regression</strong></td><td>yes</td><td>log(1 + e<sup>−z</sup>) is convex, composed with an affine map. Needs a penalty to have a minimiser on separable data</td></tr>
+<tr><td><strong>Lasso</strong></td><td>yes, not strictly</td><td>the L1 norm is a max of linear functions. With more features than rows, several solutions can tie</td></tr>
+<tr><td><strong>SVM (hinge + L2)</strong></td><td>strictly, in w</td><td>hinge is a max of two affine functions; the L2 term makes it strict</td></tr>
+<tr><td><strong>Neural network</strong></td><td>no</td><td>swapping hidden units gives the same loss at two different weight vectors, and the midpoint between them is worse (worked below)</td></tr>
+<tr><td><strong>k-means</strong></td><td>no</td><td>cluster assignments are discrete; different seeds land in different local optima, hence <code>n_init</code> and k-means++</td></tr>
+</table>
+<div class="box mem"><div class="bl">worked — why no network's loss is convex</div>
+<p>Fit y = |x| on x ∈ {−2, −1, 1, 2} with two ReLU units, f(x) = v₁·ReLU(a₁x) + v₂·ReLU(a₂x). The weights (a₁, a₂, v₁, v₂) = (1, −1, 1, 1) fit exactly: MSE 0. Swap the two units, (−1, 1, 1, 1): also MSE 0. The midpoint (0, 0, 1, 1) predicts 0 everywhere, <strong>MSE 2.5</strong>. Convexity would require the midpoint's loss to be at most the average of 0 and 0. Every network with interchangeable hidden units has this symmetry, so no amount of data makes its loss convex.</p></div></div>
+
+<div class="card cb"><div class="card-title">Lagrange multipliers: optimising along a constraint</div>
+<div class="card-body">Many ML problems read "minimise this, but only over points that satisfy that": a unit-length direction, a weight budget, probabilities that sum to one. Setting ∇f = 0 no longer works, because the unconstrained minimum is usually not on the constraint.</div>
+<div class="card-body" style="margin-top:8px"><strong>The geometry.</strong> Walk along the constraint surface g(x) = c. As long as ∇f has any component along the surface, you can slide that way and lower f. You stop when it has none: when ∇f is perpendicular to the surface, which means parallel to ∇g. In contour terms, the lowest contour of f you can reach just <strong>touches</strong> the constraint, tangent to it. The Lagrangian packages that condition, plus the constraint itself, as one stationary point:</div>
+<div class="formula math-formula">$$\mathcal{L}(x,\lambda) = f(x) - \lambda\,\big(g(x) - c\big) \qquad \nabla_x \mathcal{L} = 0 \;\Leftrightarrow\; \nabla f = \lambda\, \nabla g \qquad \frac{\partial \mathcal{L}}{\partial \lambda} = 0 \;\Leftrightarrow\; g(x) = c$$</div>
+<div class="box mem"><div class="bl">worked — minimise x² + 2y² subject to x + y = 3</div>
+<p>∇f = (2x, 4y) and ∇g = (1, 1). Parallel means 2x = λ and 4y = λ, so x = λ/2 and y = λ/4. The constraint gives 3λ/4 = 3, so <strong>λ = 4, (x, y) = (2, 1), f = 6</strong>. Numerical check: substitute y = 3 − x and scan x on a fine grid; the minimum sits at x = 2.000 with f = 6.000.</p>
+<p style="margin-top:8px"><strong>What λ means.</strong> Relax the constraint to x + y = 3.01 and the best f rises from 6 to 6.0401: a slope of 4.007, which is λ. The multiplier is the price of the constraint, the change in the optimum per unit of slack (exactly, f* = 2c²/3, whose derivative at c = 3 is 4). A multiplier near zero says the constraint is barely costing you anything.</p></div>
+<div class="anim-wrap"><div class="anim-title">Lagrange multipliers: the best reachable contour is tangent to the constraint</div>
+<svg viewBox="0 0 560 330" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
+<defs><marker id="lagr-ah0" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#5ba4fb"/></marker><marker id="lagr-ah1" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#f5a623"/></marker><marker id="lagr-ah2" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#f06767"/></marker></defs>
+<line x1="16.6" y1="172.0" x2="361.6" y2="172.0" stroke="#4e5a7a" stroke-width="1" stroke-linecap="round"/>
+<line x1="196.0" y1="305.4" x2="196.0" y2="20.2" stroke="#4e5a7a" stroke-width="1" stroke-linecap="round"/>
+<path d="M261.1,172.0 L261.0,170.4 L260.9,168.8 L260.7,167.2 L260.4,165.6 L260.1,164.0 L259.6,162.4 L259.1,160.9 L258.5,159.3 L257.9,157.8 L257.1,156.3 L256.3,154.8 L255.4,153.3 L254.5,151.8 L253.4,150.4 L252.3,149.0 L251.2,147.6 L249.9,146.3 L248.6,145.0 L247.3,143.7 L245.8,142.4 L244.3,141.2 L242.8,140.0 L241.2,138.9 L239.5,137.8 L237.8,136.8 L236.1,135.8 L234.2,134.8 L232.4,133.9 L230.5,133.0 L228.5,132.2 L226.5,131.4 L224.5,130.7 L222.5,130.0 L220.4,129.3 L218.2,128.8 L216.1,128.3 L213.9,127.8 L211.7,127.4 L209.5,127.0 L207.3,126.7 L205.1,126.4 L202.8,126.3 L200.5,126.1 L198.3,126.0 L196.0,126.0 L193.7,126.0 L191.5,126.1 L189.2,126.3 L186.9,126.4 L184.7,126.7 L182.5,127.0 L180.3,127.4 L178.1,127.8 L175.9,128.3 L173.8,128.8 L171.6,129.3 L169.5,130.0 L167.5,130.7 L165.5,131.4 L163.5,132.2 L161.5,133.0 L159.6,133.9 L157.8,134.8 L155.9,135.8 L154.2,136.8 L152.5,137.8 L150.8,138.9 L149.2,140.0 L147.7,141.2 L146.2,142.4 L144.7,143.7 L143.4,145.0 L142.1,146.3 L140.8,147.6 L139.7,149.0 L138.6,150.4 L137.5,151.8 L136.6,153.3 L135.7,154.8 L134.9,156.3 L134.1,157.8 L133.5,159.3 L132.9,160.9 L132.4,162.4 L131.9,164.0 L131.6,165.6 L131.3,167.2 L131.1,168.8 L131.0,170.4 L130.9,172.0 L131.0,173.6 L131.1,175.2 L131.3,176.8 L131.6,178.4 L131.9,180.0 L132.4,181.6 L132.9,183.1 L133.5,184.7 L134.1,186.2 L134.9,187.7 L135.7,189.2 L136.6,190.7 L137.5,192.2 L138.6,193.6 L139.7,195.0 L140.8,196.4 L142.1,197.7 L143.4,199.0 L144.7,200.3 L146.2,201.6 L147.7,202.8 L149.2,204.0 L150.8,205.1 L152.5,206.2 L154.2,207.2 L155.9,208.2 L157.8,209.2 L159.6,210.1 L161.5,211.0 L163.5,211.8 L165.5,212.6 L167.5,213.3 L169.5,214.0 L171.6,214.7 L173.8,215.2 L175.9,215.7 L178.1,216.2 L180.3,216.6 L182.5,217.0 L184.7,217.3 L186.9,217.6 L189.2,217.7 L191.5,217.9 L193.7,218.0 L196.0,218.0 L198.3,218.0 L200.5,217.9 L202.8,217.7 L205.1,217.6 L207.3,217.3 L209.5,217.0 L211.7,216.6 L213.9,216.2 L216.1,215.7 L218.2,215.2 L220.4,214.7 L222.5,214.0 L224.5,213.3 L226.5,212.6 L228.5,211.8 L230.5,211.0 L232.4,210.1 L234.2,209.2 L236.1,208.2 L237.8,207.2 L239.5,206.2 L241.2,205.1 L242.8,204.0 L244.3,202.8 L245.8,201.6 L247.3,200.3 L248.6,199.0 L249.9,197.7 L251.2,196.4 L252.3,195.0 L253.4,193.6 L254.5,192.2 L255.4,190.7 L256.3,189.2 L257.1,187.7 L257.9,186.2 L258.5,184.7 L259.1,183.1 L259.6,181.6 L260.1,180.0 L260.4,178.4 L260.7,176.8 L260.9,175.2 L261.0,173.6 L261.1,172.0" fill="none" stroke="#5ba4fb" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
+<path d="M308.7,172.0 L308.6,169.2 L308.4,166.4 L308.1,163.7 L307.6,160.9 L307.0,158.2 L306.2,155.4 L305.3,152.7 L304.3,150.0 L303.2,147.4 L301.9,144.7 L300.5,142.2 L298.9,139.6 L297.3,137.1 L295.5,134.6 L293.6,132.2 L291.6,129.8 L289.4,127.4 L287.2,125.2 L284.8,122.9 L282.3,120.8 L279.7,118.7 L277.1,116.7 L274.3,114.7 L271.4,112.8 L268.4,111.0 L265.4,109.2 L262.2,107.5 L259.0,105.9 L255.7,104.4 L252.3,103.0 L248.9,101.7 L245.4,100.4 L241.8,99.2 L238.2,98.1 L234.5,97.1 L230.8,96.2 L227.1,95.4 L223.3,94.7 L219.4,94.1 L215.6,93.5 L211.7,93.1 L207.8,92.8 L203.9,92.5 L199.9,92.4 L196.0,92.3 L192.1,92.4 L188.1,92.5 L184.2,92.8 L180.3,93.1 L176.4,93.5 L172.6,94.1 L168.7,94.7 L164.9,95.4 L161.2,96.2 L157.5,97.1 L153.8,98.1 L150.2,99.2 L146.6,100.4 L143.1,101.7 L139.7,103.0 L136.3,104.4 L133.0,105.9 L129.8,107.5 L126.6,109.2 L123.6,111.0 L120.6,112.8 L117.7,114.7 L114.9,116.7 L112.3,118.7 L109.7,120.8 L107.2,122.9 L104.8,125.2 L102.6,127.4 L100.4,129.8 L98.4,132.2 L96.5,134.6 L94.7,137.1 L93.1,139.6 L91.5,142.2 L90.1,144.7 L88.8,147.4 L87.7,150.0 L86.7,152.7 L85.8,155.4 L85.0,158.2 L84.4,160.9 L83.9,163.7 L83.6,166.4 L83.4,169.2 L83.3,172.0 L83.4,174.8 L83.6,177.6 L83.9,180.3 L84.4,183.1 L85.0,185.8 L85.8,188.6 L86.7,191.3 L87.7,194.0 L88.8,196.6 L90.1,199.3 L91.5,201.8 L93.1,204.4 L94.7,206.9 L96.5,209.4 L98.4,211.8 L100.4,214.2 L102.6,216.6 L104.8,218.8 L107.2,221.1 L109.7,223.2 L112.3,225.3 L114.9,227.3 L117.7,229.3 L120.6,231.2 L123.6,233.0 L126.6,234.8 L129.8,236.5 L133.0,238.1 L136.3,239.6 L139.7,241.0 L143.1,242.3 L146.6,243.6 L150.2,244.8 L153.8,245.9 L157.5,246.9 L161.2,247.8 L164.9,248.6 L168.7,249.3 L172.6,249.9 L176.4,250.5 L180.3,250.9 L184.2,251.2 L188.1,251.5 L192.1,251.6 L196.0,251.7 L199.9,251.6 L203.9,251.5 L207.8,251.2 L211.7,250.9 L215.6,250.5 L219.4,249.9 L223.3,249.3 L227.1,248.6 L230.8,247.8 L234.5,246.9 L238.2,245.9 L241.8,244.8 L245.4,243.6 L248.9,242.3 L252.3,241.0 L255.7,239.6 L259.0,238.1 L262.2,236.5 L265.4,234.8 L268.4,233.0 L271.4,231.2 L274.3,229.3 L277.1,227.3 L279.7,225.3 L282.3,223.2 L284.8,221.1 L287.2,218.8 L289.4,216.6 L291.6,214.2 L293.6,211.8 L295.5,209.4 L297.3,206.9 L298.9,204.4 L300.5,201.8 L301.9,199.3 L303.2,196.6 L304.3,194.0 L305.3,191.3 L306.2,188.6 L307.0,185.8 L307.6,183.1 L308.1,180.3 L308.4,177.6 L308.6,174.8 L308.7,172.0" fill="none" stroke="#5ba4fb" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<path d="M355.3,172.0 L355.3,168.1 L355.0,164.1 L354.5,160.2 L353.8,156.3 L352.9,152.4 L351.9,148.6 L350.6,144.7 L349.2,140.9 L347.5,137.2 L345.7,133.5 L343.7,129.8 L341.6,126.2 L339.2,122.6 L336.7,119.1 L334.0,115.7 L331.1,112.3 L328.1,109.0 L324.9,105.8 L321.6,102.6 L318.1,99.6 L314.4,96.6 L310.6,93.7 L306.7,90.9 L302.6,88.3 L298.4,85.7 L294.1,83.2 L289.7,80.8 L285.1,78.6 L280.4,76.4 L275.7,74.4 L270.8,72.5 L265.9,70.7 L260.8,69.1 L255.7,67.5 L250.5,66.1 L245.2,64.8 L239.9,63.7 L234.5,62.7 L229.1,61.8 L223.7,61.0 L218.2,60.4 L212.7,59.9 L207.1,59.6 L201.6,59.4 L196.0,59.3 L190.4,59.4 L184.9,59.6 L179.3,59.9 L173.8,60.4 L168.3,61.0 L162.9,61.8 L157.5,62.7 L152.1,63.7 L146.8,64.8 L141.5,66.1 L136.3,67.5 L131.2,69.1 L126.1,70.7 L121.2,72.5 L116.3,74.4 L111.6,76.4 L106.9,78.6 L102.3,80.8 L97.9,83.2 L93.6,85.7 L89.4,88.3 L85.3,90.9 L81.4,93.7 L77.6,96.6 L73.9,99.6 L70.4,102.6 L67.1,105.8 L63.9,109.0 L60.9,112.3 L58.0,115.7 L55.3,119.1 L52.8,122.6 L50.4,126.2 L48.3,129.8 L46.3,133.5 L44.5,137.2 L42.8,140.9 L41.4,144.7 L40.1,148.6 L39.1,152.4 L38.2,156.3 L37.5,160.2 L37.0,164.1 L36.7,168.1 L36.7,172.0 L36.7,175.9 L37.0,179.9 L37.5,183.8 L38.2,187.7 L39.1,191.6 L40.1,195.4 L41.4,199.3 L42.8,203.1 L44.5,206.8 L46.3,210.5 L48.3,214.2 L50.4,217.8 L52.8,221.4 L55.3,224.9 L58.0,228.3 L60.9,231.7 L63.9,235.0 L67.1,238.2 L70.4,241.4 L73.9,244.4 L77.6,247.4 L81.4,250.3 L85.3,253.1 L89.4,255.7 L93.6,258.3 L97.9,260.8 L102.3,263.2 L106.9,265.4 L111.6,267.6 L116.3,269.6 L121.2,271.5 L126.1,273.3 L131.2,274.9 L136.3,276.5 L141.5,277.9 L146.8,279.2 L152.1,280.3 L157.5,281.3 L162.9,282.2 L168.3,283.0 L173.8,283.6 L179.3,284.1 L184.9,284.4 L190.4,284.6 L196.0,284.7 L201.6,284.6 L207.1,284.4 L212.7,284.1 L218.2,283.6 L223.7,283.0 L229.1,282.2 L234.5,281.3 L239.9,280.3 L245.2,279.2 L250.5,277.9 L255.7,276.5 L260.8,274.9 L265.9,273.3 L270.8,271.5 L275.7,269.6 L280.4,267.6 L285.1,265.4 L289.7,263.2 L294.1,260.8 L298.4,258.3 L302.6,255.7 L306.7,253.1 L310.6,250.3 L314.4,247.4 L318.1,244.4 L321.6,241.4 L324.9,238.2 L328.1,235.0 L331.1,231.7 L334.0,228.3 L336.7,224.9 L339.2,221.4 L341.6,217.8 L343.7,214.2 L345.7,210.5 L347.5,206.8 L349.2,203.1 L350.6,199.3 L351.9,195.4 L352.9,191.6 L353.8,187.7 L354.5,183.8 L355.0,179.9 L355.3,175.9 L355.3,172.0" fill="none" stroke="#5ba4fb" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
+<path d="M186.8,24.8 L407.6,245.6" fill="none" stroke="#22d3a0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="290.8" y1="123.2" x2="351.4" y2="62.6" stroke="#5ba4fb" stroke-width="2.0" stroke-linecap="round" marker-end="url(#lagr-ah0)"/>
+<line x1="290.8" y1="123.2" x2="301.7" y2="112.3" stroke="#f5a623" stroke-width="2.8" stroke-linecap="round" marker-end="url(#lagr-ah1)"/>
+<circle cx="288.0" cy="126.0" r="4" fill="#f5a623"/>
+<line x1="356.9" y1="192.0" x2="371.9" y2="195.6" stroke="#f06767" stroke-width="2.0" stroke-linecap="round" marker-end="url(#lagr-ah2)"/>
+<circle cx="353.1" cy="191.1" r="4" fill="#f06767"/>
+<text x="205.2" y="31.7" fill="#22d3a0" font-size="10" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">x + y = 3</text>
+<text x="161.5" y="152.7" fill="#8e97b8" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">f = 2</text>
+<text x="126.6" y="95.2" fill="#5ba4fb" font-size="10" text-anchor="middle" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">f = 6</text>
+<text x="69.4" y="81.7" fill="#8e97b8" font-size="9" text-anchor="end" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">f = 12</text>
+<text x="362.2" y="57.8" fill="#5ba4fb" font-size="9" text-anchor="start" font-family="JetBrains Mono" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">∇f = (4, 4)</text>
+<text x="362.2" y="70.8" fill="#f5a623" font-size="9" text-anchor="start" font-family="JetBrains Mono" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">∇g = (1, 1)</text>
+<text x="362.2" y="83.8" fill="#f5a623" font-size="9" text-anchor="start" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">both at the tangent point (2, 1)</text>
+<text x="367.1" y="170.1" fill="#f06767" font-size="9" text-anchor="start" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">crossing: ∇f not parallel,</text>
+<text x="367.1" y="182.1" fill="#f06767" font-size="9" text-anchor="start" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">slide along the line to go lower</text>
+<text x="280.0" y="322.0" fill="#e6e9f4" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Optimum where a contour touches the constraint: ∇f = λ∇g, here λ = 4</text>
+</svg></div>
+<div class="box warn"><div class="bl">necessary, not sufficient</div>
+<p>The Lagrange conditions find every <em>candidate</em>: constrained minima, maxima and saddles alike. When the objective and the feasible set are convex, the candidate is the answer. Otherwise, evaluate the candidates and compare. Sign conventions also vary (f − λg and f + λg both appear in textbooks), which flips the sign of λ but not its meaning as a price.</p></div></div>
+
+<div class="card cp"><div class="card-title">Inequality constraints: KKT conditions and the dual problem</div>
+<div class="card-body">Most ML constraints are inequalities: margin ≥ 1, ‖w‖ ≤ t, p ≥ 0. Write each as hᵢ(x) ≤ 0 and give it a multiplier μᵢ that must be non-negative. A solution of a well-behaved problem satisfies the <strong>Karush–Kuhn–Tucker (KKT)</strong> conditions:</div>
+<div class="formula math-formula">$$\begin{aligned}
+\nabla f(x) + \textstyle\sum_i \mu_i \nabla h_i(x) &= 0 && \text{stationarity} \\
+h_i(x) &\le 0 && \text{primal feasibility} \\
+\mu_i &\ge 0 && \text{dual feasibility} \\
+\mu_i\, h_i(x) &= 0 && \text{complementary slackness}
+\end{aligned}$$</div>
+<div class="card-body" style="margin-top:8px"><strong>Complementary slackness is the one that earns its keep.</strong> For every constraint, either it is active (h = 0, the solution is pressed against it, and μ can be positive) or it is slack (h &lt; 0, the constraint is irrelevant, and its multiplier is exactly zero). Never both slack and priced. That single line is where SVM support vectors come from.</div>
+<div class="box mem"><div class="bl">worked — the same problem, as an inequality</div>
+<p>Minimise x² + 2y² subject to x + y ≥ 3, written h = 3 − x − y ≤ 0. The unconstrained minimum (0, 0) is infeasible, so the constraint must be active: the answer is again (2, 1) with <strong>μ = 4 &gt; 0</strong>. Loosen it to x + y ≥ −1 and (0, 0) is feasible; the constraint is slack, <strong>μ = 0</strong>, and the answer is (0, 0) with f = 0. Complementary slackness is what chooses between the two cases.</p></div>
+<div class="card-body" style="margin-top:8px"><strong>The dual problem.</strong> Minimise the Lagrangian over x for a fixed μ and you get the dual function q(μ). For any μ ≥ 0 it is a lower bound on the true optimum p*, convex problem or not (<strong>weak duality</strong>). The dual problem asks for the best such bound:</div>
+<div class="formula math-formula">$$q(\mu) = \min_x \Big( f(x) + \textstyle\sum_i \mu_i h_i(x) \Big) \le p^* \quad \text{for every } \mu \ge 0 \qquad\qquad d^* = \max_{\mu \ge 0}\, q(\mu) \le p^*$$</div>
+<div class="card-body" style="margin-top:8px">When the problem is convex and <strong>Slater's condition</strong> holds (some point satisfies every inequality strictly), the bound is tight: d* = p*, <strong>strong duality</strong>. Then you can solve whichever side is easier and read the other off the KKT conditions.</div>
+<div class="box mem"><div class="bl">worked — the dual of the example</div>
+<p>L = x² + 2y² + μ(3 − x − y). Minimising over x and y gives x = μ/2, y = μ/4, so q(μ) = 3μ − 3μ²/8. Any μ gives a bound: q(2) = 4.5 ≤ 6. Maximising, q′(μ) = 3 − 3μ/4 = 0 at μ = 4, and <strong>q(4) = 6 = p*</strong>. The gap is zero, as Slater promises: the problem is convex and (5, 5) is strictly feasible. The dual's maximiser is the multiplier from the primal.</p></div>
+<div class="card-body" style="margin-top:8px">Why bother with the dual at all? Because sometimes it is the simpler problem, with fewer variables or a structure the primal hides. Where that pays off in ML:</div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>Problem</th><th>Constraint</th><th>What the multipliers give you</th></tr>
+<tr><td><strong>SVM</strong></td><td>yᵢ(wᵀxᵢ + b) ≥ 1, one per point</td><td>the dual in αᵢ touches the data only through inner products xᵢᵀxⱼ, which is the kernel trick; complementary slackness makes αᵢ = 0 for every point off the margin, which is what support vectors are. Derived in 14 Support Vector Machines</td></tr>
+<tr><td><strong>PCA</strong></td><td>maximise wᵀΣw subject to ‖w‖ = 1</td><td>stationarity gives Σw = λw, the eigenvalue equation, and the variance captured equals λ, so take the largest. For Σ = [[2, 1], [1, 2]]: λ = 3 along (1, 1)/√2, matching a brute-force scan of the unit circle</td></tr>
+<tr><td><strong>Ridge and lasso</strong></td><td>constraint form ‖w‖² ≤ t (or ‖w‖₁ ≤ t)</td><td>the penalty form's λ is the KKT multiplier of the budget t, so every t has a matching λ. In 1-D: minimise (w − 3)² with w² ≤ 1 gives w = 1 and μ = 2; the penalty form (w − 3)² + 2w² gives w = 3/(1 + 2) = 1, the same point</td></tr>
+<tr><td><strong>Maximum entropy</strong></td><td>Σpᵢ = 1 and a fixed expected value ΣpᵢEᵢ</td><td>stationarity gives pᵢ ∝ e<sup>−βEᵢ</sup>, the softmax (Gibbs) form, with β the multiplier. Softmax and logistic regression are maximum-entropy models</td></tr>
+<tr><td><strong>Constrained training</strong></td><td>a fairness metric or a safety cost ≤ a budget</td><td>Lagrangian relaxation: train on loss + μ · violation and raise μ while the constraint is broken, which is dual ascent on μ</td></tr>
+</table>
+<div class="box warn"><div class="bl">non-convex problems</div>
+<p>Weak duality always holds, so the dual still gives a valid lower bound, but the gap can be positive and the dual's answer need not be feasible. The reverse trap exists too: PCA's feasible set, the unit sphere, is <em>not</em> convex, yet PCA is solved exactly, through the eigendecomposition. Non-convex does not mean unsolvable; it means you need a structure other than convexity to trust the answer.</p></div></div>
+
 <div class="card cc"><div class="card-title">The tricks that actually come up</div>
 <table class="tbl">
 <tr><th>Trick</th><th>Why it exists</th></tr>
@@ -107,7 +233,7 @@ f'(x) &= \lim_{h \to 0} \frac{f(x+h) - f(x)}{h} \\
 <tr><td><strong>Optimise log-likelihood</strong></td><td>Turns a product of thousands of probabilities into a sum, which neither underflows nor loses precision. The argmax is unchanged because log is monotonic</td></tr>
 <tr><td><strong>Gradient clipping</strong></td><td>Rescale the gradient when its norm exceeds a threshold. Keeps the direction, bounds the step. Standard in RNN and transformer training</td></tr>
 <tr><td><strong>Numerical gradient check</strong></td><td>(f(x+ε) − f(x−ε)) / 2ε compared against your analytic gradient. The single best way to find a sign error in a custom layer</td></tr>
-<tr><td><strong>Jacobian</strong></td><td>Gradient generalised to vector-valued outputs. Autodiff computes Jacobian-vector products without ever materialising the matrix</td></tr>
+<tr><td><strong>Jacobian</strong></td><td>Gradient generalised to vector-valued outputs. Autodiff computes vector-Jacobian products (backprop) or Jacobian-vector products (forward mode) without ever materialising the matrix</td></tr>
 </table></div>
 
 <div class="card cr"><div class="card-title">Mistakes that produce plausible, wrong training</div>
@@ -117,6 +243,7 @@ f'(x) &= \lim_{h \to 0} \frac{f(x+h) - f(x)}{h} \\
 <li><strong>Treating the learning rate as a minor knob.</strong> It is the most consequential hyperparameter in deep learning by a wide margin. Too high and you bounce out of the basin; too low and you converge to the nearest mediocre point</li>
 <li><strong>Assuming a differentiable loss where there is none.</strong> Accuracy, F1 and AUC have zero gradient almost everywhere — you cannot optimise them directly. That is precisely why cross-entropy exists as a differentiable surrogate</li>
 <li><strong>Ignoring the ReLU kink.</strong> ReLU is not differentiable at exactly 0. Frameworks pick a subgradient (usually 0) and move on. It is harmless in practice, but claiming ReLU is differentiable everywhere is a quick way to look careless</li>
+<li><strong>Reading "convex" as "one well-defined answer".</strong> Convex guarantees that any minimum you find is global, not that there is exactly one, or any. Lasso with more features than rows can have several tied solutions with different non-zero sets, and unregularised logistic regression on separable data has no minimiser at all: the loss keeps falling as the weights grow. Uniqueness needs strict convexity, existence needs something like a penalty</li>
 </ul></div>
 
 <div class="card ca"><div class="card-title">Where this shows up in real systems</div>
@@ -130,12 +257,13 @@ f'(x) &= \lim_{h \to 0} \frac{f(x+h) - f(x)}{h} \\
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>The question is almost always the chain rule.</strong> Say that backpropagation is the chain rule applied to a computation graph, that the gradient is a product of local derivatives, and that being a product is exactly why deep networks vanish or explode. Then give the 0.25¹⁰ number — it converts a vague claim into a demonstration.</p>
 <p style="margin-top:8px"><strong>Expect:</strong> "Why not use Newton's method?" — The Hessian is n × n. Quote the number for a real model size and note that Adam approximates its diagonal for two extra vectors.</p>
+<p style="margin-top:8px"><strong>Expect:</strong> "What are the KKT conditions, and where do they show up?" — Stationarity, feasibility, non-negative multipliers, and complementary slackness: a constraint is either active or has a zero multiplier. Then cash it in: in the SVM dual that last condition makes αᵢ = 0 for every point off the margin, which is why only support vectors matter; and PCA is a Lagrange problem whose stationarity condition is the eigenvalue equation.</p>
 <p style="margin-top:8px"><strong>Also common:</strong> "Why can't we optimise accuracy directly?" — Zero gradient almost everywhere; cross-entropy is the differentiable surrogate.</p>
 <p style="margin-top:8px"><strong>Strong close:</strong> mention that you log the gradient norm during training and what each failure shape looks like. It signals you have debugged a real training run rather than read about one.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">Gradient descent from scratch on a convex problem, then the same gradient obtained by autodiff. Seeing the two agree is what makes backpropagation stop feeling like magic.</div>
+<div class="card-body">Gradient descent from scratch on a convex problem, then the same gradient obtained by autodiff. Seeing the two agree is what makes backpropagation stop feeling like magic. The last lines check two claims from above: the ridge objective's Hessian has only positive eigenvalues, so it is strictly convex, and the Lagrange example solves to (2, 1) with λ = 4.</div>
 <div class="code-runner" id="runner-calc" data-packages="numpy">
     <div class="code-runner-header">
       <span>Python · numpy</span>
@@ -169,7 +297,17 @@ for step in range(200):
 eps = 1e-6
 num = np.array([(loss_and_grad(w + eps*e)[0] - loss_and_grad(w - eps*e)[0]) / (2*eps)
                 for e in np.eye(3)])
-print(&quot;analytic vs numeric:&quot;, np.allclose(loss_and_grad(w)[1], num, atol=1e-5))</textarea>
+print(&quot;analytic vs numeric:&quot;, np.allclose(loss_and_grad(w)[1], num, atol=1e-5))
+
+# Strict convexity: the ridge Hessian 2 X^T X / n + 2 lam I has only positive eigenvalues
+H = 2 * X.T @ X / len(y) + 2 * lam * np.eye(3)
+print(&quot;Hessian eigenvalues:&quot;, np.round(np.linalg.eigvalsh(H), 3))
+
+# Lagrange: minimise x^2 + 2y^2 subject to x + y = 3.
+# Stationarity (2x = mult, 4y = mult) plus the constraint is a linear system.
+A = np.array([[2., 0, -1], [0, 4, -1], [1, 1, 0]])
+px, py, mult = np.linalg.solve(A, [0, 0, 3])
+print(f&quot;constrained optimum ({px:.1f}, {py:.1f}), multiplier {mult:.1f}, f = {px**2 + 2*py**2:.1f}&quot;)</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
 </section>
