@@ -18,6 +18,147 @@
 </table></div>
 <div class="card-body" style="margin-top:10px"><strong>For tabular data the honest default is gradient boosting, and it is not close.</strong> Deep learning has repeatedly failed to displace it on heterogeneous tabular problems, and the reasons are structural rather than a matter of tuning effort: trees are invariant to monotone feature transforms so scaling and skew do not matter, they handle mixed types and missing values natively, and axis-aligned splits suit data whose columns mean unrelated things. A neural network has to <em>learn</em> all of that from data you probably do not have. Start with a GBM, and treat a neural network on tabular data as a claim requiring evidence.</div>
 <div class="card-body" style="margin-top:8px">Two rows carry warnings worth internalising. <strong>"No extrapolation" for tree models is not a footnote</strong> — a tree predicts a constant outside the range of its training data, so a boosted model asked about a value larger than anything it has seen returns the edge value forever. For a trending time series that is silently, systematically wrong, which is why the time-series topic reaches for a linear component. And <strong>KNN and DBSCAN both fail in high dimensions for the same reason</strong>: distances concentrate, so nearest and farthest neighbours become indistinguishable and "nearby" stops meaning anything. Reduce dimensions first or use a method that does not depend on a distance.</div></div>
+<div class="card cb"><div class="card-title">Eight models, one problem: where each one breaks</div>
+<div class="card-body">The table above lists weaknesses one algorithm at a time, which hides the useful part: on a real problem the failures arrive together, and different models trip over different features of the <em>same</em> data. So here is one problem, one split and one raw feature matrix, given to eight models with library defaults, the way a hurried first pass looks. Every number below comes from the script at the end of this card.</div>
+<div class="card-body" style="margin-top:8px"><strong>The problem: a synthetic credit-default book</strong> (numpy seed 0, scikit-learn 1.6.1), built so that each classic failure has something to bite on. Five real features: credit utilisation <em>u</em>, missed payments <em>m</em>, income in raw currency (log-normal around 60,000, deliberately unscaled), debt-to-income <em>d</em>, and months on book. Then two bureau columns that are near-copies of utilisation, and eight columns of pure noise. Default follows</div>
+<div class="formula math-formula">$$\operatorname{logit} P(\text{default}) = -6 + 2.5\,u + 0.8\,m + 6\,d - \ln\frac{\text{income}}{60{,}000} + 5\cdot\mathbf{1}\big[\,u \gt 0.6 \text{ and tenure} \lt 36\,\big]$$</div>
+<div class="card-body" style="margin-top:8px">The last term is the interaction a linear model cannot add up to: high utilisation is dangerous mainly on a young account. Training uses 8,000 applicants and the test set 4,000 more from the same distribution, both with DTI uniform on 0 to 0.45 and a 9.6–9.8% default rate, so the classes are mildly imbalanced. A third set of 4,000 is a <strong>new cohort with DTI from 0.45 to 0.9</strong>, entirely past anything in training, where 38.8% default. That is the distribution shift: a downturn, a new product, a lender moving down-market.</div>
+<div class="card-body" style="margin-top:8px">Four measurements per model. <strong>AUC</strong> asks whether it ranks defaulters above payers (train AUC in brackets, to show memorising). <strong>Log loss</strong> asks whether its probabilities are honest. <strong>Riskiest 10%</strong> compares the mean predicted probability in the top-scored decile with the share that actually defaulted, which is calibration where the decline decisions are made. <strong>New cohort</strong> gives ranking AUC inside the shifted set and the mean predicted default rate against the actual 0.39.</div>
+<div style="overflow-x:auto"><table class="tbl" style="margin-top:10px">
+<tr><th>As fitted</th><th>Test AUC (train)</th><th>Log loss</th><th>Riskiest 10%: predicted / actual</th><th>New cohort: AUC · predicted rate</th><th>What broke on this data, and why</th></tr>
+<tr><td><em>true probabilities</em></td><td>0.881</td><td>0.194</td><td>0.57 / 0.59</td><td>0.798 · 0.40</td><td>The ceiling: what a perfect model of this data would score</td></tr>
+<tr><td><strong>Logistic regression</strong></td><td>0.819 (0.825)</td><td>0.250</td><td>0.38 / 0.44</td><td>0.737 · 0.26</td><td><strong>Misses the interaction.</strong> A linear log-odds can only add utilisation and tenure, not condition one on the other, so it under-predicts the riskiest decile. Raw income also stalls the solver: lbfgs hits its 1,000-iteration cap with a ConvergenceWarning (0.37 s, against 0.01 s once scaled)</td></tr>
+<tr><td><strong>k-NN</strong> (k = 15)</td><td>0.559 (0.763)</td><td>0.891</td><td>0.25 / 0.12</td><td>0.538 · 0.09</td><td><strong>Distance is income.</strong> In raw currency, income supplies 99.9999% of the expected squared distance between two rows, so "nearest neighbour" means "similar salary" and the other fourteen columns are ignored. Barely better than a coin</td></tr>
+<tr><td><strong>RBF SVM</strong></td><td>0.527 (0.539)</td><td>0.319</td><td>0.10 / 0.11</td><td>0.584 · 0.10</td><td><strong>Same cause, through the kernel.</strong> <code>gamma='scale'</code> sets the kernel width from the pooled feature variance, which is income's, so every other feature is invisible. Also the slowest fit here, 1.4 s, with <code>probability=True</code> running an internal five-fold Platt fit on top</td></tr>
+<tr><td><strong>Decision tree</strong></td><td>0.708 (1.000)</td><td>3.566</td><td>0.98 / 0.46</td><td>0.583 · 0.22</td><td><strong>Memorises.</strong> Grown to purity it scores a perfect 1.000 on training rows, and its leaves output 0 or 1, so it calls the riskiest decile 98% certain when 46% default. A log loss of 3.57 is the price of confidence in wrong answers</td></tr>
+<tr><td><strong>Random forest</strong></td><td>0.843 (1.000)</td><td>0.214</td><td>0.52 / 0.55</td><td>0.687 · 0.20</td><td>Averaging cures the single tree's variance (0.708 → 0.843) and its log loss, and the top decile is slightly under-confident, as vote-share averaging predicts. <strong>What it cannot cure is the new cohort:</strong> 20% predicted where 39% default, because past DTI 0.45 every tree returns its edge leaf</td></tr>
+<tr><td><strong>Hist gradient boosting</strong></td><td><strong>0.860</strong> (1.000)</td><td>0.218</td><td>0.57 / 0.55</td><td>0.700 · 0.14</td><td><strong>Best as fitted, with no preprocessing at all</strong>: unscaled income, noise and copies cost it nothing. Two failures. Early stopping is off by default below 10,000 rows, so all 100 rounds run and train AUC reaches 1.000. And it extrapolates worst of the models that work: 14% predicted for a cohort at 39%</td></tr>
+<tr><td><strong>Gaussian naive Bayes</strong></td><td>0.699 (0.712)</td><td>0.299</td><td>0.20 / 0.24</td><td>0.613 · 0.09</td><td><strong>Wrong density for income.</strong> It models each feature per class as a bell curve, and income is log-normal; that alone costs about 0.10 AUC (see the fix). Being additive per feature, it cannot represent the interaction either</td></tr>
+<tr><td><strong>MLP</strong> (32, 16)</td><td>0.459 (0.477)</td><td>29.37</td><td>1.00 / 0.10</td><td>0.454 · 1.00</td><td><strong>Collapses.</strong> One input in the tens of thousands swamps the rest and training settles on a degenerate answer: it predicts default for 99.85% of test rows. Worse than a coin, with a log loss to match</td></tr>
+</table></div>
+<div class="card-body" style="margin-top:10px">Two things are worth seeing before any fix. <strong>Three of the eight models are near or below chance, and for the same one-line reason:</strong> a single unscaled column. That is the structural argument for trees made earlier on this page, demonstrated rather than asserted: boosting and the forest are invariant to monotone transforms, so the raw income column that destroyed k-NN, the SVM and the MLP did not register. And <strong>the in-distribution winner is the worst model on the new cohort.</strong> Read the last two columns together: boosting ranks best on the test set and, of the models that work at all, predicts the lowest default rate for the applicants who most need a high one. With a 4,000-row test set holding 390 defaults, a bootstrap puts the AUC's standard error at about 0.011, so read the large gaps in this table and not the third decimal.</div>
+<div style="overflow-x:auto"><table class="tbl" style="margin-top:10px">
+<tr><th>Model</th><th>The fix</th><th>Test AUC (train)</th><th>Log loss</th><th>New cohort predicted rate (actual 0.39)</th><th>What is still wrong</th></tr>
+<tr><td><strong>Logistic</strong></td><td>Add the flag "utilisation above 0.6 on an account under 36 months", then scale</td><td><strong>0.877</strong> (0.879)</td><td><strong>0.197</strong></td><td><strong>0.40</strong></td><td>Nothing on this data, and that is the catch: it sits 0.004 below the ceiling only because the flag is the exact generating rule. In real work you find that rule by reading a boosted model's interaction effects, then hand it to the linear model. Scaling alone gives 0.822</td></tr>
+<tr><td><strong>k-NN</strong></td><td>Keep the five real columns, scale</td><td>0.813 (0.923)</td><td>0.732</td><td>0.16</td><td>Scaling alone reaches 0.791; dropping columns without scaling changes nothing (0.559). Probabilities are counts out of 15, so 52% of test rows get exactly 0 and 64 of those rows default, which is why log loss stays the worst here. k = 50 gives 0.844 and 0.361. No extrapolation</td></tr>
+<tr><td><strong>RBF SVM</strong></td><td>Scale</td><td>0.777 (0.896)</td><td>0.249</td><td>0.18</td><td>Overfits at default C and γ. A 12-point grid over both reaches 0.815 on test, still below scaled logistic regression, at 2.3 s a fit against 0.01 s; kernel cost grows at least quadratically in rows</td></tr>
+<tr><td><strong>Decision tree</strong></td><td><code>max_depth=5</code></td><td>0.828 (0.867)</td><td>0.268</td><td>0.14</td><td>A usable ranker, but a step function of at most 32 leaves, flat past DTI 0.45</td></tr>
+<tr><td><strong>Random forest</strong></td><td><code>min_samples_leaf=5</code></td><td>0.853 (0.996)</td><td>0.211</td><td>0.18</td><td>Extrapolation untouched. The riskiest decile is now predicted at 0.49 against 0.55 actual: more of the under-confidence the random forest topic attributes to averaging votes</td></tr>
+<tr><td><strong>Hist GBM</strong></td><td><code>early_stopping=True</code></td><td>0.861 (0.985)</td><td>0.211</td><td>0.15</td><td>Stops after 53 of 100 rounds with slightly better log loss: the defaults were nearly right. Extrapolation untouched; no hyperparameter changes it</td></tr>
+<tr><td><strong>Naive Bayes</strong></td><td>Drop the copies and noise, log income</td><td>0.822 (0.828)</td><td>0.257</td><td>0.22</td><td>Log income alone gives 0.803 but predicts the riskiest decile at 0.82 when 0.41 default: utilisation is counted three times. Dropping the two copies fixes that (0.42 / 0.42); the noise columns cost nothing. Still additive, so still blind to the interaction</td></tr>
+<tr><td><strong>MLP</strong></td><td>Scale, <code>alpha=1.0</code></td><td>0.857 (0.875)</td><td>0.225</td><td>0.35</td><td>Scaling alone overfits: train 0.974, test 0.795, riskiest decile predicted at 0.75 against 0.43. With the penalty it nearly matches boosting, and because a ReLU network is piecewise linear it keeps rising past the training range instead of going flat</td></tr>
+</table></div>
+<div class="card-body" style="margin-top:10px"><strong>Notice what no fix touched.</strong> Scaling, pruning, early stopping and feature selection each repaired the failure they target, and no tree or distance model got above 0.18 on the new cohort, against an actual 0.39, because extrapolation is not a tuning problem: a tree's prediction past its last split is a constant by construction, and a neighbour search can only return neighbours it has. The figure below makes that visible.</div>
+<div class="anim-wrap"><div class="anim-title">Predicted default rate as debt-to-income moves past the training range</div>
+<svg viewBox="0 0 560 262" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
+<defs><marker id="xtrap-ah0" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#4e5a7a"/></marker></defs>
+<rect x="264.0" y="24.0" width="202.0" height="176.0" rx="0" fill="#2e3a58" stroke="none" stroke-width="1" opacity="0.35"/>
+<line x1="62.0" y1="200.0" x2="478.0" y2="200.0" stroke="#4e5a7a" stroke-width="1.2" stroke-linecap="round" marker-end="url(#xtrap-ah0)"/>
+<line x1="62.0" y1="200.0" x2="62.0" y2="18.0" stroke="#4e5a7a" stroke-width="1.2" stroke-linecap="round" marker-end="url(#xtrap-ah0)"/>
+<text x="54.0" y="154.4" fill="#4e5a7a" font-size="9" text-anchor="end" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">0.2</text>
+<text x="54.0" y="105.9" fill="#4e5a7a" font-size="9" text-anchor="end" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">0.4</text>
+<text x="54.0" y="57.3" fill="#4e5a7a" font-size="9" text-anchor="end" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">0.6</text>
+<text x="62.0" y="214.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">0</text>
+<text x="264.0" y="214.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">0.45</text>
+<text x="466.0" y="214.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">0.9</text>
+<path d="M62.0,188.6 L73.2,187.9 L84.4,187.1 L95.7,186.2 L106.9,185.2 L118.1,184.2 L129.3,183.0 L140.6,181.8 L151.8,180.3 L163.0,178.9 L174.2,177.2 L185.4,175.2 L196.7,173.0 L207.9,170.9 L219.1,168.2 L230.3,165.5 L241.6,162.4 L252.8,159.0 L264.0,155.3 L275.2,151.2 L286.4,146.8 L297.7,142.0 L308.9,136.9 L320.1,131.3 L331.3,125.4 L342.6,119.4 L353.8,112.8 L365.0,106.0 L376.2,99.2 L387.4,91.9 L398.7,84.6 L409.9,77.1 L421.1,69.6 L432.3,62.3 L443.6,54.8 L454.8,47.5 L466.0,40.4" fill="none" stroke="#22d3a0" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity="0.3"/>
+<path d="M62.0,189.1 L73.2,188.6 L84.4,187.9 L95.7,186.9 L106.9,186.2 L118.1,185.2 L129.3,184.2 L140.6,183.0 L151.8,181.8 L163.0,180.3 L174.2,178.9 L185.4,176.9 L196.7,175.0 L207.9,172.8 L219.1,170.6 L230.3,167.9 L241.6,164.8 L252.8,161.6 L264.0,158.2 L275.2,154.6 L286.4,150.5 L297.7,146.3 L308.9,142.0 L320.1,137.3 L331.3,132.5 L342.6,127.6 L353.8,122.8 L365.0,117.7 L376.2,112.6 L387.4,107.5 L398.7,102.4 L409.9,97.3 L421.1,92.2 L432.3,87.1 L443.6,82.2 L454.8,77.4 L466.0,72.7" fill="none" stroke="#b97cf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M62.0,182.0 L73.2,182.8 L84.4,182.8 L95.7,182.8 L106.9,182.5 L118.1,182.5 L129.3,182.5 L140.6,180.8 L151.8,180.1 L163.0,179.4 L174.2,177.9 L185.4,176.2 L196.7,172.6 L207.9,171.6 L219.1,170.1 L230.3,168.2 L241.6,165.3 L252.8,161.9 L264.0,156.3 L275.2,156.3 L286.4,156.3 L297.7,156.3 L308.9,156.3 L320.1,156.3 L331.3,156.3 L342.6,156.3 L353.8,156.3 L365.0,156.3 L376.2,156.3 L387.4,156.3 L398.7,156.3 L409.9,156.3 L421.1,156.3 L432.3,156.3 L443.6,156.3 L454.8,156.3 L466.0,156.3" fill="none" stroke="#f5a623" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M62.0,187.1 L73.2,187.1 L84.4,186.6 L95.7,186.6 L106.9,185.9 L118.1,185.7 L129.3,185.4 L140.6,181.8 L151.8,181.8 L163.0,180.6 L174.2,179.6 L185.4,176.7 L196.7,173.8 L207.9,173.0 L219.1,172.6 L230.3,168.4 L241.6,166.0 L252.8,164.3 L264.0,164.5 L275.2,164.5 L286.4,164.5 L297.7,164.5 L308.9,164.5 L320.1,164.5 L331.3,164.5 L342.6,164.5 L353.8,164.5 L365.0,164.5 L376.2,164.5 L387.4,164.5 L398.7,164.5 L409.9,164.5 L421.1,164.5 L432.3,164.5 L443.6,164.5 L454.8,164.5 L466.0,164.5" fill="none" stroke="#f06767" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M62.0,188.8 L73.2,188.1 L84.4,187.1 L95.7,186.4 L106.9,185.4 L118.1,184.5 L129.3,183.2 L140.6,182.0 L151.8,180.8 L163.0,179.4 L174.2,177.7 L185.4,176.0 L196.7,173.8 L207.9,171.6 L219.1,169.2 L230.3,166.5 L241.6,163.3 L252.8,159.9 L264.0,156.3 L275.2,152.4 L286.4,147.8 L297.7,143.2 L308.9,138.1 L320.1,132.5 L331.3,126.7 L342.6,120.6 L353.8,114.0 L365.0,107.2 L376.2,100.2 L387.4,93.1 L398.7,85.6 L409.9,78.3 L421.1,70.8 L432.3,63.3 L443.6,56.0 L454.8,48.7 L466.0,41.7" fill="none" stroke="#5ba4fb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="474.0" y="44.7" fill="#5ba4fb" font-size="10" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">logistic</text>
+<text x="343.8" y="104.8" fill="#22d3a0" font-size="9" text-anchor="end" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">true rate</text>
+<text x="474.0" y="75.7" fill="#b97cf8" font-size="10" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">MLP</text>
+<text x="474.0" y="155.3" fill="#f5a623" font-size="10" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">random forest</text>
+<text x="474.0" y="172.5" fill="#f06767" font-size="10" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">hist GBM</text>
+<text x="163.0" y="42.0" fill="#8e97b8" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">training data</text>
+<text x="365.0" y="42.0" fill="#8e97b8" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">new cohort</text>
+<text x="478.0" y="228.0" fill="#4e5a7a" font-size="9" text-anchor="end" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">debt-to-income →</text>
+<text x="70.0" y="18.0" fill="#4e5a7a" font-size="9" text-anchor="start" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">predicted default rate</text>
+<text x="280.0" y="254.0" fill="#8e97b8" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">past the last training value, every tree model predicts a constant</text>
+</svg></div>
+<div class="card-body" style="margin-top:10px">Each line is a partial-dependence curve: all 4,000 test rows scored with DTI set to one value, then averaged. Inside the training range every model follows the rise. At DTI 0.9 the true default rate is 0.657; logistic regression predicts 0.652, the MLP 0.524, the random forest 0.180 and boosting 0.146, the same number it gave at 0.45. Nothing in the training data told the trees that the slope continues, and nothing in their structure lets them assume it.</div>
+<div class="box ideal"><div class="bl">The lesson</div>
+<p><strong>No model won on every axis, and the axis decides.</strong> Best ranking straight out of the box: boosting, with no preprocessing. Best ranking after work: logistic regression, but only because someone found the interaction. Cheapest to fit: naive Bayes and k-NN, though k-NN pays it back at prediction time by keeping all 8,000 training rows and doing its work at prediction time. Best on the shifted cohort: logistic regression, then the MLP, with every tree model, after its fix, predicting less than half the real default rate.</p>
+<p style="margin-top:8px">So the choice follows the constraint. <strong>If tomorrow's applicants look like today's</strong>, take the boosted model: it is the strongest default and the least fussy. <strong>If the population will drift outward</strong> (inflation lifting incomes past the training range, a credit cycle pushing DTI up, a new market), a tree model will understate risk exactly where risk is rising. Then the defensible options are a model with a linear component, monotone features engineered into a linear or additive model, or a boosted model paired with drift monitoring on its inputs and a retrain trigger. "It had the best AUC" is not a defence when the reserve was set from it.</p></div>
+<div class="card-body" style="margin-top:10px">The script, end to end. It needs scikit-learn, so it is a static block rather than a runner; it prints both tables in about twelve seconds on a laptop. Fit times vary by machine and run, which is why the tables quote them only in the prose.</div>
+<pre class="language-python"><code class="language-python"># Eight models, one credit-default problem: same split, same raw matrix, library defaults.
+# scikit-learn 1.6.1, numpy 2.0; every number on the page comes from this script.
+import time
+import numpy as np
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import log_loss, roc_auc_score
+from sklearn.naive_bayes import GaussianNB
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.neural_network import MLPClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import FunctionTransformer, StandardScaler
+from sklearn.svm import SVC
+from sklearn.tree import DecisionTreeClassifier
+
+def make_loans(n, rng, dti_range=(0.0, 0.45)):
+    util   = rng.beta(2, 3, n)                               # credit utilisation 0..1
+    missed = rng.poisson(0.4, n).clip(0, 6)                  # missed payments, 24m
+    income = np.exp(rng.normal(np.log(60_000), 0.5, n))      # raw currency, unscaled
+    dti    = rng.uniform(*dti_range, n)                      # debt-to-income
+    tenure = rng.uniform(3, 120, n)                          # months on book
+    util_b = (util + rng.normal(0, .05, n)).clip(0, 1)       # two bureau near-copies
+    util_c = (util + rng.normal(0, .05, n)).clip(0, 1)       #   of utilisation
+    noise  = rng.normal(0, 1, (n, 8))                        # 8 irrelevant columns
+    maxed_new = (util &gt; 0.6) &amp; (tenure &lt; 36)                 # the interaction
+    logit = (-6 + 2.5*util + 0.8*missed + 6*dti
+             - np.log(income / 60_000) + 5*maxed_new)
+    y = (rng.random(n) &lt; 1 / (1 + np.exp(-logit))).astype(int)
+    return np.column_stack([util, missed, income, dti, tenure, util_b, util_c, noise]), y
+
+rng = np.random.default_rng(0)
+X, y = make_loans(8_000, rng)                                 # train
+Xt, yt = make_loans(4_000, rng)                               # test, same distribution
+Xs, ys = make_loans(4_000, rng, dti_range=(0.45, 0.9))       # new cohort: DTI past train max
+
+sc = StandardScaler
+cols = lambda idx: FunctionTransformer(lambda A: A[:, idx])
+add_flag = FunctionTransformer(lambda A: np.column_stack([A, (A[:, 0] &gt; .6) &amp; (A[:, 4] &lt; 36)]))
+log_inc = FunctionTransformer(lambda A: np.column_stack([A[:, :2], np.log(A[:, 2]), A[:, 3:]]))
+
+as_fitted = {   # what a hurried first pass looks like: library defaults, raw matrix
+    &#x27;logistic&#x27;:      LogisticRegression(max_iter=1000),   # raw income: lbfgs hits max_iter
+    &#x27;k-NN (k=15)&#x27;:   KNeighborsClassifier(15),
+    &#x27;RBF SVM&#x27;:       SVC(probability=True, random_state=0),
+    &#x27;decision tree&#x27;: DecisionTreeClassifier(random_state=0),
+    &#x27;random forest&#x27;: RandomForestClassifier(300, n_jobs=-1, random_state=0),
+    &#x27;hist GBM&#x27;:      HistGradientBoostingClassifier(random_state=0),
+    &#x27;naive Bayes&#x27;:   GaussianNB(),
+    &#x27;MLP&#x27;:           MLPClassifier((32, 16), max_iter=500, random_state=0),
+}
+fixed = {       # the change each failure calls for (extrapolation has no in-model fix)
+    &#x27;logistic&#x27;:      make_pipeline(add_flag, sc(), LogisticRegression(max_iter=1000)),
+    &#x27;k-NN (k=15)&#x27;:   make_pipeline(cols(range(5)), sc(), KNeighborsClassifier(15)),
+    &#x27;RBF SVM&#x27;:       make_pipeline(sc(), SVC(probability=True, random_state=0)),
+    &#x27;decision tree&#x27;: DecisionTreeClassifier(max_depth=5, random_state=0),
+    &#x27;random forest&#x27;: RandomForestClassifier(300, min_samples_leaf=5, n_jobs=-1, random_state=0),
+    &#x27;hist GBM&#x27;:      HistGradientBoostingClassifier(early_stopping=True, random_state=0),
+    &#x27;naive Bayes&#x27;:   make_pipeline(cols(range(5)), log_inc, GaussianNB()),
+    &#x27;MLP&#x27;:           make_pipeline(sc(), MLPClassifier((32, 16), alpha=1.0, max_iter=500,
+                                                       random_state=0)),
+}
+
+def report(name, m):
+    t0 = time.perf_counter(); m.fit(X, y); fit_s = time.perf_counter() - t0
+    p, ps, ptr = (m.predict_proba(A)[:, 1] for A in (Xt, Xs, X))
+    top = np.argsort(p)[-len(p) // 10:]                       # riskiest 10% of the test set
+    print(f&quot;{name:14} AUC {roc_auc_score(yt, p):.3f} (train {roc_auc_score(y, ptr):.3f})&quot;
+          f&quot;  logloss {log_loss(yt, p.clip(1e-15, 1 - 1e-15)):.3f}&quot;
+          f&quot;  top10% {p[top].mean():.2f}/{yt[top].mean():.2f}&quot;
+          f&quot; | new cohort AUC {roc_auc_score(ys, ps):.3f} rate {ps.mean():.2f}/{ys.mean():.2f}&quot;
+          f&quot; | fit {fit_s:.2f}s&quot;)
+
+print(f&quot;default rate: train {y.mean():.3f}  test {yt.mean():.3f}  new cohort {ys.mean():.3f}&quot;)
+for title, zoo in ((&#x27;AS FITTED&#x27;, as_fitted), (&#x27;FIXED&#x27;, fixed)):
+    print(f&quot;--- {title}  (top10% and rate columns are predicted/actual)&quot;)
+    for name, m in zoo.items():
+        report(name, m)</code></pre></div>
 <div class="card"><div class="card-title">When to use which loss</div>
 <table class="tbl"><tr><th>Problem</th><th>Loss Function</th><th>Output Layer</th></tr>
 <tr><td>Binary classification (balanced)</td><td>Binary Cross-Entropy</td><td>Sigmoid</td></tr>

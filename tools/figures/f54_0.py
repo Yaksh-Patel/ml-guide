@@ -14,7 +14,7 @@ transformer is the fallback; the box says so now.
 """
 from figkit import _esc, Fig, BLUE, GREEN, AMBER, RED, PURPLE, FAINT, MUTED, INK, BORD, SURF, LABEL, SMALL, TINY
 
-TARGET = ('54-model-cheatsheet', 0)
+TARGET = ('54-model-cheatsheet', 1)
 
 CW, GAP, X0 = 130, 8, 7         # column width, gap, left edge
 TY, TH = 82, 28                  # data-type pills
