@@ -115,8 +115,6 @@ function buildSidebar() {
           <a class="sb-item" href="#${t.id}" data-topic-id="${t.id}">
             <span class="n">${t.num}</span>
             <span class="sb-label">${t.short}</span>
-            ${t.badge === 'new' ? '<span class="sb-new">new</span>' : ''}
-            ${t.badge === 'coming' ? '<span class="sb-coming">soon</span>' : ''}
             <span class="read-dot" aria-hidden="true"></span>
           </a>`).join('')}
       </div>
@@ -225,7 +223,6 @@ function buildHome() {
               ${t.prereqs.length
                 ? `<div class="hpre">After ${t.prereqs.map(p => BY_ID[p]?.short || p).join(', ')}</div>`
                 : ''}
-              ${t.badge === 'new' ? '<div class="hbadges"><span class="hnew">new</span></div>' : ''}
             </a>`).join('')}
         </div>
       </div>`).join('');

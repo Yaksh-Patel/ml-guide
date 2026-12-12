@@ -40,7 +40,7 @@ acronyms and products.
 ```js
 { id: 'myid', num: '56', title: 'Full Title', blurb: 'One line for the home card',
   short: 'Sidebar Label', file: 'topics/56-slug.html', time: 12,
-  prereqs: ['linalg'], badge: 'new' },
+  prereqs: ['linalg'] },
 ```
 
 That's it. The sidebar, home grid, learning-path map, search index, prev/next order,
