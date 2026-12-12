@@ -11,7 +11,7 @@ Au red while labelling it amber, and its caption text was clipped at the left.
 import math
 from figkit import Fig, BLUE, PURPLE, MUTED, FAINT, INK, LABEL, SMALL
 
-TARGET = ('01-linear-algebra', 0)
+TARGET = ('01-linear-algebra', 1)
 
 U = 56                      # px per unit, same on both axes
 OX, OY = 214, 216           # origin on the canvas

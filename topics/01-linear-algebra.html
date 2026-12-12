@@ -25,7 +25,74 @@
 <ul class="bul" style="margin-top:8px">
 <li><strong>AB ≠ BA.</strong> Order is meaning. Reversing two layers is not a refactor</li>
 <li><strong>Transpose flips the shape</strong>, so <code>Xᵀ X</code> is (d × d) — feature-by-feature — while <code>X Xᵀ</code> is (n × n) — sample-by-sample. The first is a covariance; the second is a Gram matrix, and on a large dataset it will not fit in memory</li>
-</ul></div>
+</ul>
+<div class="card-body" style="margin-top:8px">The handful of identities that every derivation leans on, and that interviews check by asking you to differentiate a loss by hand:</div>
+<table class="tbl">
+<tr><th>Identity</th><th>What it means in practice</th></tr>
+<tr><td>AB ≠ BA</td><td>Even two 2 × 2 matrices disagree: [[1,1],[0,1]]·[[1,0],[1,1]] = [[2,1],[1,1]], but the other order gives [[1,1],[1,2]]</td></tr>
+<tr><td>(AB)ᵀ = BᵀAᵀ</td><td>Transposing a product reverses it. This is how the OLS loss ‖y − Xw‖² expands, and the shapes only line up in the reversed order</td></tr>
+<tr><td>(AB)⁻¹ = B⁻¹A⁻¹</td><td>Same reversal, to undo two steps you undo the last one first. Only valid when A and B are both square and invertible</td></tr>
+<tr><td>AI = IA = A</td><td>The identity I (ones on the diagonal) is the matrix that does nothing. Adding λI to a matrix is exactly what ridge does</td></tr>
+<tr><td>A = Aᵀ (symmetric)</td><td>XᵀX and every covariance matrix are symmetric, since (XᵀX)ᵀ = XᵀX. Symmetric matrices get real eigenvalues and orthogonal eigenvectors, so use <code>eigh</code>, not <code>eig</code></td></tr>
+<tr><td>QᵀQ = I (orthogonal)</td><td>Q⁻¹ = Qᵀ, so an orthogonal matrix is inverted for free. Rotations and reflections; the U and V of an SVD</td></tr>
+</table></div>
+
+<div class="card cb"><div class="card-title">The determinant: how much a matrix scales area</div>
+<div class="card-body">Push the unit square through a 2 × 2 matrix and it comes out as a parallelogram. The determinant is that parallelogram's area, with a sign. In d dimensions it is the volume the unit cube ends up with. For a 2 × 2 matrix it is one line of arithmetic, and for any square matrix it is the product of the eigenvalues.</div>
+<div class="formula math-formula">$$\det\begin{bmatrix} a & b \\ c & d \end{bmatrix} = ad - bc \qquad \det A = \prod_i \lambda_i \qquad \det(AB) = \det A \cdot \det B$$</div>
+<ul class="bul" style="margin-top:8px">
+<li><strong>|det A| is the scale factor.</strong> The eigenvector card's A = [[2, 1], [1, 2]] has det 3: every shape comes out three times its area, and 3 = 3 × 1, the product of its two eigenvalues</li>
+<li><strong>A negative sign means a mirror.</strong> Swapping the two axes, [[0, 1], [1, 0]], has det −1: no change in area, but the orientation flips</li>
+<li><strong>Zero means a dimension was flattened away.</strong> [[1, 2], [2, 4]] sends the whole plane onto one line, so many inputs land on the same output and nothing can undo it. That is why det = 0 and "has no inverse" are the same statement</li>
+</ul>
+<div class="anim-wrap"><div class="anim-title">Determinant: the area the unit square ends up with</div>
+<svg viewBox="0 0 560 300" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
+<defs></defs>
+<line x1="58.0" y1="262.0" x2="184.0" y2="262.0" stroke="#4e5a7a" stroke-width="1" stroke-linecap="round"/>
+<line x1="70.0" y1="274.0" x2="70.0" y2="148.0" stroke="#4e5a7a" stroke-width="1" stroke-linecap="round"/>
+<path d="M70.0,262.0 L130.0,232.0 L160.0,172.0 L100.0,202.0 L70.0,262.0" fill="#5ba4fb" stroke="#5ba4fb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill-opacity="0.14"/>
+<path d="M70.0,262.0 L100.0,262.0 L100.0,232.0 L70.0,232.0 L70.0,262.0" fill="none" stroke="#8e97b8" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 3"/>
+<line x1="318.0" y1="262.0" x2="444.0" y2="262.0" stroke="#4e5a7a" stroke-width="1" stroke-linecap="round"/>
+<line x1="330.0" y1="274.0" x2="330.0" y2="64.0" stroke="#4e5a7a" stroke-width="1" stroke-linecap="round"/>
+<path d="M330.0,262.0 L360.0,262.0 L360.0,232.0 L330.0,232.0 L330.0,262.0" fill="none" stroke="#8e97b8" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 3"/>
+<line x1="330.0" y1="262.0" x2="420.0" y2="82.0" stroke="#f5a623" stroke-width="3.2" stroke-linecap="round"/>
+<circle cx="360.0" cy="202.0" r="3.2" fill="#f5a623"/>
+<circle cx="390.0" cy="142.0" r="3.2" fill="#f5a623"/>
+<text x="30.0" y="22.0" fill="#e6e9f4" font-size="10" text-anchor="start" font-family="JetBrains Mono" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">A = [[2, 1], [1, 2]]</text>
+<text x="30.0" y="38.0" fill="#5ba4fb" font-size="10" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">det A = 2·2 − 1·1 = 3</text>
+<text x="30.0" y="54.0" fill="#8e97b8" font-size="9" text-anchor="start" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">the square becomes a parallelogram</text>
+<text x="170.0" y="184.0" fill="#5ba4fb" font-size="10" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">area 3</text>
+<text x="106.0" y="278.0" fill="#8e97b8" font-size="9" text-anchor="start" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">unit square, area 1</text>
+<text x="300.0" y="22.0" fill="#e6e9f4" font-size="10" text-anchor="start" font-family="JetBrains Mono" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">S = [[1, 2], [2, 4]]</text>
+<text x="300.0" y="38.0" fill="#f5a623" font-size="10" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">det S = 1·4 − 2·2 = 0</text>
+<text x="300.0" y="54.0" fill="#8e97b8" font-size="9" text-anchor="start" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">column 2 = 2 × column 1</text>
+<text x="370.0" y="206.0" fill="#f5a623" font-size="9" text-anchor="start" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">S·e₁ = [1, 2]</text>
+<text x="400.0" y="146.0" fill="#f5a623" font-size="9" text-anchor="start" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">S·e₂ = [2, 4]</text>
+<text x="430.0" y="86.0" fill="#f5a623" font-size="9" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">the whole square</text>
+<text x="430.0" y="100.0" fill="#f5a623" font-size="9" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">lands on this line:</text>
+<text x="430.0" y="114.0" fill="#f5a623" font-size="9" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">area 0, rank 1</text>
+<text x="366.0" y="278.0" fill="#8e97b8" font-size="9" text-anchor="start" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">unit square</text>
+<text x="280.0" y="294.0" fill="#8e97b8" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">|det| = how much area scales; det = 0 means a dimension is flattened away</text>
+</svg></div>
+<div class="box tip"><div class="bl">in practice</div>
+<p>You rarely compute a determinant to decide anything, because it depends on units. 0.1 × I, the 100 × 100 identity scaled down, has determinant 10⁻¹⁰⁰ and is perfectly conditioned. Where it does appear is as a <strong>log-determinant</strong>: the Gaussian log-likelihood has a log det Σ term, and normalising flows track log |det J| of each layer. Use <code>np.linalg.slogdet</code>, which returns the sign and the log directly: at 1,000 × 1,000 the same scaled identity has a determinant of 10⁻¹⁰⁰⁰, which <code>det</code> returns as 0.0, while <code>slogdet</code> gives the correct −2302.6.</p></div></div>
+
+<div class="card cp"><div class="card-title">Rank and invertibility: how many directions survive</div>
+<div class="card-body">The <strong>rank</strong> of a matrix is the number of linearly independent columns, which is the dimension of its column space, the set of outputs Xw can reach at all. Row rank always equals column rank, so for an (n × d) X, rank ≤ min(n, d). Every column that is a combination of others adds nothing to the rank, and every lost dimension turns up as a direction the matrix sends to zero (the null space). Rank-nullity is the bookkeeping:</div>
+<div class="formula math-formula">$$\operatorname{rank}(X) + \dim \operatorname{null}(X) = d \quad \text{(the number of columns)}$$</div>
+<div class="card-body" style="margin-top:8px">For a square (d × d) matrix A these all say the same thing, so proving any one proves the rest. <strong>A is invertible</strong> exactly when:</div>
+<ul class="bul">
+<li>it has full rank, rank A = d</li>
+<li>det A ≠ 0</li>
+<li>no eigenvalue is zero</li>
+<li>Ax = 0 only for x = 0, so the null space is just the zero vector</li>
+</ul>
+<div class="box mem"><div class="bl">worked</div>
+<p>Four rows, features a and b, plus a third column total = a + b: X = [[1, 2, 3], [2, 0, 2], [0, 1, 1], [3, 1, 4]]. Three columns, rank 2. Then XᵀX = [[14, 5, 19], [5, 6, 11], [19, 11, 30]], with eigenvalues 46.17, 3.83 and 0, and det 0. The zero eigenvalue's eigenvector is [1, 1, −1]: XᵀX·[1, 1, −1] = 0, which is the dependency "a + b − total = 0" read straight off the matrix. For OLS that means any w + t·[1, 1, −1] fits equally well, so the coefficients are not defined. <code>np.linalg.solve</code> raises <code>Singular matrix</code> here; <code>lstsq</code> reports rank 2 and returns the minimum-norm answer, [0.41, 0.14, 0.55]. Note that numpy's det comes back as −6.4 × 10⁻¹⁴, not 0, so never test <code>det == 0</code>.</p></div>
+<div class="card-body" style="margin-top:10px">Real data is rarely exactly singular; it is <em>nearly</em> singular, and rank is a yes/no answer to a question of degree. The <strong>condition number</strong> is the version with degrees: the ratio of the largest to the smallest singular value. As a rule of thumb a solve loses about log₁₀ κ digits, out of the 16 that float64 carries.</div>
+<div class="formula math-formula">$$\kappa(A) = \frac{\sigma_{\max}}{\sigma_{\min}} \qquad \kappa(X^{T}X + \lambda I) = \frac{\lambda_{\max} + \lambda}{\lambda_{\min} + \lambda}$$</div>
+<div class="box mem"><div class="bl">worked</div>
+<p>Change one total from 2 to 2.01, the kind of rounding real data has. Now X has rank 3 and det(XᵀX) = 0.0035, so on paper everything is invertible. But κ(X) = 1,529 and κ(XᵀX) = 2.34 million, exactly 1,529². With y = [1, 2, 3, 4], OLS gives w = [−10.49, −10.71, 11.43]; nudge a single y by 0.01 and it becomes [−11.49, −11.71, 12.43]. Ridge adds λ to every eigenvalue, which barely touches the largest (46.21) and rescues the smallest (0.00002). At λ = 1, κ drops to 47.2, w = [0.39, 0.15, 0.54], and the same nudge moves it only in the third decimal.</p></div></div>
 
 <div class="card"><div class="card-title">Eigenvectors: the directions a transform does not turn</div>
 <div class="card-body">Most vectors, pushed through a matrix, come out pointing somewhere else. A few come out pointing the same way, only longer or shorter. Those are the eigenvectors, and how much they stretch is the eigenvalue.</div>
@@ -71,6 +138,18 @@
 </svg></div>
 </div>
 
+<div class="card cg"><div class="card-title">Positive semi-definite: the matrices that behave like a variance</div>
+<div class="card-body">A symmetric matrix is <strong>positive semi-definite</strong> (PSD) when the quadratic form xᵀAx is never negative, which is the same as every eigenvalue being ≥ 0. <strong>Positive definite</strong> (PD) is the strict version: every eigenvalue &gt; 0, so it is also invertible.</div>
+<div class="formula math-formula">$$A \succeq 0 \iff \mathbf{x}^{T} A \mathbf{x} \ge 0 \;\text{ for all } \mathbf{x} \iff \text{every } \lambda_i \ge 0$$</div>
+<ul class="bul" style="margin-top:8px">
+<li><strong>Covariance matrices.</strong> wᵀΣw is the variance of the projection wᵀx, and a variance cannot be negative. The same argument covers XᵀX: wᵀXᵀXw = ‖Xw‖² ≥ 0</li>
+<li><strong>Hessians of convex functions.</strong> A twice-differentiable function is convex exactly when its Hessian is PSD everywhere. The OLS loss has Hessian 2XᵀX, which is why least squares has no local minima to get stuck in</li>
+<li><strong>Kernels.</strong> A valid kernel must give a PSD Gram matrix for every set of points (Mercer's condition); that is what lets an SVM or a Gaussian process treat it as an inner product</li>
+<li><strong>Ridge.</strong> XᵀX is only PSD, so it can be singular. XᵀX + λI is PD for any λ &gt; 0, which is why ridge always has a unique solution</li>
+</ul>
+<div class="box warn"><div class="bl">a correlation matrix can be impossible</div>
+<p>Fill one in by hand, or estimate it pairwise on data with missing values, and you can end up with corr(a, b) = 0.9, corr(a, c) = 0.9 and corr(b, c) = −0.9. Each number is a legal correlation; together they are not, because b and c cannot both track a closely and still move in opposite directions. The eigenvalues are 1.9, 1.9 and −0.8, and <code>np.linalg.cholesky</code> raises <code>Matrix is not positive definite</code>. Check the smallest eigenvalue before you sample from, or invert, a covariance you did not compute in one pass.</p></div></div>
+
 <div class="g2">
 <div class="card ca"><div class="card-title">SVD: the decomposition that always exists</div>
 <div class="card-body">Eigendecomposition needs a square matrix. Your data almost never is. SVD factors <em>any</em> matrix into a rotation, a scaling, and another rotation.</div>
@@ -87,6 +166,19 @@
 <div class="card-body" style="margin-top:8px"><strong>L1 selects because its ball has corners.</strong> That is the whole reason, and it is worth saying out loud rather than reciting "L1 induces sparsity".</div></div>
 </div>
 
+<div class="card ca"><div class="card-title">Matrix decompositions: which factorisation for which job</div>
+<div class="card-body">A decomposition rewrites a matrix as a product of simpler ones (triangular, orthogonal, diagonal) that are cheap to solve with or that expose its structure. Which one you can use depends on what the matrix guarantees, and library calls choose for you, so it is worth knowing what they actually run.</div>
+<table class="tbl">
+<tr><th>Decomposition</th><th>Factors into</th><th>Needs</th><th>Where it shows up</th></tr>
+<tr><td>LU</td><td>A = PLU: a row permutation, lower- and upper-triangular</td><td>Square</td><td>General square solves. <code>np.linalg.solve</code> calls LAPACK <code>gesv</code>, which is LU with partial pivoting; <code>np.linalg.det</code> is the product of U's diagonal, with a sign from P</td></tr>
+<tr><td>Cholesky</td><td>A = LLᵀ, L lower-triangular</td><td>Symmetric positive definite</td><td>About half the work of LU. Gaussian processes factor K + σ²I once (scikit-learn's <code>GaussianProcessRegressor</code> does). Sampling: if Σ = LLᵀ and z ~ N(0, I), then μ + Lz ~ N(μ, Σ). A failed Cholesky is the cheapest test that a matrix is not PD</td></tr>
+<tr><td>QR</td><td>A = QR, Q with orthonormal columns, R upper-triangular</td><td>Any n × d</td><td>Least squares without forming XᵀX: solve Rw = Qᵀy, so the condition number is never squared. R's <code>lm</code> uses it; SciPy's <code>lstsq</code> offers it as <code>lapack_driver="gelsy"</code></td></tr>
+<tr><td>Eigen</td><td>A = QΛQᵀ for symmetric A</td><td>Square; symmetric for real λ and orthogonal Q</td><td>PCA on the covariance matrix, spectral clustering. <code>np.linalg.eigh</code> (LAPACK <code>syevd</code>)</td></tr>
+<tr><td>SVD</td><td>A = UΣVᵀ (the card above)</td><td>Any matrix</td><td>PCA straight from X, low-rank approximation, LoRA, the pseudo-inverse. <code>np.linalg.lstsq</code> and scikit-learn's <code>LinearRegression</code> solve least squares by SVD (LAPACK <code>gelsd</code>), not QR, which is why they cope with a rank-deficient X</td></tr>
+</table>
+<div class="box tip"><div class="bl">factor once, solve many</div>
+<p>The O(n³) cost is in the factorisation; each solve against the stored factors is two triangular solves at O(n²). A Gaussian process pays the Cholesky once at fit time and then predicts cheaply, and <code>scipy.linalg.lu_factor</code> / <code>cho_factor</code> exist so you can do the same when one matrix meets many right-hand sides.</p></div></div>
+
 <div class="card cc"><div class="card-title">Where each piece shows up</div>
 <table class="tbl">
 <tr><th>Object</th><th>Where you meet it</th></tr>
@@ -97,6 +189,9 @@
 <tr><td>Eigenvalues</td><td>PCA variance explained; spectral clustering; GNN graph Laplacians</td></tr>
 <tr><td>SVD</td><td>Dimensionality reduction, LSA, matrix factorisation, LoRA adapters</td></tr>
 <tr><td>Rank / condition number</td><td>Diagnosing why a solve is unstable or a feature is redundant</td></tr>
+<tr><td>Determinant</td><td>log det Σ in the Gaussian log-likelihood; log |det J| in normalising flows</td></tr>
+<tr><td>PSD / PD matrices</td><td>Covariances, kernel Gram matrices, convexity via the Hessian, why ridge always solves</td></tr>
+<tr><td>LU / QR / Cholesky</td><td>What <code>solve</code>, least-squares solvers and Gaussian processes run underneath</td></tr>
 </table></div>
 
 <div class="card cr"><div class="card-title">Mistakes that cost real time</div>
@@ -106,6 +201,8 @@
 <li><strong>Confusing eigenvalues with singular values.</strong> Eigen needs square; SVD does not. They coincide only for symmetric positive-semidefinite matrices — which covariance matrices happen to be, hence the confusion</li>
 <li><strong>Silent broadcasting.</strong> Adding a (3, 1) to a (1, 4) gives you a (3, 4) and no warning. Adding a (32,) bias to a (32, 10) activation broadcasts down the wrong axis and trains to a plausible-looking, wrong model</li>
 <li><strong>Ignoring rank.</strong> A rank-deficient XᵀX means your features are linearly dependent — one is a combination of the others. OLS has no unique answer, and the coefficients you get are arbitrary. Check <code>matrix_rank</code> before trusting any coefficient interpretation</li>
+<li><strong>Testing for singularity with the determinant.</strong> A determinant depends on scale: 0.1 × I (100 × 100) has det 10⁻¹⁰⁰ and is perfectly conditioned, while a singular matrix can come back as −6.4 × 10⁻¹⁴ instead of 0. Use <code>cond</code> or <code>matrix_rank</code>, which measure the thing you care about</li>
+<li><strong>Getting the order wrong in a transpose or inverse.</strong> (AB)ᵀ is BᵀAᵀ, not AᵀBᵀ. With square matrices the wrong order still has the right shape, so nothing raises and the derivation is silently wrong</li>
 </ul></div>
 
 <div class="card ca"><div class="card-title">At production scale</div>
@@ -124,7 +221,7 @@
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">Everything in ML reduces to these four operations. Note that <strong>eigenvectors of the covariance matrix</strong> are exactly what PCA returns — the same object, two names.</div>
+<div class="card-body">Everything in ML reduces to these few operations; steps 5 and 6 replay the rank card and the Cholesky row of the decompositions table at a realistic size. Note that <strong>eigenvectors of the covariance matrix</strong> are exactly what PCA returns — the same object, two names.</div>
 <div class="code-runner" id="runner-linalg" data-packages="numpy">
     <div class="code-runner-header">
       <span>Python · numpy</span>
@@ -158,7 +255,20 @@ print(&quot;cov eigenvalues      &quot;, vals.round(4))
 print(&quot;centred SVD S^2/(n-1)&quot;, (S**2 / (len(X) - 1)).round(4))
 
 # 4. Rank and conditioning tell you when a solve will misbehave
-print(&quot;rank&quot;, np.linalg.matrix_rank(X), &quot; cond&quot;, np.linalg.cond(X).round(2))</textarea>
+print(&quot;rank&quot;, np.linalg.matrix_rank(X), &quot; cond&quot;, np.linalg.cond(X).round(2))
+assert np.isclose(np.linalg.det(C), vals.prod())   # det = product of eigenvalues
+
+# 5. A summed feature makes X rank-deficient; ridge's +lambda*I fixes the conditioning
+Xd = np.column_stack([X[:, 0], X[:, 1], X[:, 0] + X[:, 1]])     # (200, 3)
+G = Xd.T @ Xd                                                  # (3, 3), PSD
+print(&quot;rank&quot;, np.linalg.matrix_rank(Xd), &quot; cond XtX %.1e&quot; % np.linalg.cond(G),
+      &quot; cond XtX+I&quot;, np.linalg.cond(G + np.eye(3)).round(1))
+
+# 6. Cholesky: C = L L^T, and L @ z turns N(0, I) noise into samples with covariance C
+L = np.linalg.cholesky(C)                                      # (5, 5), lower-triangular
+assert np.allclose(L @ L.T, C)
+Z = rng.normal(size=(5, 100_000))
+print(&quot;max |cov(L z) - C|&quot;, np.abs(np.cov(L @ Z) - C).max().round(3))</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
 </section>
