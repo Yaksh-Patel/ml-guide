@@ -10,9 +10,11 @@ instead of two lines of mono text; the PSI strip marks where 0.31 falls.
 History: the old WoE panel drew low score bands negative (red) and high bands
 positive, i.e. WoE = ln(good share / bad share). The prose defines WoE as
 ln(bad share / good share), "so negative is safer than average and positive
-is riskier", so the bars are flipped: risky low bands sit above zero. (The
-code block below the figure uses the other sign convention; the prose and the
-figure now agree with each other.)
+is riskier", so the bars are flipped: risky low bands sit above zero. The
+code card below the figure computed ln(good share / bad share) too; it was
+flipped to ln(bad share / good share) as well, so prose, figure and code agree. The IV strip
+labelled 0.1–0.3 "strong"; it now shows the conventional bands (weak, medium
+0.1–0.3, strong 0.3–0.5), matching the prose.
 """
 import math
 from statistics import NormalDist
@@ -45,7 +47,7 @@ def strip(f, x0, y, segs, ticks):
     for w, col, word in segs:
         f.rect(x, y, w, 16, fill=col or FAINT, stroke=col or FAINT, r=3, opacity=.22 if col else .12)
         if word:
-            f.text(x + w / 2, y + 11.5, word, col, TINY, 'middle', weight=600, halo=False)
+            f.text(x + w / 2, y + 11.5, word, col or FAINT, TINY, 'middle', weight=600, halo=False)
         x += w
     xs, x = [], x0
     for w, _, _ in segs[:-1]:
@@ -80,8 +82,8 @@ def draw():
     live = q.curve(NormalDist(d, 1).pdf, RED, width=2.4, dash='5 4')
 
     # ---- band strips
-    iv_x = strip(f, 34, 216, [(46, FAINT, 'useless'), (30, None, ''), (50, GREEN, 'strong'),
-                              (30, None, ''), (50, RED, 'suspicious')],
+    iv_x = strip(f, 34, 216, [(38, FAINT, 'useless'), (30, None, 'weak'), (42, GREEN, 'medium'),
+                              (42, GREEN, 'strong'), (54, RED, 'suspicious')],
                  ['0.02', '0.1', '0.3', '0.5'])
     ps_x = strip(f, 330, 216, [(66, GREEN, 'stable'), (66, AMBER, 'investigate'), (66, RED, 'rebuild')],
                  ['0.10', '0.25'])
