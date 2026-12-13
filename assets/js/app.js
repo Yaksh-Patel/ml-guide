@@ -564,12 +564,64 @@ async function loadTopic(id) {
 /* Syntax highlighting, maths and editors are applied after the topic is
    already on screen. Each is independently lazy and independently failable. */
 function enhance(section, html) {
+  wrapTables(section);
   normaliseFigures(section);
   highlight(section).catch(() => {});
   if (looksLikeMath(html)) renderMath(section).then(() => scrollHints(section)).catch(() => {});
   scrollHints(section);
   requestAnimationFrame(() => markSmallFigures(section));
   if (section.querySelector('.code-runner')) initRunners(section);
+}
+
+/* Tables (UI critique items 2 and 10). Each .tbl goes into a .tbl-wrap that
+   does the sideways scrolling, so the table itself can be a real table with
+   readable cell minimums and a sticky first column (style.css §5). The
+   wrapper is a labelled, focusable region so it can be scrolled by keyboard.
+   Cells over ~60 characters get .tbl-long (a wider minimum); a column whose
+   body cells are all numbers gets .tbl-num (right-aligned, no wrap); a table
+   whose first column is all short labels gets .tbl-k1 (first column on one
+   line). Tables with colspan/rowspan skip the column analysis. */
+const NUM_UNIT = String.raw`(?:%|x|×|k|K|M|B|ms|s)?`;
+const NUM_ONE = String.raw`[~≈<>≤≥±+\-−$€£]*\d[\d.,]*(?:e[+\-−]?\d+)?` + NUM_UNIT;
+const NUM_CELL = new RegExp(String.raw`^\(?` + NUM_ONE + String.raw`(?:[\/()–\-−±,·]+` + NUM_ONE + String.raw`)*\)?$`);
+const EMPTY_CELL = /^(?:|[-−–—]|n\/a)$/i;
+function wrapTables(section) {
+  $$('table.tbl', section).forEach((tbl, n) => {
+    if (tbl.parentElement?.classList.contains('tbl-wrap')) return;
+    // Four tables already sit in a bare <div style="overflow-x:auto">: that
+    // div becomes the wrapper, so there is one scroller, not two.
+    const p = tbl.parentElement;
+    const legacy = p && !p.className && p.children.length === 1 && p.style.overflowX === 'auto';
+    const wrap = legacy ? p : document.createElement('div');
+    wrap.classList.add('tbl-wrap');
+    wrap.tabIndex = 0;
+    wrap.setAttribute('role', 'region');
+    const head = [...(tbl.rows[0]?.cells || [])].map(c => c.textContent.trim()).filter(Boolean);
+    wrap.setAttribute('aria-label', head.length
+      ? 'Table: ' + head.slice(0, 3).join(', ') + (head.length > 3 ? '…' : '')
+      : 'Table ' + (n + 1));
+    if (!legacy) { tbl.before(wrap); wrap.appendChild(tbl); }
+
+    const rows = [...tbl.rows];
+    const cols = Math.max(0, ...rows.map(r => r.cells.length));
+    if (cols > 3) tbl.style.setProperty('--cols', cols);   // phones: room per column (style.css §9)
+    rows.forEach(r => [...r.cells].forEach(c => { if (c.textContent.trim().length > 60) c.classList.add('tbl-long'); }));
+    // Many columns, or several with paragraphs in them: a wide block, like a figure.
+    if (cols >= 5 || (cols >= 4 && tbl.querySelector('.tbl-long'))) wrap.classList.add('tbl-wide');
+    if (tbl.querySelector('[colspan], [rowspan]')) return;
+    const body = rows.filter(r => !r.closest('thead') && ![...r.cells].every(c => c.tagName === 'TH'));
+    if (!body.length) return;
+    const text = c => (c?.textContent || '').trim().replace(/\s+/g, '');
+    for (let i = 1; i < cols; i++) {
+      const vals = body.map(r => r.cells[i]);
+      if (vals.some(c => !c)) continue;
+      const t = vals.map(text);
+      if (t.some(v => NUM_CELL.test(v)) && t.every(v => NUM_CELL.test(v) || EMPTY_CELL.test(v))) {
+        rows.forEach(r => r.cells[i]?.classList.add('tbl-num'));
+      }
+    }
+    if (body.every(r => (r.cells[0]?.textContent || '').trim().length <= 18)) tbl.classList.add('tbl-k1');
+  });
 }
 
 /* Diagrams. Two fixes applied when a topic loads:
@@ -661,12 +713,14 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeFigure(); });
 
-/* Maths and tables that are wider than the column scroll sideways. Fade the
-   edge that has more content behind it, so the scroll is discoverable
-   (style.css .xs-l / .xs-r). Re-measured on resize. */
+/* Maths, tables and phone figures that are wider than the column scroll
+   sideways. Fade the edge that has more content behind it, so the scroll is
+   discoverable (style.css .xs-l / .xs-r). A wrapped table is measured on its
+   .tbl-wrap (the scroller), a bare .tbl only when it has none. Re-measured
+   on resize. */
 function scrollHints(root) {
   if (!root) return;
-  $$('.katex-display, .tbl', root).forEach(el => {
+  $$('.katex-display, .tbl-wrap, .tbl:not(.tbl-wrap > .tbl), .fig-scroll', root).forEach(el => {
     const paint = () => {
       const over = el.scrollWidth > el.clientWidth + 1;
       el.classList.toggle('xs-l', over && el.scrollLeft > 1);

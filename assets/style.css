@@ -29,7 +29,7 @@
   --border2:       #2e3c44;
   --text:          #e5ecef;
   --text2:         #94a3ac;
-  --text3:         #66777f;
+  --text3:         #7d8d96;   /* >= 4.7:1 on every dark surface (bg4 is the lowest) */
 
   --accent:        #33d6bb;
   --accent2:       #6fe3cd;
@@ -52,14 +52,37 @@
   --font-body:    'IBM Plex Sans', system-ui, sans-serif;
   --font-mono:    'JetBrains Mono', ui-monospace, monospace;
 
-  --sb-w:      272px;
-  --toc-w:     224px;   /* "on this page" rail, its own grid column */
-  --toc-gap:   56px;    /* between the article column and the rail */
+  /* Type scale (UI critique item 21): nine sizes, no half pixels, nothing
+     under 11px. Roles: 11 mono labels, 12 metadata, 13 captions and UI,
+     14 tables and cards in grids, 16 body and callouts, 18 lede, 22 section
+     heading, 28 title (36 from 1440). */
+  --fs-label:    11px;
+  --fs-meta:     12px;
+  --fs-caption:  13px;
+  --fs-small:    14px;
+  --fs-body:     16px;
+  --fs-h3:       16px;   /* card titles inside .g2 / .g3 */
+  --fs-lede:     18px;
+  --fs-h2:       22px;   /* numbered section heading */
+  --fs-title:    28px;
+  --fs-title-lg: 36px;
+
+  /* Chrome is thin so the article keeps a real wide tier (item 1a): at 1440
+     with the sidebar open, 1440 - 248 - 2*32 - 40 - 208 = 880px of article. */
+  --sb-w:      248px;
+  --toc-w:     208px;   /* "on this page" rail, its own grid column */
+  --toc-gap:   40px;    /* between the article column and the rail */
+  --main-pad:  32px;    /* .main side padding on desktop (16px up to 768) */
   --prose-w:   720px;   /* running text, about 75 characters a line */
   --wide-w:    1080px;  /* diagrams, tables, side-by-side grids, editors */
   --radius:    10px;
   --radius-sm: 6px;
   --ease:      cubic-bezier(.22, .61, .36, 1);
+
+  /* Dark panels get a faint top highlight so they read as panels, not
+     outlines on black (item 20). Light stays flat: a no-op shadow, so the
+     token can sit first in a box-shadow list. */
+  --panel-hi:  inset 0 1px 0 rgba(255, 255, 255, .04);
 }
 
 [data-theme="light"] {
@@ -72,8 +95,8 @@
   --border:        #dce3e8;
   --border2:       #c8d3da;
   --text:          #0c1317;
-  --text2:         #56676f;
-  --text3:         #8798a2;
+  --text2:         #45545c;
+  --text3:         #5a6a73;   /* >= 4.5:1 on every light surface (bg4 is the lowest) */
 
   --accent:        #00786a;
   --accent2:       #005e53;
@@ -91,6 +114,7 @@
   --shadow:        rgba(16, 30, 40, .10);
   --topbar-bg:     rgba(246, 248, 249, .85);
   --mesh:          rgba(12, 19, 23, .07);
+  --panel-hi:      inset 0 0 0 transparent;
 }
 
 /* One colour per topic, taken from its group (PLAN D3). Any element with
@@ -275,7 +299,7 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
   margin-left: var(--sb-w);
   flex: 1;
   min-width: 0;
-  padding: 0 38px 96px;
+  padding: 0 var(--main-pad) 96px;
   transition: margin-left .2s var(--ease);
 }
 
@@ -348,8 +372,10 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
 /* ---- Content column + TOC rail ----------------------------------------------
    Two grid columns: the article, then the "on this page" rail pinned to the far
    right. The rail has its own track, so nothing in the article column can ever
-   reach it. layout_check.mjs (A2) asserts that. Below 1280px, or on a page with
-   no rail, the grid is one column and the rail becomes .toc-dropdown in the top
+   reach it. layout_check.mjs (A2) asserts that. The rail shows only when the
+   article still has a wide tier beside it: from 1440px with the sidebar open,
+   from 1200px with it collapsed (item 1b). Otherwise, or on a page with no
+   rail, the grid is one column and the rail becomes .toc-dropdown in the top
    bar. Contract numbers live at the top of tools/layout_check.mjs too. */
 .content-shell {
   display: grid;
@@ -357,10 +383,14 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
   column-gap: var(--toc-gap);
   align-items: start;
 }
-@media (min-width: 1280px) {
+@media (min-width: 1440px) {
   .content-shell:has(> .toc:not([hidden])) { grid-template-columns: minmax(0, 1fr) var(--toc-w); }
 }
-#topic-container { min-width: 0; width: 100%; max-width: var(--wide-w); margin-inline: auto; }
+@media (min-width: 1200px) {
+  body.sb-is-collapsed .content-shell:has(> .toc:not([hidden])) { grid-template-columns: minmax(0, 1fr) var(--toc-w); }
+}
+/* A size container, so grids follow the room they get, not the viewport (§5). */
+#topic-container { min-width: 0; width: 100%; max-width: var(--wide-w); margin-inline: auto; container: article / inline-size; }
 
 /* Text is capped at --prose-w and centred; wide blocks break out to the full
    article column (≤ --wide-w). A top-level card is an open section (§5) that
@@ -374,10 +404,23 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
 #topic-container > .section:not(#sec-home) > .card > * { max-width: var(--prose-w); margin-inline: auto !important; }
 #topic-container > .section:not(#sec-home) > :is(.card, .anim-wrap, .g2, .g3, .code-runner),
 #topic-container > .section:not(#sec-home) > .card > :is(.anim-wrap, .g2, .g3, .code-runner) { max-width: none; }
-/* Tables take the width their content needs: never narrower than the text
-   column (so their left edge lines up with it), never wider than the article. */
-#topic-container > .section:not(#sec-home) > .tbl,
-#topic-container > .section:not(#sec-home) > .card > .tbl { width: fit-content; min-width: min(100%, var(--prose-w)); max-width: 100%; }
+/* Tables start on the text's left edge and grow to the right only, so a
+   table never hangs left of its own heading (item 3, the minimum fix: text
+   stays centred). --tbl-x is that edge: half of what the column has beyond
+   the text measure. Width: what the content needs, never narrower than the
+   text, never past the article's right edge. enhance() wraps each table in
+   a .tbl-wrap scroller; a bare .tbl (no JS) gets the same placement.
+   A .tbl-wrap.tbl-wide (5+ columns, or 4 with paragraphs in cells) is a
+   wide block instead: it fills the article column like a figure, so a
+   table's left edge is always either the text's or the figures'. */
+#topic-container > .section:not(#sec-home) > :is(.tbl, .tbl-wrap),
+#topic-container > .section:not(#sec-home) > .card > :is(.tbl, .tbl-wrap) {
+  --tbl-x: max(0px, (100% - var(--prose-w)) / 2);
+  width: fit-content; min-width: min(100%, var(--prose-w)); max-width: calc(100% - var(--tbl-x));
+  margin-inline: var(--tbl-x) 0 !important;
+}
+#topic-container > .section:not(#sec-home) > .tbl-wrap.tbl-wide,
+#topic-container > .section:not(#sec-home) > .card > .tbl-wrap.tbl-wide { --tbl-x: 0px; width: 100%; max-width: none; }
 #topic-container > #sec-home > * { max-width: none; }
 
 /* Jumps from the rail or the dropdown land below the sticky top bar. */
@@ -537,9 +580,34 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
 .card.cp { --edge: var(--purple); } .card.cc { --edge: var(--cyan); }
 .card:is(.cb, .cg, .ca, .cr, .cp, .cc) { border-top: 2px solid var(--edge); }
 
-.g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 13px; }
-.g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 13px; }
 .g2 > .card, .g3 > .card { margin-bottom: 0; }
+
+/* Grids follow the room their container gives them, not the viewport (item
+   1c): a three-up never drops below 280px a card, a two-up below 380px, and
+   neither grows past three / two columns. Cards keep their own height
+   (item 19: equal heights left holes beside short cards). */
+.g2, .g3 { display: grid; align-items: start; margin-bottom: 13px; }
+.g2 { gap: 16px; grid-template-columns: repeat(auto-fit, minmax(max(min(380px, 100%), (100% - 16px) / 2), 1fr)); }
+.g3 { gap: 14px; grid-template-columns: repeat(auto-fit, minmax(max(min(280px, 100%), (100% - 28px) / 3), 1fr)); }
+/* A lone last card spans the row. Top-level grids (and grids directly in an
+   open section) are as wide as the article, so the column count is known
+   from the article container: .g3 is 3-up from 868px, 2-up from 574px;
+   .g2 is 2-up from 776px. A .g2 holding a table goes one column under 900. */
+@container article (min-width: 574px) and (max-width: 867.98px) {
+  #topic-container > .section:not(#sec-home) > .g3 > :last-child:nth-child(odd):not(:first-child),
+  #topic-container > .section:not(#sec-home) > .card > .g3 > :last-child:nth-child(odd):not(:first-child) { grid-column: 1 / -1; }
+}
+@container article (min-width: 868px) {
+  #topic-container > .section:not(#sec-home) > .g3 > :last-child:nth-child(3n+1):not(:first-child),
+  #topic-container > .section:not(#sec-home) > .card > .g3 > :last-child:nth-child(3n+1):not(:first-child) { grid-column: 1 / -1; }
+}
+@container article (min-width: 776px) {
+  #topic-container > .section:not(#sec-home) > .g2:not(:has(> .card .tbl)) > :last-child:nth-child(odd):not(:first-child),
+  #topic-container > .section:not(#sec-home) > .card > .g2:not(:has(> .card .tbl)) > :last-child:nth-child(odd):not(:first-child) { grid-column: 1 / -1; }
+}
+@container article (max-width: 899.98px) {
+  .g2:has(> .card .tbl) { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* ---- Open sections (PLAN D2) --------------------------------------------------
    No box: a numbered heading, a hairline between sections, and generous space.
@@ -571,26 +639,28 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
   color: var(--grp);
 }
 /* Part headings: a .card-title directly in the section (not in a card)
-   groups the sections after it. 60 of them, in 13 older topics. A kicker in
-   the group colour with a rule above, so a page keeps one colour. */
+   groups the sections after it. 60 of them, in 13 older topics. A quiet
+   heading in the display face with a rule above (item 19): it used to be a
+   mono uppercase kicker in the group colour, which stacked onto the mono
+   section number below it as two labels in the same face, size and colour. */
 #topic-container > .section:not(#sec-home) > .card-title {
-  font-family: var(--font-mono); font-size: 12.5px; font-weight: 500;
-  letter-spacing: .08em; text-transform: uppercase; line-height: 1.5;
-  color: var(--grp);
+  font-family: var(--font-display); font-size: var(--fs-caption); font-weight: 600;
+  letter-spacing: 0; text-transform: none; line-height: 1.5;
+  color: var(--text2);
   margin-top: 64px; margin-bottom: 20px; padding-top: 28px;
   border-top: 1px solid var(--border);
 }
 #topic-container > .section:not(#sec-home) > .sec-desc + .card-title { margin-top: 0; padding-top: 0; border-top: 0; }
 /* Blocks that sit between sections (figures, grids, the closing "In an
    interview" box) get the same breathing room. */
-#topic-container > .section:not(#sec-home) > :is(.g2, .g3, .anim-wrap, .tbl, .box, .code-runner) { margin-top: 40px; margin-bottom: 0; }
+#topic-container > .section:not(#sec-home) > :is(.g2, .g3, .anim-wrap, .tbl, .tbl-wrap, .box, .code-runner) { margin-top: 40px; margin-bottom: 0; }
 
 /* One vertical rhythm inside a section. !important because ~700 blocks carry
    an inline margin-top of 8-10px, which was spacing for the old card padding. */
 #topic-container > .section:not(#sec-home) > .card > * + * { margin-top: 15px !important; }
 #topic-container > .section:not(#sec-home) > .card > .card-title + * { margin-top: 0 !important; }
 #topic-container > .section:not(#sec-home) > .card > :is(.math-formula, .formula, .formula-block, pre) { margin-block: 20px !important; }
-#topic-container > .section:not(#sec-home) > .card > :is(.tbl, .box, .g2, .g3, .cgrid) { margin-block: 24px !important; }
+#topic-container > .section:not(#sec-home) > .card > :is(.tbl, .tbl-wrap, .box, .g2, .g3, .cgrid) { margin-block: 24px !important; }
 #topic-container > .section:not(#sec-home) > .card > :is(.anim-wrap, .code-runner) { margin-block: 32px !important; }
 #topic-container > .section:not(#sec-home) > .card > :last-child { margin-bottom: 0 !important; }
 
@@ -614,7 +684,7 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
   max-width: 100%;
 }
 .katex { max-width: 100%; }
-/* Sideways-scrolling maths and tables: fade the edge with more behind it (app.js scrollHints). */
+/* Sideways-scrolling maths, tables and figures: fade the edge with more behind it (app.js scrollHints). */
 .xs-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
 .xs-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
 .xs-l.xs-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
@@ -638,8 +708,11 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
 }
 .box .bl {
   display: flex; align-items: center; gap: 7px;
-  font-family: var(--font-mono); font-size: 10px; font-weight: 500; letter-spacing: .1em;
-  text-transform: uppercase; color: var(--c); margin-bottom: 6px;
+  font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 500; letter-spacing: .06em;
+  text-transform: uppercase; margin-bottom: 6px;
+  /* A step toward the text colour: the light green and amber were 3.6 to
+     4.0:1 on their own tint; this keeps every label >= 4.5:1, both themes. */
+  color: color-mix(in srgb, var(--c) 80%, var(--text));
 }
 .box .bl::before {
   content: ''; flex: none; width: 14px; height: 14px; background: currentColor;
@@ -676,8 +749,8 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
 .formula:has(> pre[class*="language-"]) { padding: 0; background: none; }
 .formula-block { padding: 0; overflow: hidden; white-space: normal; }
 .formula-lang-tag {
-  display: block; font-family: var(--font-mono); font-size: 10px;
-  letter-spacing: .08em; text-transform: uppercase; color: var(--text3);
+  display: block; font-family: var(--font-mono); font-size: var(--fs-label);
+  letter-spacing: .06em; text-transform: uppercase; color: var(--text3);
   padding: 7px 16px; border-bottom: 1px solid var(--border);
 }
 .formula-block pre[class*="language-"] { border-radius: 0; margin: 0; background: none; }
@@ -691,7 +764,7 @@ pre code { background: none; border: 0; padding: 0; }
 
 .tag {
   display: inline-block; font-family: var(--font-mono);
-  font-size: 10px; letter-spacing: .04em; padding: 2px 9px;
+  font-size: var(--fs-label); letter-spacing: .04em; padding: 2px 9px;
   border-radius: 999px; margin: 2px 3px 2px 0;
 }
 .tb { background: var(--blue-bg);   color: var(--blue);   border: 1px solid var(--blue-bd); }
@@ -709,7 +782,7 @@ ol.num li::marker { font-family: var(--font-mono); font-size: .8em; color: var(-
 ul.bul li strong, ol.num li strong { color: var(--text); font-weight: 600; }
 
 /* ---- Tables (PLAN D5): no outer box, hairline rows, header in sans ---------- */
-.tbl { width: 100%; border-collapse: collapse; font-size: 14.5px; display: block; overflow-x: auto; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 14.5px; display: block; overflow-x: auto; font-variant-numeric: tabular-nums; }
 .tbl th {
   background: none; color: var(--text2);
   font-family: var(--font-body); font-size: 12.5px; font-weight: 600;
@@ -722,6 +795,35 @@ ul.bul li strong, ol.num li strong { color: var(--text); font-weight: 600; }
 .tbl tr:last-child td { border-bottom: none; }
 .tbl tr:hover td { background: color-mix(in srgb, var(--bg3) 60%, transparent); }
 .tbl td strong { color: var(--text); font-weight: 600; }
+
+/* enhance() wraps every table in a .tbl-wrap scroller (role=region,
+   tabindex=0) and the table is a real table again (item 2). Cells keep a
+   readable minimum, so a table that cannot fit scrolls instead of crushing
+   a sentence into a 100px column; the first column stays in view while it
+   scrolls, with a rule on its right once something has scrolled under it. */
+.tbl-wrap { max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.tbl-wrap:focus-visible { outline-offset: 4px; }
+.tbl-wrap > .tbl { display: table; overflow: visible; margin: 0 !important; }
+.tbl-wrap .tbl :is(th, td) { min-width: 9ch; }
+.tbl-wrap .tbl :is(th, td).tbl-long { min-width: 26ch; }   /* cells over ~60 characters */
+.tbl-wrap .tbl :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--tbl-bg, var(--bg)); }
+.tbl-wrap .tbl tr:hover > td:first-child { background: linear-gradient(color-mix(in srgb, var(--bg3) 60%, transparent) 0 0) var(--tbl-bg, var(--bg)); }
+.tbl-wrap.xs-l .tbl :is(th, td):first-child { box-shadow: inset -1px 0 0 var(--border2); }
+/* The sticky column replaces the left fade; keep only the right one. */
+.tbl-wrap.xs-l { -webkit-mask-image: none; mask-image: none; }
+.tbl-wrap.xs-l.xs-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.g2 > .card, .g3 > .card { --tbl-bg: var(--surface); }
+.box { --tbl-bg: color-mix(in srgb, var(--c) 6%, var(--bg)); }
+/* Numbers (item 10): tabular figures on every table; a column whose body
+   cells are all numbers (enhance() adds .tbl-num) is right-aligned and never
+   wraps; a first column of short labels (.tbl-k1, all <= 18 characters)
+   stays on one line. */
+.tbl .tbl-num { text-align: right; }
+.tbl td.tbl-num { white-space: nowrap; }
+.tbl.tbl-k1 :is(th, td):first-child { white-space: nowrap; }
+/* Tables inside side-by-side cards have little room: tighter cells (item 19). */
+:is(.g2, .g3) > .card .tbl :is(th, td) { padding-inline: 8px; }
+:is(.g2, .g3) > .card .tbl :is(th, td):first-child { padding-left: 2px; }
 
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
 .dg { background: var(--green); } .da { background: var(--amber); }
@@ -752,8 +854,11 @@ ul.bul li strong, ol.num li strong { color: var(--text); font-weight: 600; }
 .anim-wrap > svg { display: block; width: 100%; height: auto; max-height: 460px; margin-inline: auto; }   /* max-width: app.js normaliseFigures */
 .anim-title {
   order: 99; padding: 14px 0 0;
-  font-family: var(--font-body); font-size: 13px; font-weight: 400; line-height: 1.5;
-  letter-spacing: 0; text-transform: none; color: var(--text2); text-align: center;
+  font-family: var(--font-body); font-size: var(--fs-caption); font-weight: 400; line-height: 1.5;
+  letter-spacing: 0; text-transform: none; color: var(--text2);
+  /* Left-aligned under the drawing, so it reads with the takeaway line inside
+     the figure (item 20). 812px = a 560-unit canvas at the 1.45 render scale. */
+  text-align: left; width: 100%; max-width: 812px; margin-inline: auto;
 }
 .anim-title::before {
   content: ''; display: inline-block; width: 14px; height: 2px; border-radius: 1px;
@@ -1081,15 +1186,24 @@ svg [stroke="#b97cf8"] { stroke: var(--purple) !important; }
 /* ═══ 9. RESPONSIVE ═══════════════════════════════════════ */
 .mob-overlay { display: none; }
 
-@media (max-width: 1279.98px) {
+/* Rail or menu, by the room the article has (item 1b; §3 has the grid
+   track): the rail from 1440px with the sidebar open, from 1200px with it
+   collapsed; the "On this page" menu otherwise. */
+@media (max-width: 1439.98px) {
+  body:not(.sb-is-collapsed) .toc { display: none; }
+}
+@media (max-width: 1199.98px) {
   .toc { display: none; }
 }
-@media (min-width: 1280px) {
+@media (min-width: 1440px) {
   .toc-dropdown { display: none; }
 }
+@media (min-width: 1200px) {
+  body.sb-is-collapsed .toc-dropdown { display: none; }
+}
 
+/* .g2 / .g3 are sized by their container now (§5), not by this breakpoint. */
 @media (max-width: 860px) {
-  .g2, .g3 { grid-template-columns: 1fr; }
   .pager { grid-template-columns: 1fr; }
   .pager-link.next { text-align: left; }
 }
@@ -1115,6 +1229,26 @@ svg [stroke="#b97cf8"] { stroke: var(--purple) !important; }
    Drop the reading-time tag and show Home as an icon so the title keeps room. */
 @media (max-width: 560px) {
   .anim-wrap { padding: 14px 12px 12px; }
+  /* Figures go edge to edge on a phone (item 8): about 14% more drawing.
+     The whole drawing of a small figure opens the viewer (app.js), and an
+     interactive figure's drawing scrolls inside .fig-scroll at a readable
+     width while its controls stay put. */
+  #topic-container > .section:not(#sec-home) > .anim-wrap,
+  #topic-container > .section:not(#sec-home) > .card > .anim-wrap {
+    margin-inline: -16px !important; padding-inline: 6px;
+    border-inline: 0; border-radius: 0;
+  }
+  .anim-wrap.fig-small > svg { cursor: zoom-in; }
+  .fig-scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+  .fig-scroll > svg { display: block; min-width: 520px; max-height: none; }
+  /* Tables: a size smaller and tighter cells, so more of a row fits (item 2). */
+  .tbl { font-size: var(--fs-caption); }
+  .tbl th, .tbl td { padding: 8px 10px; }
+  .tbl-wrap .tbl :is(th, td):first-child.tbl-long { min-width: 16ch; }
+  /* A table that cannot fit scrolls anyway, so give it room per column
+     (--cols from enhance()) instead of squeezing every cell to its longest
+     word: rows a few lines tall, not a screen. */
+  .tbl-wrap > .tbl { min-width: calc(var(--cols, 0) * 15ch); }
   .sec-desc { font-size: 16px; margin-bottom: 32px; }
   #topic-container > .section:not(#sec-home) > .card { margin-top: 44px; }
   #topic-container > .section:not(#sec-home) > .card::before { margin-bottom: 36px; }
@@ -1129,6 +1263,17 @@ svg [stroke="#b97cf8"] { stroke: var(--purple) !important; }
   .tb-title { font-size: 14px; }
   /* Display maths a little smaller, so fewer formulas need to scroll. */
   .katex-display > .katex { font-size: 1.06em; }
+}
+
+/* Dark panels: a faint top highlight so figures, runners and home cards read
+   as panels (item 20; --panel-hi is a no-op in light). Figures also get a
+   faint wash of the group colour along their top edge. Kept in one block,
+   after §6 and §7, so it is easy to find and to revert. */
+.anim-wrap, .code-runner, .topic-map, .ht { box-shadow: var(--panel-hi); }
+.home-continue { box-shadow: var(--panel-hi), 0 1px 0 var(--shadow); }
+.ht:hover { box-shadow: var(--panel-hi), 0 8px 22px var(--shadow); }
+[data-theme="dark"] .anim-wrap {
+  background: radial-gradient(70% 120px at 50% 0, color-mix(in srgb, var(--grp) 6%, transparent), transparent) var(--surface);
 }
 
 @media (prefers-reduced-motion: reduce) {

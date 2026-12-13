@@ -126,15 +126,33 @@ JetBrains Mono for metadata only.
 
 | Token | Value | What |
 |---|---|---|
-| `--prose-w` | 720px | text column; text is centred in the article |
-| `--wide-w` | 1080px | article column; figures, grids, runners and wide tables break out to it |
-| `--toc-w` | 224px | "on this page" rail, its own grid track at the far right |
-| `--toc-gap` | 56px | between article and rail |
+| `--prose-w` | 720px | text column; text is centred in the article, tables start on its left edge and grow right |
+| `--wide-w` | 1080px | article column cap; figures, grids, runners and wide tables break out to it |
+| `--sb-w` | 248px | sidebar |
+| `--main-pad` | 32px | `.main` side padding (16px up to 768px) |
+| `--toc-w` | 208px | "on this page" rail, its own grid track at the far right |
+| `--toc-gap` | 40px | between article and rail |
+| `--fs-*` | 11 / 12 / 13 / 14 / 16 / 18 / 22 / 28 / 36 | type scale: `label` `meta` `caption` `small` `body` (`h3`) `lede` `h2` `title` `title-lg`; nothing readable under 11px |
 
-`.content-shell` is a grid: the article, plus the rail track from 1280px when a topic has 4+
-headings. Below 1280px the rail becomes the top bar's **On this page** menu. Up to 768px the
-sidebar is a drawer opened from the top bar's menu button; up to 560px the top-bar buttons are
-icon-only. Nothing in the article can reach the rail, and `tools/layout_check.mjs` asserts it.
+| Viewport | Sidebar open | Sidebar collapsed |
+|---|---|---|
+| ≥ 1440px | rail; article 880px at 1440 | rail |
+| 1200–1439px | **On this page** menu; article 968px at 1280 | rail |
+| 769–1199px | menu | menu |
+| ≤ 768px | sidebar is a drawer; menu | (same) |
+
+`.content-shell` is a grid: the article, plus the rail track when a topic has 4+ headings and
+the article would still have a wide tier beside it (table above). Otherwise the rail becomes
+the top bar's **On this page** menu. Up to 768px the sidebar is a drawer opened from the top
+bar's menu button; up to 560px the top-bar buttons are icon-only and figures go edge to edge.
+Nothing in the article can reach the rail, and `tools/layout_check.mjs` asserts it (run it
+with `--sidebar collapsed` too). `#topic-container` is a size container (`article`): `.g2` /
+`.g3` take as many columns as fit at 380 / 280px a card (at most 2 / 3), a lone last card
+spans the row, and a `.g2` holding a table goes one column under 900px.
+
+Tables are wrapped in a `.tbl-wrap` scroller by `enhance()` (a focusable, labelled region):
+cells keep a 9ch minimum (26ch for long cells, `.tbl-long`), the first column stays in view
+while scrolling, numeric columns (`.tbl-num`) are right-aligned with tabular figures.
 
 A top-level `.card` is an **open section**: no box, a number from a CSS counter, a hairline
 above. A `.card-title` directly in the section (not in a card) is a **part heading** that
@@ -163,8 +181,9 @@ All of it is an enhancement: content is visible without JS, and none of it runs 
   the sun and moon cross-fade with a turn. Instant without `startViewTransition`.
 - Home: the progress ring counts up, read stops on the map fill in order, cards stagger in;
   the hero network animates (still frame under reduced motion).
-- Maths and tables that scroll sideways fade the edge with more behind it (`.xs-l`/`.xs-r`,
-  `scrollHints()`).
+- Maths, tables and phone figures that scroll sideways fade the edge with more behind it
+  (`.xs-l`/`.xs-r`, `scrollHints()`); a table's sticky first column takes a rule instead of
+  the left fade.
 
 ### Component classes for topic content
 
@@ -173,9 +192,9 @@ All of it is an enhancement: content is visible without JS, and none of it runs 
 | `.card` + `.cb .cg .ca .cr .cp .cc` | a top-level card renders as an open section (numbered heading, rule above, no box); inside `.g2`/`.g3` it is a light card and the colour class becomes its top edge |
 | `.card-title` `.card-body` | inside a card. A `.card-title` directly in the section is a part heading |
 | `.box` + `.story .ideal .mem .warn .info .tip` | callout; label goes in `.bl`, with no emoji (CSS draws the icon). `.mem` renders as a pull-quote |
-| `.g2` `.g3` | two / three column grids (collapse on mobile) |
+| `.g2` `.g3` | two / three column grids, sized by the article container (one column when narrow) |
 | `.bul` `.num` | styled `ul` / `ol` |
-| `.tbl` | table: no box, hairline rows, as wide as its content (never narrower than the text column, never wider than the article); scrolls sideways when it must |
+| `.tbl` | table: no box, hairline rows, starts on the text's left edge, as wide as its content (never narrower than the text column, never past the article); scrolls sideways in its `.tbl-wrap` when it must |
 | `.formula` `.math-formula` `.formula-block` | maths and pseudo-code blocks |
 | `.tag` + `.tb .tg .ta .tr .tp .tc` | inline pills |
 | `.cgrid` `.ch` `.cg-cc` `.ctp .ctn .cfp .cfn` | confusion-matrix grid |
