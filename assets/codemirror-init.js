@@ -5,16 +5,57 @@
    No build step, no npm — pure CDN via esm.sh
    ============================================================= */
 
-import { EditorState }         from 'https://esm.sh/@codemirror/state@6.4.1';
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter }
-                                from 'https://esm.sh/@codemirror/view@6.26.3';
-import { defaultKeymap, history, historyKeymap, indentWithTab }
-                                from 'https://esm.sh/@codemirror/commands@6.6.0';
-import { python }               from 'https://esm.sh/@codemirror/lang-python@6.1.6';
-import { bracketMatching, indentOnInput }
-                                from 'https://esm.sh/@codemirror/language@6.10.1';
-import { autocompletion, closeBrackets }
-                                from 'https://esm.sh/@codemirror/autocomplete@6.16.0';
+/* One copy of each package, or nothing works. esm.sh resolves a package's own
+   dependencies to the newest matching version, so the old mix of pins loaded
+   two @codemirror/state builds: the editor mounted, but every extension built
+   against the other copy (line numbers, the gutter, highlighting) was silently
+   dropped, which is why the live runner had no gutter and no colour.
+   Each URL below pins its dependencies with ?deps= to exactly the set it would
+   be given by the packages that import it, so they all share one module per
+   package. Bump versions together, and keep each ?deps= to that package's own
+   (transitive) dependencies: a different list is a different URL, so a second
+   copy again. */
+const V = {
+  state: '@codemirror/state@6.7.6', view: '@codemirror/view@6.44.3',
+  language: '@codemirror/language@6.13.1', autocomplete: '@codemirror/autocomplete@6.20.4',
+  commands: '@codemirror/commands@6.11.2', python: '@codemirror/lang-python@6.2.1',
+  common: '@lezer/common@1.5.7', highlight: '@lezer/highlight@1.2.5',
+};
+const esm = (pkg, ...deps) => `https://esm.sh/${pkg}${deps.length ? '?deps=' + deps.join(',') : ''}`;
+const ALL = [V.autocomplete, V.language, V.state, V.view, V.common, V.highlight];
+
+const [
+  { EditorState },
+  { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter },
+  { defaultKeymap, history, historyKeymap, indentWithTab },
+  { python },
+  { bracketMatching, indentOnInput, syntaxHighlighting, HighlightStyle },
+  { autocompletion, closeBrackets },
+  { tags: t },
+] = await Promise.all([
+  import(esm(V.state)),
+  import(esm(V.view, V.state)),
+  import(esm(V.commands, ...ALL)),
+  import(esm(V.python, ...ALL)),
+  import(esm(V.language, V.state, V.view, V.common, V.highlight)),
+  import(esm(V.autocomplete, V.language, V.state, V.view, V.common, V.highlight)),
+  import(esm(V.highlight, V.common)),
+]);
+
+/* The same token colours as the static blocks (prism-theme.css), from the
+   theme tokens, so both themes follow without a second style. */
+const atlasHighlight = HighlightStyle.define([
+  { tag: [t.comment, t.lineComment, t.blockComment], color: 'var(--text3)', fontStyle: 'italic' },
+  { tag: [t.string, t.special(t.string), t.regexp], color: 'var(--amber)' },
+  { tag: [t.number, t.bool, t.null, t.atom], color: 'var(--cyan)' },
+  { tag: [t.keyword, t.controlKeyword, t.definitionKeyword, t.moduleKeyword, t.operatorKeyword, t.self], color: 'var(--purple)', fontWeight: '500' },
+  { tag: [t.function(t.definition(t.variableName)), t.definition(t.className), t.className], color: 'var(--blue)', fontWeight: '500' },
+  { tag: [t.function(t.variableName), t.function(t.propertyName), t.standard(t.variableName)], color: 'var(--accent)' },
+  { tag: [t.operator, t.compareOperator, t.arithmeticOperator, t.logicOperator, t.bitwiseOperator, t.updateOperator], color: 'var(--red)' },
+  { tag: [t.punctuation, t.paren, t.squareBracket, t.brace, t.separator, t.derefOperator], color: 'var(--text2)' },
+  { tag: [t.meta, t.annotation], color: 'var(--green)' },
+  { tag: [t.namespace], color: 'var(--text2)' },
+]);
 
 // Map runnerId → EditorView instance so app.js can read/write them
 window.__cmEditors = {};
@@ -51,13 +92,23 @@ function mountEditor(runner) {
         lineNumbers(),
         highlightActiveLine(),
         highlightActiveLineGutter(),
-        // No internal theme — we style via CSS variables in style.css
+        syntaxHighlighting(atlasHighlight),
+        // Colours from the theme tokens, so a theme switch needs no reconfigure.
+        // An EditorView.theme outranks CodeMirror's base theme; plain CSS would not.
         EditorView.theme({
-          '&': { height: 'auto' },
-          '.cm-scroller': { fontFamily: "'JetBrains Mono', monospace", fontSize: '12px', lineHeight: '1.8' },
-          '.cm-content': { padding: '12px 6px 12px 0' },
-          '.cm-gutters': { minWidth: '36px' },
-          '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px 0 4px', minWidth: '28px', textAlign: 'right' },
+          '&': { height: 'auto', color: 'var(--text)', backgroundColor: 'transparent' },
+          '&.cm-focused': { outline: 'none' },
+          '.cm-scroller': { fontFamily: "'JetBrains Mono', ui-monospace, monospace", fontSize: '13px', lineHeight: '1.6' },
+          '.cm-content': { padding: '12px 14px 12px 4px', caretColor: 'var(--text)' },
+          '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text)' },
+          '.cm-gutters': { minWidth: '40px', backgroundColor: 'var(--surface2)', color: 'var(--text3)', borderRight: '1px solid var(--border)' },
+          '.cm-lineNumbers .cm-gutterElement': { padding: '0 10px 0 6px', minWidth: '30px', textAlign: 'right' },
+          '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--grp) 7%, transparent)' },
+          '.cm-activeLineGutter': { backgroundColor: 'color-mix(in srgb, var(--grp) 10%, transparent)', color: 'var(--text2)' },
+          '&:not(.cm-focused) .cm-activeLine, &:not(.cm-focused) .cm-activeLineGutter': { backgroundColor: 'transparent', color: 'inherit' },
+          '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': { backgroundColor: 'var(--accent-bd) !important' },
+          '&.cm-focused .cm-matchingBracket': { backgroundColor: 'var(--grp-bg)', outline: '1px solid var(--grp-bd)' },
+          '.cm-tooltip': { backgroundColor: 'var(--surface)', border: '1px solid var(--border2)', color: 'var(--text)' },
         }),
         // Update listener — keep textarea in sync so existing runCode() still works as fallback
         EditorView.updateListener.of(update => {

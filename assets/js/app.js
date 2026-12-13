@@ -6,7 +6,7 @@
    ========================================================== */
 
 import { GROUPS, TOPICS, BY_ID, ORDER, TOTAL, HOME } from './topics.js';
-import { renderMath, highlight, looksLikeMath, loadCodeMirror, loadPyodide_, prefetch } from './lazy.js';
+import { renderMath, highlight, looksLikeMath, loadCodeMirror, loadPyodide_, prefetch, edgeFade } from './lazy.js';
 
 const PROGRESS_KEY = 'ml-guide-progress-v2';   // same key as before: progress carries over
 const THEME_KEY    = 'ml-guide-theme';
@@ -37,11 +37,83 @@ const store = {
 const getProgress = () => store.json(PROGRESS_KEY, {}) || {};
 const isRead = id => !!getProgress()[id];
 
-function setRead(id, done) {
+/* `origin` is the element that asked (end-of-topic button, top-bar pill), so the
+   group-complete confetti starts there. Celebration in celebrate(). */
+function setRead(id, done, origin = null) {
   const p = getProgress();
+  const was = !!p[id];
   if (done) p[id] = Date.now(); else delete p[id];
   store.set(PROGRESS_KEY, JSON.stringify(p));
   paintProgress();
+  if (done && !was) celebrate(id, origin);
+  else if (!done && was) announce('Marked unread');
+}
+
+/* One polite live region for status messages (marked read, copied). */
+function announce(msg) {
+  let r = $('#live-status');
+  if (!r) {
+    document.body.insertAdjacentHTML('beforeend', '<div id="live-status" class="sr-only" aria-live="polite"></div>');
+    r = $('#live-status');
+  }
+  r.textContent = '';
+  setTimeout(() => { r.textContent = msg; }, 30);
+}
+
+/* Restart a one-shot CSS animation class on an element. */
+function replay(el, cls) {
+  if (!el) return;
+  el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+  el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
+}
+
+/* Marking a topic read (owner default 4): the tick draws, the sidebar dot pops
+   in, the "n / 55 read" count bumps; when that completes a group, its icon
+   pulses once and ~18 pieces of confetti in the group colour fall for 900 ms.
+   Nothing here runs under reduced motion; the announcement always does. */
+function celebrate(id, origin) {
+  const t = BY_ID[id];
+  if (!t) return;
+  const g = GROUPS.find(x => x.id === t.group);
+  const p = getProgress();
+  const groupDone = g && g.topics.every(x => p[x.id]);
+  const allDone = ORDER.every(x => p[x]);
+  announce(allDone ? `Marked read. All ${TOTAL} topics read.`
+    : groupDone ? `Marked read. ${g.label} complete.` : 'Marked read');
+  if (!MOTION) return;
+  replay($(`.sb-item[data-topic-id="${id}"] .read-dot`), 'dot-pop');
+  replay($('#progress-label'), 'count-bump');
+  replay($('#tb-read-btn'), 'tick-draw');
+  const end = $(`#sec-${id} > .topic-end`);
+  if (end) replay($('.te-done', end), 'tick-draw');
+  if (groupDone) {
+    replay($(`.sb-gl[data-grp-id="${g.id}"] .grp-icon`), 'grp-pulse');
+    confetti(origin?.isConnected ? origin : end?.offsetParent ? $('.te-primary', end) : $('#tb-read-btn'), g.id);
+  }
+}
+
+function confetti(from, groupId) {
+  const box = from?.getBoundingClientRect?.();
+  if (!box || !box.width) return;
+  const host = document.createElement('div');
+  host.className = 'confetti';
+  host.setAttribute('aria-hidden', 'true');
+  host.dataset.group = groupId;   // --grp (style.css §1)
+  host.style.left = (box.left + box.width / 2) + 'px';
+  host.style.top = (box.top + box.height / 2) + 'px';
+  for (let i = 0; i < 18; i++) {
+    const a = (-90 + (i / 17 - .5) * 150) * Math.PI / 180, v = 70 + Math.random() * 70;
+    const s = document.createElement('i');
+    s.style.setProperty('--dx', (Math.cos(a) * v).toFixed(0) + 'px');
+    s.style.setProperty('--dy', (Math.sin(a) * v).toFixed(0) + 'px');
+    s.style.setProperty('--r', ((Math.random() - .5) * 540).toFixed(0) + 'deg');
+    s.style.animationDelay = (Math.random() * 90).toFixed(0) + 'ms';
+    if (i % 3 === 1) s.className = 'c2';
+    if (i % 3 === 2) s.className = 'c3';
+    host.appendChild(s);
+  }
+  document.body.appendChild(host);
+  setTimeout(() => host.remove(), 1200);
 }
 
 function resetProgress() {
@@ -227,8 +299,11 @@ function buildHome() {
           ${ico(g.icon)}<span class="hg-name">${g.label}</span>
           <span class="hg-count"></span>
           <span class="hg-bar" aria-hidden="true"><span class="hg-fill"></span></span>
+          <button class="hg-toggle" type="button" aria-expanded="false" aria-controls="hg-${g.id}" aria-label="${g.label}: show topics">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
         </div>
-        <div class="home-grid">
+        <div class="home-grid" id="hg-${g.id}">
           ${g.topics.map((t, i) => `
             <a class="ht" href="#${t.id}" data-topic-id="${t.id}" style="--i:${i}">
               <div class="ht-header">
@@ -259,7 +334,69 @@ function buildHome() {
           ).join('')}
         </div>
       </div>`).join('');
+    initMapPreview(map);
   }
+
+  // Phones (style.css §7): each group folds to its header and bar; the toggle
+  // only exists there. One delegated handler, bound once.
+  if (grid && !grid.dataset.toggles) {
+    grid.dataset.toggles = '1';
+    grid.addEventListener('click', e => {
+      const b = e.target.closest('.hg-toggle');
+      if (b) setHomeGroupOpen(b.closest('.home-grp'), b.getAttribute('aria-expanded') !== 'true');
+    });
+  }
+
+  // The "Keys" popover in the continue strip closes like any menu.
+  const keys = $('.hc-keys');
+  if (keys && !keys.dataset.bound) {
+    keys.dataset.bound = '1';
+    document.addEventListener('click', e => { if (keys.open && !keys.contains(e.target)) keys.open = false; });
+    keys.addEventListener('keydown', e => { if (e.key === 'Escape' && keys.open) { keys.open = false; $('summary', keys)?.focus(); } });
+  }
+}
+
+function setHomeGroupOpen(grp, open) {
+  if (!grp) return;
+  grp.classList.toggle('hg-open', open);
+  const b = $('.hg-toggle', grp);
+  if (b) {
+    b.setAttribute('aria-expanded', String(open));
+    b.setAttribute('aria-label', `${$('.hg-name', grp)?.textContent}: ${open ? 'hide' : 'show'} topics`);
+  }
+}
+
+/* Learning path preview: the map's right-hand panel names the stop under the
+   pointer or keyboard focus; otherwise it shows the Continue topic. It repeats
+   what each stop's aria-label already says, so it is aria-hidden and its link
+   is out of the tab order (the stop itself is the link). */
+let continueId = null;
+function paintPreview(id, isDefault = false) {
+  const box = $('#tmap-preview');
+  const t = BY_ID[id];
+  if (!box || !t) return;
+  const read = isRead(id);
+  box.dataset.group = t.group;
+  box.href = '#' + id;
+  box.classList.toggle('tp-read', read);
+  const pre = t.prereqs.length ? ` · after ${t.prereqs.map(x => escapeHtml(BY_ID[x]?.short || x)).join(', ')}` : '';
+  box.innerHTML = `
+    <span class="tp-kicker">${isDefault ? escapeHtml($('#home-continue-kicker')?.textContent || 'Up next') : read ? 'Read' : 'Not read yet'}</span>
+    <span class="tp-num">${t.num}<span class="tp-grp">${ico(t.groupIcon)}${escapeHtml(t.groupLabel)}</span></span>
+    <span class="tp-title">${escapeHtml(t.title)}</span>
+    ${t.blurb ? `<span class="tp-blurb">${escapeHtml(t.blurb)}</span>` : ''}
+    <span class="tp-meta">${t.time} min${pre}</span>
+    <span class="tp-open">Open <svg aria-hidden="true"><use href="#i-chev-right"/></svg></span>`;
+}
+function initMapPreview(map) {
+  const box = $('#tmap-preview');
+  if (!box) return;
+  const show = e => { const n = e.target.closest?.('.tmap-node'); if (n) paintPreview(n.dataset.topicId); };
+  const back = () => { if (continueId) paintPreview(continueId, true); };
+  map.addEventListener('pointerover', show);
+  map.addEventListener('focusin', show);
+  map.parentElement.addEventListener('pointerleave', back);
+  map.addEventListener('focusout', e => { if (!e.relatedTarget?.closest?.('.tmap-node')) back(); });
 }
 
 /* Home "Continue reading": the last topic opened if it is unread, else the
@@ -280,11 +417,33 @@ function paintContinue(p = getProgress()) {
   else                  { id = ORDER.find(x => !p[x]); kicker = 'Start here'; }
   if (!id) { id = last || ORDER[0]; kicker = `All ${TOTAL} read · revisit`; }
   const t = BY_ID[id];
+  const all = ORDER.every(x => p[x]);
   $('#home-continue-kicker').textContent = kicker;
   link.href = '#' + id;
   link.dataset.group = t.group;
   link.innerHTML = `<span class="hc-num">${t.num}</span>${t.title}`;
-  const btn = $('#home-continue-btn'); if (btn) btn.href = '#' + id;
+  const btn = $('#home-continue-btn');
+  if (btn) {
+    btn.href = '#' + id;
+    // "Start" until the reader has begun; "Continue" after; "Revisit" at 55 / 55.
+    const lbl = $('.hc-go-lbl', btn);
+    if (lbl) lbl.textContent = all ? 'Revisit' : kicker === 'Start here' ? 'Start' : 'Continue';
+  }
+  link.closest('.home-continue')?.classList.toggle('hc-all', all);
+
+  // The next stop on the learning path is marked (it pulses once on arrival),
+  // and is what the map's preview panel shows by default.
+  continueId = id;
+  $$('.tmap-node.tmap-next').forEach(n => n.classList.remove('tmap-next'));
+  if (!all) $(`.tmap-node[data-topic-id="${id}"]`)?.classList.add('tmap-next');
+  paintPreview(id, true);
+
+  // Phones: open the grid group you are in, once; after that the reader decides.
+  const grid = $('#home-grid-mount');
+  if (grid && !grid.dataset.opened) {
+    grid.dataset.opened = '1';
+    setHomeGroupOpen($(`.home-grp[data-group="${t.group}"]`, grid), true);
+  }
 }
 
 /* ═══════════════ MOTION ═══════════════ */
@@ -292,7 +451,13 @@ function paintContinue(p = getProgress()) {
 /* Blocks below the fold fade and rise once as they enter the viewport.
    Only blocks that start below the fold get .rv, so the first screen never
    waits; .rv hides nothing until JS has added it (style.css §2). */
+/* Safety net (item 18c): nothing may depend on the observer to become visible.
+   After REVEAL_SAFETY ms every block still waiting is shown, so a full-page
+   capture, an archive or a preview service sees the whole page. A page that
+   is not at the top when this runs (scroll restored on Back) skips the
+   reveal altogether. */
 let revealIO = null;
+const REVEAL_SAFETY = 1500;
 function reveal(section) {
   if (!MOTION || !section) return;
   revealIO ??= new IntersectionObserver(entries => entries.forEach(en => {
@@ -300,6 +465,8 @@ function reveal(section) {
     en.target.classList.add('rv-in');
     revealIO.unobserve(en.target);
   }), { rootMargin: '0px 0px -6% 0px' });
+  const showAll = () => $$('.rv:not(.rv-in)', section).forEach(el => { el.classList.add('rv-in'); revealIO.unobserve(el); });
+  if (window.scrollY > 0) return showAll();
   const sel = section.id === 'sec-home'
     ? ':scope > :is(.home-continue, .topic-map, .home-h), :scope > #home-grid-mount > .home-grp'
     : ':scope > :not(script, style, .pager)';
@@ -309,6 +476,7 @@ function reveal(section) {
     el.classList.add('rv');
     revealIO.observe(el);
   });
+  setTimeout(showAll, REVEAL_SAFETY);
 }
 
 /* Home on arrival: the ring fills and its number counts up, and read stops
@@ -902,30 +1070,67 @@ function wrapTables(section) {
   });
 }
 
-/* Diagrams. Two fixes applied when a topic loads:
+/* Diagrams. Fixes applied when a topic loads:
    1. One text scale: each figure renders at most FIG_SCALE px per viewBox unit,
       so labels come out the same size in every figure (they used to range
       from 1.1x to 1.9x, with whatever width the column happened to give).
    2. SMIL motion: a figure with data-still="<seconds>" is frozen on that
-      frame under prefers-reduced-motion (the still must show everything);
-      otherwise animated figures run only while on screen.
+      frame under prefers-reduced-motion (the still must show everything).
+      Otherwise an animated figure starts from its first frame once 40% of it
+      is in view, pauses off screen, and gets pause / replay buttons
+      (.fig-ctl; WCAG 2.2.2: anything that loops needs a way to stop it).
    3. Own ids: 37 topics call their arrowhead marker "ah". Loaded topics stay
       in the page (hidden), and url(#ah) resolves to the FIRST #ah in the
       document, inside a hidden topic, so arrowheads vanished after a few
       topics. Each SVG's <defs> ids get a per-figure prefix, and that SVG's
-      own references are rewritten to match. */
+      own references are rewritten to match.
+   4. Interactive figures (their own inputs or buttons) get their drawing
+      wrapped in .fig-scroll: on a phone it keeps a readable minimum width
+      and scrolls sideways while the controls stay put (style.css §5). */
 const FIG_SCALE = 1.45;
 let figIO = null;
 const REF_ATTRS = ['marker-end', 'marker-start', 'marker-mid', 'fill', 'stroke', 'clip-path', 'mask', 'filter', 'href', 'xlink:href'];
+const isInteractive = wrap => !!wrap.querySelector('input, select, button:not(.fig-tool)');
+const FIG_ICONS = {
+  pause:  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>',
+  play:   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" class="fill"/></svg>',
+  replay: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/></svg>',
+};
+function figTools(wrap) {
+  let tools = $(':scope > .fig-tools', wrap);
+  if (!tools) {
+    tools = document.createElement('div');
+    tools.className = 'fig-tools';
+    wrap.appendChild(tools);   // last, so `.anim-wrap svg` still finds the drawing first
+  }
+  return tools;
+}
+function playFigure(svg) {
+  if (!svg.dataset.started) { svg.dataset.started = '1'; svg.setCurrentTime(0); }
+  if (!svg.dataset.userPaused) svg.unpauseAnimations();
+}
 function normaliseFigures(section) {
   if (!section || section.dataset.figs) return;
   section.dataset.figs = '1';
   $$('svg', section).forEach((svg, n) => {
     const vb = svg.viewBox?.baseVal;
-    if (vb?.width && svg.parentElement?.classList.contains('anim-wrap')) svg.style.maxWidth = (vb.width * FIG_SCALE) + 'px';
+    const wrap = svg.parentElement?.classList.contains('anim-wrap') ? svg.parentElement : null;
+    if (vb?.width && wrap) svg.style.maxWidth = (vb.width * FIG_SCALE) + 'px';
     if (svg.querySelector('animate, animateMotion, animateTransform') && svg.pauseAnimations) {
       if (!MOTION && svg.dataset.still) { svg.pauseAnimations(); svg.setCurrentTime(+svg.dataset.still); }
-      else if (MOTION) { figIO ??= new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? e.target.unpauseAnimations() : e.target.pauseAnimations())); figIO.observe(svg); }
+      else {
+        if (wrap) figTools(wrap).insertAdjacentHTML('afterbegin',
+          `<button class="fig-tool fig-ctl" type="button" data-fig="replay" aria-label="Replay animation" title="Replay">${FIG_ICONS.replay}</button>`
+          + `<button class="fig-tool fig-ctl" type="button" data-fig="pause" aria-label="Pause animation" title="Pause">${FIG_ICONS.pause}</button>`);
+        if (MOTION) {
+          figIO ??= new IntersectionObserver(es => es.forEach(e => {
+            if (e.intersectionRatio >= .4) playFigure(e.target);
+            else if (!e.isIntersecting) e.target.pauseAnimations();
+          }), { threshold: [0, .4] });
+          svg.pauseAnimations();
+          figIO.observe(svg);
+        }
+      }
     }
     const defs = $$('defs [id]', svg);
     if (!defs.length) return;
@@ -936,58 +1141,155 @@ function normaliseFigures(section) {
       if (v && v.includes('#')) el.setAttribute(a, v.replace(/#([\w-]+)/g, (m, id) => map[id] ? '#' + map[id] : m));
     }));
   });
+  $$('.anim-wrap', section).forEach(wrap => {
+    const svg = $(':scope > svg', wrap);
+    if (!svg || !isInteractive(wrap)) return;
+    const box = document.createElement('div');
+    box.className = 'fig-scroll';
+    svg.replaceWith(box);
+    box.appendChild(svg);
+    edgeFade(box);
+  });
+}
+
+function figControl(btn) {
+  const svg = $(':scope > svg, :scope > .fig-scroll > svg', btn.closest('.anim-wrap'))
+    || (figHome?.wrap === btn.closest('.anim-wrap') ? figHome.svg : null);
+  if (!svg?.pauseAnimations) return;
+  const pauseBtn = $('.fig-ctl[data-fig="pause"]', btn.parentElement);
+  const setPaused = paused => {
+    if (paused) { svg.dataset.userPaused = '1'; svg.pauseAnimations(); }
+    else { delete svg.dataset.userPaused; svg.dataset.started = '1'; svg.unpauseAnimations(); }
+    if (!pauseBtn) return;
+    pauseBtn.innerHTML = paused ? FIG_ICONS.play : FIG_ICONS.pause;
+    pauseBtn.setAttribute('aria-label', paused ? 'Play animation' : 'Pause animation');
+    pauseBtn.title = paused ? 'Play' : 'Pause';
+    pauseBtn.classList.toggle('is-paused', paused);
+  };
+  if (btn.dataset.fig === 'replay') { svg.setCurrentTime(0); setPaused(false); }
+  else setPaused(!svg.dataset.userPaused);
 }
 
 /* Small screens: figures drawn well below their design size get an expand
-   button. The viewer MOVES the svg (animations keep running, ids stay
-   unique) and puts it back on close. Figures with their own controls are
-   left alone: their controls would stay behind on the page. */
+   button, and the whole drawing becomes a tap target. The viewer MOVES the
+   svg (animations keep running, ids stay unique) and puts it back on close.
+   Figures with their own controls are left alone: their controls would stay
+   behind on the page (they scroll sideways in .fig-scroll instead). */
 const FIG_SMALL = 0.85;
 function markSmallFigures(root) {
   $$('.anim-wrap', root).forEach(wrap => {
     const svg = $(':scope > svg', wrap);
     const vb = svg?.viewBox?.baseVal;
-    if (!vb?.width || wrap.querySelector('input, button:not(.fig-expand), select')) return;
+    if (!vb?.width || isInteractive(wrap)) return;
     const small = svg.getBoundingClientRect().width < vb.width * FIG_SMALL;
     wrap.classList.toggle('fig-small', small);
     if (small && !$('.fig-expand', wrap)) {
-      wrap.insertAdjacentHTML('afterbegin', '<button class="fig-expand" type="button" aria-label="Expand figure" title="Expand"><svg><use href="#i-maximize"/></svg></button>');
+      figTools(wrap).insertAdjacentHTML('beforeend', '<button class="fig-tool fig-expand" type="button" aria-label="Expand figure" title="Expand"><svg aria-hidden="true"><use href="#i-maximize"/></svg></button>');
     }
   });
 }
-let figHome = null;
+
+/* The viewer (item 8): the figure opens fitted to the screen. On a portrait
+   phone it is turned a quarter so the drawing uses the long side (the rotate
+   button turns it back); double-tap toggles fit and 1.45x; Tab stays inside. */
+let figHome = null, figView = null, figTap = null;
 function openFigure(wrap) {
-  const svg = $(':scope > svg', wrap), vb = svg.viewBox.baseVal;
+  const svg = $(':scope > svg', wrap);
+  if (!svg) return;
+  const vb = svg.viewBox.baseVal;
   let v = $('#fig-viewer');
   if (!v) {
-    document.body.insertAdjacentHTML('beforeend', '<div class="fig-viewer" id="fig-viewer" hidden role="dialog" aria-modal="true">'
-      + '<div class="fig-viewer-bar"><span></span><button type="button" aria-label="Close figure"><svg><use href="#i-close"/></svg></button></div>'
-      + '<div class="fig-viewer-body"></div><div class="fig-viewer-hint">Scroll to pan · pinch to zoom · turn the phone for more room</div></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div class="fig-viewer" id="fig-viewer" hidden role="dialog" aria-modal="true" aria-labelledby="fig-viewer-title">'
+      + '<div class="fig-viewer-bar"><span id="fig-viewer-title"></span>'
+      + '<button type="button" class="fv-rotate" aria-label="Rotate figure" title="Rotate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4.5h-4.5"/></svg></button>'
+      + '<button type="button" class="fv-close" aria-label="Close figure"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>'
+      + '<div class="fig-viewer-body"><div class="fig-stage"></div></div>'
+      + '<div class="fig-viewer-hint">Double-tap to zoom · drag to pan · pinch for more</div></div>');
     v = $('#fig-viewer');
-    $('button', v).addEventListener('click', closeFigure);
+    $('.fv-close', v).addEventListener('click', closeFigure);
+    $('.fv-rotate', v).addEventListener('click', () => { figView.rot = !figView.rot; figView.zoom = 1; layoutFigure(); });
+    const body = $('.fig-viewer-body', v);
+    body.addEventListener('pointerdown', e => { figTap = { ...(figTap || {}), type: e.pointerType }; });
+    body.addEventListener('pointerup', e => {
+      if (e.pointerType === 'mouse') return;
+      const last = figTap?.up;
+      if (last && e.timeStamp - last.t < 320 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 30) {
+        figTap.up = null; zoomFigure(e);
+      } else figTap = { ...(figTap || {}), up: { t: e.timeStamp, x: e.clientX, y: e.clientY } };
+    });
+    body.addEventListener('dblclick', e => { if (figTap?.type === 'mouse') zoomFigure(e); });
+    v.addEventListener('keydown', e => {
+      if (e.key !== 'Tab') return;
+      const f = $$('button', v).filter(b => !b.hidden);
+      const i = f.indexOf(document.activeElement);
+      e.preventDefault();
+      f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
+    });
+    // Turning the phone re-fits from scratch; any other resize (the URL bar) keeps the state.
+    window.addEventListener('resize', () => {
+      if (!figView) return;
+      const portrait = innerHeight > innerWidth;
+      if (portrait !== figView.portrait) Object.assign(figView, { rot: null, zoom: 1, portrait });
+      layoutFigure();
+    });
   }
-  figHome = { svg, wrap, next: svg.nextSibling };
-  $('span', v).textContent = $('.anim-title', wrap)?.textContent || 'Figure';
-  svg.style.width = (vb.width * 1.15) + 'px';
-  $('.fig-viewer-body', v).appendChild(svg);
+  figHome = { svg, wrap, next: svg.nextSibling, style: svg.getAttribute('style') };
+  figView = { rot: null, zoom: 1, w: vb.width, h: vb.height, portrait: innerHeight > innerWidth };
+  $('#fig-viewer-title').textContent = $('.anim-title', wrap)?.textContent || 'Figure';
+  $('.fig-stage', v).appendChild(svg);
   v.hidden = false;
   document.body.classList.add('fig-open');
-  $('button', v).focus();
+  layoutFigure();
+  $('.fv-close', v).focus();
+}
+function layoutFigure() {
+  const v = $('#fig-viewer');
+  if (!v || v.hidden || !figHome) return;
+  const body = $('.fig-viewer-body', v), stage = $('.fig-stage', v), svg = figHome.svg;
+  const cs = getComputedStyle(body);
+  const W = body.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const H = body.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const { w, h } = figView;
+  const fitN = Math.min(W / w, H / h), fitR = Math.min(H / w, W / h);
+  if (figView.rot === null) figView.rot = fitR > fitN * 1.15;
+  $('.fv-rotate', v).hidden = !(H > W || figView.rot);
+  const k = (figView.rot ? fitR : fitN) * figView.zoom;
+  const sw = w * k, sh = h * k;
+  svg.style.width = sw + 'px';
+  svg.style.height = sh + 'px';
+  svg.style.transform = figView.rot ? `translateX(${sh}px) rotate(90deg)` : '';
+  stage.style.width = (figView.rot ? sh : sw) + 'px';
+  stage.style.height = (figView.rot ? sw : sh) + 'px';
+  v.classList.toggle('fv-zoomed', figView.zoom > 1);
+}
+function zoomFigure(e) {
+  const v = $('#fig-viewer'), body = $('.fig-viewer-body', v), stage = $('.fig-stage', v);
+  const r = stage.getBoundingClientRect(), b = body.getBoundingClientRect();
+  const rx = (e.clientX - r.left) / r.width, ry = (e.clientY - r.top) / r.height;
+  figView.zoom = figView.zoom > 1 ? 1 : 1.45;
+  layoutFigure();
+  // keep the tapped point under the finger
+  body.scrollLeft = stage.offsetLeft + rx * stage.offsetWidth - (e.clientX - b.left);
+  body.scrollTop = stage.offsetTop + ry * stage.offsetHeight - (e.clientY - b.top);
 }
 function closeFigure() {
   const v = $('#fig-viewer');
   if (!v || v.hidden || !figHome) return;
-  const { svg, wrap, next } = figHome;
-  svg.style.width = '';
+  const { svg, wrap, next, style } = figHome;
+  if (style === null) svg.removeAttribute('style'); else svg.setAttribute('style', style);
   wrap.insertBefore(svg, next);
   v.hidden = true;
   document.body.classList.remove('fig-open');
-  $('.fig-expand', wrap)?.focus();
-  figHome = null;
+  ($('.fig-expand', wrap) || wrap).focus?.();
+  figHome = null; figView = null;
 }
 document.addEventListener('click', e => {
+  const ctl = e.target.closest('.fig-ctl');
+  if (ctl) return figControl(ctl);
   const b = e.target.closest('.fig-expand');
-  if (b) openFigure(b.closest('.anim-wrap'));
+  if (b) return openFigure(b.closest('.anim-wrap'));
+  const drawing = e.target.closest('.anim-wrap.fig-small > svg');
+  if (drawing && !e.target.closest('a')) openFigure(drawing.parentElement);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeFigure(); });
 
@@ -1086,32 +1388,99 @@ function paintTopbar(id) {
   $('#tb-time').textContent  = t ? `${t.time} min` : id === 'home' ? `${TOTAL} topics` : '';
 }
 
+/* The end of a topic (item 4): where you are, a clear way to finish, then the
+   pager. Home has neither. The end block is repainted by updateReadButton()
+   whenever read state changes. */
+const TICK = '<svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1"/></svg>';
 function paintPager(id, section) {
-  let pager = $('.pager', section);
+  if (id === 'home' || !BY_ID[id]) {
+    $$(':scope > .pager, :scope > .topic-end', section).forEach(n => n.remove());
+    return;
+  }
+  let end = $(':scope > .topic-end', section);
+  let pager = $(':scope > .pager', section);
   if (!pager) {
     pager = document.createElement('nav');
     pager.className = 'pager';
+    pager.setAttribute('aria-label', 'Previous and next topic');
     section.appendChild(pager);
   }
+  if (!end) {
+    end = document.createElement('div');
+    end.className = 'topic-end';
+    end.setAttribute('role', 'group');
+    end.setAttribute('aria-label', 'Finish this topic');
+    section.insertBefore(end, pager);
+    end.addEventListener('click', onTopicEnd);
+  }
+  paintTopicEnd(id, end);
+
   const i = ORDER.indexOf(id);
   const prev = i > 0 ? BY_ID[ORDER[i - 1]] : null;
-  const next = i >= 0 && i < ORDER.length - 1 ? BY_ID[ORDER[i + 1]] : (i < 0 ? BY_ID[ORDER[0]] : null);
-  pager.innerHTML = `
-    ${prev ? `<a class="pager-link prev" href="#${prev.id}"><span class="pager-dir">← Previous</span><span class="pager-name">${escapeHtml(prev.title)}</span></a>` : '<span></span>'}
-    ${next ? `<a class="pager-link next" href="#${next.id}"><span class="pager-dir">Next →</span><span class="pager-name">${escapeHtml(next.title)}</span></a>` : '<span></span>'}`;
+  const next = i < ORDER.length - 1 ? BY_ID[ORDER[i + 1]] : null;
+  const card = (t, dir) => `
+    <a class="pager-link ${dir}" href="#${t.id}" data-group="${t.group}">
+      <span class="pager-dir">${dir === 'prev' ? '← Previous' : 'Next →'}</span>
+      <span class="pager-name">${escapeHtml(t.title)}</span>
+      <span class="pager-meta">${ico(t.groupIcon)}<span class="pager-num">${t.num}</span> · ${t.time} min</span>
+    </a>`;
+  pager.innerHTML = `${prev ? card(prev, 'prev') : '<span></span>'}${next ? card(next, 'next') : '<span></span>'}`;
+}
+
+function paintTopicEnd(id, end = $(`#sec-${id} > .topic-end`)) {
+  const t = BY_ID[id];
+  if (!end || !t) return;
+  const i = ORDER.indexOf(id);
+  const next = i < ORDER.length - 1 ? BY_ID[ORDER[i + 1]] : null;
+  const g = GROUPS.find(x => x.id === t.group);
+  const read = isRead(id);
+  const refocus = end.contains(document.activeElement);
+  const nextName = next ? `<span class="te-next">${escapeHtml(next.title)}</span>` : '';
+  const arrow = '<svg class="te-arrow" aria-hidden="true"><use href="#i-chev-right"/></svg>';
+  end.dataset.group = t.group;
+  end.classList.toggle('te-read', read);
+  end.innerHTML = `
+    <div class="te-meta">
+      <span class="te-pos">${t.num} of ${TOTAL}</span>
+      <span class="te-grp">${ico(t.groupIcon)}${escapeHtml(t.groupLabel)} <span class="te-frac">${g.topics.findIndex(x => x.id === id) + 1} / ${g.topics.length}</span></span>
+    </div>
+    <div class="te-actions">${read
+      ? `<span class="te-done">${TICK}Read</span>
+         ${next ? `<a class="te-primary" href="#${next.id}">Next: ${nextName}${arrow}</a>`
+                : `<a class="te-primary" href="#home">All topics${arrow}</a>`}
+         <button class="te-quiet" type="button" data-act="unread">Mark unread</button>`
+      : next
+        ? `<button class="te-primary" type="button" data-act="read-next">Mark read and continue<span class="sr-only">:</span> ${nextName}${arrow}</button>
+           <button class="te-quiet" type="button" data-act="read">Mark read</button>`
+        : `<button class="te-primary" type="button" data-act="read">Mark read ${arrow}</button>`}
+    </div>`;
+  if (refocus) $('.te-primary', end)?.focus({ preventScroll: true });
+}
+
+function onTopicEnd(e) {
+  const b = e.target.closest('button[data-act]');
+  if (!b || !current || !BY_ID[current]) return;
+  const act = b.dataset.act, id = current;
+  if (act === 'unread') return setRead(id, false);
+  setRead(id, true, b);
+  if (act === 'read-next') {
+    const next = ORDER[ORDER.indexOf(id) + 1];
+    if (next) go(next);
+  }
 }
 
 function updateReadButton(id) {
   const btn = $('#tb-read-btn');
+  if (id && id !== 'home' && BY_ID[id]) paintTopicEnd(id);
   if (!btn) return;
   const valid = id && id !== 'home' && BY_ID[id];
   btn.hidden = !valid;
   if (!valid) return;
   const read = isRead(id);
-  btn.innerHTML = `<svg><use href="#i-check"/></svg><span class="tb-lbl">${read ? 'Read' : 'Mark read'}</span>`;
+  btn.innerHTML = `${TICK}<span class="tb-lbl">${read ? 'Read' : 'Mark read'}</span>`;
   btn.title = read ? 'Read. Click to mark unread (m)' : 'Mark this topic read (m)';
   btn.classList.toggle('tb-read-done', read);
-  btn.onclick = () => setRead(id, !isRead(id));
+  btn.onclick = () => setRead(id, !isRead(id), btn);
 }
 
 /* ═══════════════ CODE RUNNERS ═══════════════ */
@@ -1144,9 +1513,16 @@ async function runCode(runnerId) {
     btn.textContent = 'Running…';
     py.runPython('import sys, io\nsys.stdout = io.StringIO()\nsys.stderr = sys.stdout');
     let err = null;
+    const t0 = performance.now();
     try { await py.runPythonAsync(code); } catch (e) { err = e.message || String(e); }
+    const secs = (performance.now() - t0) / 1000;
     const stdout = py.runPython('sys.stdout.getvalue()');
-    out.textContent = err ? `${stdout}\n${err}` : (stdout || 'Ran successfully (no output)');
+    // Output is neutral text; a muted status line says how it went (style.css §6).
+    out.textContent = err ? `${stdout}\n${err}` : stdout.replace(/\n+$/, '');
+    const status = document.createElement('span');
+    status.className = 'code-status';
+    status.textContent = err ? 'Stopped with an error' : `Ran in ${secs < 0.1 ? '<0.1' : secs.toFixed(1)} s${stdout ? '' : ' · no output'}`;
+    out.appendChild(status);
     out.classList.add(err ? 'err' : 'ok');
   } catch {
     out.textContent = 'Python runtime unavailable — try this in Jupyter or Colab.';

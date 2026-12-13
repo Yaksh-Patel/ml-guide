@@ -93,8 +93,78 @@ const loadPrism = () => once('prism', async () => {
   ]);
 });
 
+/* Static code blocks (item 9): a bar with the language and a Copy button, and
+   the edge fade when a long line scrolls. Added before Prism loads, so a slow
+   or blocked CDN still leaves a labelled, copyable block. A block inside
+   .formula-block already has a language tag: Copy joins that tag instead. */
+const LANG_NAMES = { python: 'Python', sql: 'SQL', bash: 'Shell', js: 'JavaScript', javascript: 'JavaScript' };
+const COPY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>';
+
+function codeBars(root) {
+  root.querySelectorAll('pre[class*="language-"]').forEach(pre => {
+    if (pre.dataset.bar) return;
+    pre.dataset.bar = '1';
+    const lang = (pre.className.match(/language-(\w+)/) || [])[1] || '';
+    const name = LANG_NAMES[lang] || lang.toUpperCase();
+    const copy = `<button class="code-copy" type="button" aria-label="Copy ${name} code" title="Copy">${COPY_ICON}<span class="code-copy-lbl" aria-live="polite">Copy</span></button>`;
+    const tag = pre.parentElement?.classList.contains('formula-block') && pre.parentElement.querySelector(':scope > .formula-lang-tag');
+    if (tag) {
+      tag.classList.add('has-copy');
+      tag.insertAdjacentHTML('beforeend', copy);
+    } else {
+      const box = document.createElement('div');
+      box.className = 'code-block';
+      box.innerHTML = `<div class="code-bar"><span class="code-lang">${name}</span>${copy}</div>`;
+      pre.replaceWith(box);
+      box.appendChild(pre);
+    }
+    edgeFade(pre);
+  });
+}
+
+async function copyCode(btn) {
+  const pre = btn.closest('.code-block, .formula-block')?.querySelector('pre');
+  const text = pre ? pre.textContent : '';
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; }
+  catch {
+    const ta = Object.assign(document.createElement('textarea'), { value: text, readOnly: true });
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { ok = document.execCommand('copy'); } catch {}
+    ta.remove();
+  }
+  const lbl = btn.querySelector('.code-copy-lbl');
+  btn.classList.toggle('copied', ok);
+  if (lbl) lbl.textContent = ok ? 'Copied' : 'Copy failed';
+  clearTimeout(btn._copyT);
+  btn._copyT = setTimeout(() => { btn.classList.remove('copied'); if (lbl) lbl.textContent = 'Copy'; }, 1200);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('.code-copy');
+  if (b) copyCode(b);
+});
+
+/* Fade the edge of a sideways scroller that has more behind it (.xs-l / .xs-r,
+   style.css §5). Shared by code blocks here and app.js's .fig-scroll; a
+   ResizeObserver re-measures on resize, font load and first display. */
+export function edgeFade(el) {
+  if (!el || el.dataset.xs) return;
+  el.dataset.xs = '1';
+  const paint = () => {
+    const over = el.scrollWidth > el.clientWidth + 1;
+    el.classList.toggle('xs-l', over && el.scrollLeft > 1);
+    el.classList.toggle('xs-r', over && el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+  };
+  el.addEventListener('scroll', paint, { passive: true });
+  if ('ResizeObserver' in window) new ResizeObserver(paint).observe(el);
+  paint();
+}
+
 export async function highlight(el) {
   if (!el || !el.querySelector('[class*="language-"]')) return;
+  codeBars(el);
   try {
     await loadPrism();
     if (window.Prism?.highlightAllUnder) window.Prism.highlightAllUnder(el);

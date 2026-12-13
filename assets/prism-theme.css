@@ -10,7 +10,7 @@ pre[class*="language-"],
 code[class*="language-"] {
   font-family: 'JetBrains Mono', 'Fira Code', monospace;
   font-size: 13px;
-  line-height: 1.85;
+  line-height: 1.6;   /* was 1.85: a 30-line listing was 720px tall */
   direction: ltr;
   text-align: left;
   white-space: pre;
@@ -25,6 +25,12 @@ pre[class*="language-"] {
   overflow: auto;
   padding: 14px 18px;
   border-radius: var(--radius-sm);
+}
+
+@media (max-width: 560px) {
+  pre[class*="language-"],
+  code[class*="language-"] { font-size: 12px; }
+  pre[class*="language-"] { padding: 12px 14px; }
 }
 
 /* Standalone .formula (plain text, no Prism) — keep as before */

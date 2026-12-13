@@ -17,7 +17,7 @@
   <div class="home-hero-art" id="home-hero-art" aria-hidden="true"></div>
 </div>
 
-<!-- Continue reading: progress ring, where to go next, and the keyboard hint -->
+<!-- Continue reading: progress ring, where to go next, storage note and a "Keys" popover -->
 <div class="home-continue">
   <div class="hc-ring">
     <svg viewBox="0 0 48 48" aria-hidden="true">
@@ -30,13 +30,20 @@
     <div class="hc-kicker" id="home-continue-kicker">Start here</div>
     <a class="hc-title" id="home-continue-link" href="#linalg">Linear Algebra</a>
     <div class="hc-hint">
-      <span id="home-progress-count">0 of 55 topics</span> read ·
-      <span class="kbd">⌘K</span> search · <span class="kbd">j</span> <span class="kbd">k</span> next / previous ·
-      <span class="kbd">m</span> mark read · stored in this browser only ·
+      <span id="home-progress-count">0 of 55 topics</span> read · stored in this browser only ·
       <button class="hc-reset" type="button" onclick="resetProgress()">Reset</button>
+      <details class="hc-keys">
+        <summary>Keys</summary>
+        <div class="hc-keys-panel" role="group" aria-label="Keyboard shortcuts">
+          <span><span class="kbd">⌘K</span> <span class="kbd">/</span></span><span>search</span>
+          <span><span class="kbd">j</span> <span class="kbd">k</span></span><span>next / previous topic</span>
+          <span><span class="kbd">m</span></span><span>mark read</span>
+          <span><span class="kbd">h</span></span><span>home</span>
+        </div>
+      </details>
     </div>
   </div>
-  <a class="hc-go" id="home-continue-btn" href="#linalg">Continue <svg><use href="#i-chev-right"/></svg></a>
+  <a class="hc-go" id="home-continue-btn" href="#linalg"><span class="hc-go-lbl">Start</span> <svg aria-hidden="true"><use href="#i-chev-right"/></svg></a>
 </div>
 
 <!-- Learning path: generated from assets/js/topics.js -->
@@ -45,7 +52,11 @@
     <h2>Learning path</h2>
     <span>One line per group, one stop per topic, in reading order. Filled stops are read.</span>
   </div>
-  <div id="topic-map-mount"></div>
+  <div class="tmap-body">
+    <div id="topic-map-mount"></div>
+    <!-- Preview of the hovered or focused stop (default: the Continue topic). app.js paintPreview() -->
+    <a class="tmap-preview" id="tmap-preview" href="#linalg" tabindex="-1" aria-hidden="true"></a>
+  </div>
 </div>
 
 <!-- Full topic grid: generated from assets/js/topics.js -->
@@ -53,5 +64,10 @@
   <h2>All topics</h2>
 </div>
 <div id="home-grid-mount"></div>
+
+<footer class="home-foot">
+  <span>ML Atlas, written by <a href="https://yaksh-patel.github.io">Yaksh Patel</a></span>
+  <span>Practise SQL at <a href="https://yaksh-patel.github.io/sql-atlas/">SQL Atlas</a></span>
+</footer>
 
 </section>
