@@ -84,13 +84,15 @@ function paintProgress() {
   });
   paintContinue(p);
 
-  // per-group progress in the sidebar: a small bar plus the count
+  // per-group progress in the sidebar: a mono "4/6" (group colour when complete),
+  // plus the same count spelled out for screen readers
   GROUPS.forEach(g => {
     const gl = $(`.sb-gl[data-grp-id="${g.id}"]`);
     if (!gl) return;
     const n = g.topics.filter(t => p[t.id]).length, of = g.topics.length;
     $('.grp-count', gl).textContent = `${n} of ${of} read`;
-    $('.grp-prog-fill', gl).style.width = (n / of * 100) + '%';
+    $('.grp-num', gl).textContent = `${n}/${of}`;
+    gl.classList.toggle('grp-done', n === of);
     gl.title = `${g.label}: ${n} of ${of} read`;
   });
 
@@ -106,18 +108,18 @@ function buildSidebar() {
     <div class="sb-grp" data-grp="${g.id}" data-group="${g.id}">
       <button class="sb-gl" data-grp-id="${g.id}" aria-expanded="true">
         ${ico(g.icon, 'grp-icon')}
-        <span class="grp-name">${g.label}<span class="grp-prog" aria-hidden="true"><span class="grp-prog-fill"></span></span></span>
+        <span class="grp-name">${g.label}</span>
         <span class="grp-count sr-only"></span>
-        <svg class="grp-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        <span class="grp-end" aria-hidden="true"><span class="grp-num"></span><svg class="grp-arrow" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
       </button>
-      <div class="sb-items">
+      <div class="sb-items"><div class="sb-items-in">
         ${g.topics.map(t => `
           <a class="sb-item" href="#${t.id}" data-topic-id="${t.id}">
             <span class="n">${t.num}</span>
             <span class="sb-label">${t.short}</span>
             <span class="read-dot" aria-hidden="true"></span>
           </a>`).join('')}
-      </div>
+      </div></div>
     </div>`).join('');
 
   // open the group of the topic in the URL now, not after it loads (no jump)
@@ -130,6 +132,7 @@ function buildSidebar() {
       const collapsed = grp.classList.toggle('grp-collapsed');
       gl.setAttribute('aria-expanded', String(!collapsed));
       store.set(GROUP_KEY(gl.dataset.grpId), collapsed ? '1' : '0');
+      paintFoldBtn();
     }
   });
 
@@ -153,6 +156,7 @@ function paintGroups(currentGroup) {
     grp.classList.toggle('grp-current', isCur);
     $('.sb-gl', grp)?.setAttribute('aria-expanded', String(!collapsed));
   });
+  paintFoldBtn();
 }
 
 function setAllGroups(collapsed) {
@@ -161,6 +165,20 @@ function setAllGroups(collapsed) {
     $('.sb-gl', grp)?.setAttribute('aria-expanded', String(!collapsed));
     store.set(GROUP_KEY(grp.dataset.grp), collapsed ? '1' : '0');
   });
+  paintFoldBtn();
+}
+
+/* One expand / collapse toggle: expands everything while any group is
+   closed, otherwise collapses everything. Icon and label follow. */
+const anyGroupClosed = () => $$('.sb-grp').some(g => g.classList.contains('grp-collapsed'));
+function paintFoldBtn() {
+  const btn = $('#sb-fold-all');
+  if (!btn) return;
+  const expand = anyGroupClosed();
+  const label = expand ? 'Expand all groups' : 'Collapse all groups';
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
+  $('use', btn)?.setAttribute('href', expand ? '#i-expand' : '#i-collapse');
 }
 
 /* ═══════════════ HOME (generated from the manifest) ═══════════════ */
@@ -326,10 +344,45 @@ function homeEntrance() {
 /* The old build only indexed topics you had already opened, so search
    was empty on a fresh visit. The index is now built from every topic,
    fetched in parallel — but not until you actually search, or the
-   browser goes idle. */
+   browser goes idle.
 
-const index = new Map();
+   Each topic is indexed per section: the intro, then one entry per
+   top-level card (with the blocks that follow it) and per top-level
+   figure. An entry keeps the original text for display and a lower-cased
+   copy for matching, and remembers where it sits ({ kind, n }: the n-th
+   top-level .card or .anim-wrap), so a hit opens the topic at the section. */
+
+const index = new Map();       // topic id -> [{ title, at, text, low }]
 let indexing = null;
+const RECENT_KEY = 'ml-guide-recent';   // last few searches that led somewhere
+// Block and cell elements get a space on each side, so "cell</td><td>cell" does not fuse.
+const BLOCK_SEL = 'p,div,li,td,th,tr,br,pre,dt,dd,h1,h2,h3,h4,h5,h6,table,ul,ol,blockquote,figcaption';
+
+function indexSections(section) {
+  section.querySelectorAll(BLOCK_SEL).forEach(el => { el.before(' '); el.after(' '); });
+  const segs = [];
+  let seg = { title: '', at: null, parts: [] };
+  let nCard = 0, nFig = 0;
+  for (const el of section.children) {
+    if (el.matches('.card') || el.matches('.anim-wrap')) {
+      if (seg.parts.length) segs.push(seg);
+      const card = el.matches('.card');
+      const t = $(card ? ':scope > .card-title' : ':scope > .anim-title', el);
+      seg = { title: clean(t?.textContent || ''), at: card ? { kind: 'card', n: nCard++ } : { kind: 'fig', n: nFig++ }, parts: [] };
+    }
+    // the section's own title is matched separately; leave it out of the snippet text
+    const own = $(':scope > .card-title, :scope > .anim-title', el);
+    seg.parts.push((el.textContent || '').replace(own?.textContent || '', ''));
+  }
+  if (seg.parts.length) segs.push(seg);
+  return segs.map(sg => {
+    // display maths is LaTeX source: no use in a snippet
+    const text = clean(sg.parts.join(' ').replace(/\$\$[\s\S]*?\$\$/g, ' '));
+    return { title: sg.title, at: sg.at, text, low: text.toLowerCase() };
+  });
+}
+const clean = s => s.replace(/\s+/g, ' ').trim();
+const tidyTitle = s => s.replace(/^[▶►▸]\s*/, '');
 
 function buildIndex() {
   if (indexing) return indexing;
@@ -339,41 +392,92 @@ function buildIndex() {
       if (!res.ok) throw new Error(String(res.status));
       const tmp = document.createElement('div');
       tmp.innerHTML = await res.text();
-      tmp.querySelectorAll('script,svg,style').forEach(n => n.remove());
-      index.set(t.id, (tmp.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase());
+      tmp.querySelectorAll('script,svg,style,textarea').forEach(n => n.remove());
+      const section = tmp.querySelector('.section') || tmp;
+      index.set(t.id, indexSections(section));
     }));
     return results.filter(r => r.status === 'fulfilled').length;
   })();
   return indexing;
 }
 
+function snippetAt(text, at, len) {
+  let s = Math.max(0, at - 50), e = Math.min(text.length, at + len + 90);
+  if (s > 0) { const sp = text.indexOf(' ', s); if (sp > -1 && sp < at) s = sp + 1; }
+  if (e < text.length) { const sp = text.lastIndexOf(' ', e); if (sp > at + len) e = sp; }
+  return (s > 0 ? '…' : '') + text.slice(s, e).trim() + (e < text.length ? '…' : '');
+}
+
+/* Up to two results per topic: the topic itself when its title matches,
+   then its best sections (a section title match beats a body match; ties
+   keep page order). Topics are ranked by their best result. */
 function search(q) {
   const ql = q.trim().toLowerCase();
   if (ql.length < 2) return [];
-  const out = [];
+  const groups = [];
   for (const t of TOPICS) {
-    const title = (t.title + ' ' + t.short + ' ' + t.groupLabel).toLowerCase();
-    const inTitle = title.includes(ql);
-    const body = index.get(t.id) || '';
-    const at = body.indexOf(ql);
-    if (!inTitle && at < 0) continue;
-    let snippet = '';
-    if (at >= 0) {
-      const s = Math.max(0, at - 50), e = Math.min(body.length, at + ql.length + 90);
-      snippet = (s > 0 ? '…' : '') + body.slice(s, e).trim() + (e < body.length ? '…' : '');
+    const inTitle = (t.title + ' ' + t.short + ' ' + t.groupLabel).toLowerCase().includes(ql);
+    const hits = [];
+    for (const sg of index.get(t.id) || []) {
+      const inSec = !!sg.title && sg.title.toLowerCase().includes(ql);
+      const at = sg.low.indexOf(ql);
+      if (inSec || at >= 0) hits.push({ sg, at, score: (inSec ? 50 : 0) + (at >= 0 ? 10 : 0) });
     }
-    out.push({ t, snippet, score: (inTitle ? 100 : 0) + (at >= 0 ? 10 : 0) });
+    hits.sort((a, b) => b.score - a.score);
+    const res = [];
+    if (inTitle) res.push({ t, sec: null, snippet: '', score: 100 });
+    for (const h of hits) {
+      if (res.length >= 2) break;
+      const snippet = h.at >= 0 ? snippetAt(h.sg.text, h.at, ql.length) : '';
+      const top = res.find(r => !r.sec);
+      if (!h.sg.at) {                        // a hit in the intro is the topic itself
+        if (top) { top.snippet ||= snippet; continue; }
+        res.push({ t, sec: null, snippet, score: h.score });
+      } else res.push({ t, sec: h.sg, snippet, score: h.score });
+    }
+    if (res.length) groups.push({ best: Math.max(...res.map(r => r.score)), res });
   }
-  return out.sort((a, b) => b.score - a.score).slice(0, 12);
+  return groups.sort((a, b) => b.best - a.best).flatMap(g => g.res).slice(0, 12);
+}
+
+const recentSearches = () => { const r = store.json(RECENT_KEY, []); return Array.isArray(r) ? r : []; };
+function rememberSearch(q) {
+  const v = q.trim();
+  if (v.length < 2) return;
+  store.set(RECENT_KEY, JSON.stringify([v, ...recentSearches().filter(x => x.toLowerCase() !== v.toLowerCase())].slice(0, 5)));
+}
+
+/* Empty palette: "Continue" (the last topic, unless it is the one open),
+   the next three unread after where you are, then recent searches. */
+function paletteSuggestions() {
+  const p = getProgress();
+  const out = [];
+  const last = BY_ID[store.get(LAST_KEY)] ? store.get(LAST_KEY) : null;
+  if (last && last !== current) out.push({ group: 'Continue', t: BY_ID[last] });
+  const from = BY_ID[current] ? current : last;
+  const start = from ? ORDER.indexOf(from) : -1;
+  let n = 0;
+  for (let k = 1; k <= TOTAL && n < 3; k++) {
+    const id = ORDER[(start + k) % TOTAL];
+    if (p[id] || id === current || id === last) continue;
+    out.push({ group: 'Up next', t: BY_ID[id] }); n++;
+  }
+  recentSearches().slice(0, 3).forEach(query => out.push({ group: 'Recent searches', query }));
+  return out;
 }
 
 let paletteOpen = false;
 let paletteSel = 0;
 let paletteResults = [];
+let paletteOpener = null;
+let paletteTimer = 0;
 
 function openPalette(seed = '') {
-  paletteOpen = true;
   const p = $('#palette');
+  clearTimeout(paletteTimer);
+  p.classList.remove('pal-closing');
+  if (!paletteOpen) paletteOpener = document.activeElement;
+  paletteOpen = true;
   p.hidden = false;
   document.body.classList.add('palette-open');
   const input = $('#palette-input');
@@ -383,45 +487,78 @@ function openPalette(seed = '') {
   buildIndex().then(() => { if (paletteOpen) renderPalette($('#palette-input').value); });
 }
 
-function closePalette() {
+/* Fades out over 120 ms (style.css §4). Focus goes back to whatever opened
+   it, unless a result was chosen: then go() moves focus to the new page. */
+function closePalette(restoreFocus = true) {
+  if (!paletteOpen) return;
   paletteOpen = false;
-  $('#palette').hidden = true;
+  const p = $('#palette');
   document.body.classList.remove('palette-open');
+  const hide = () => { p.hidden = true; p.classList.remove('pal-closing'); };
+  if (MOTION) { p.classList.add('pal-closing'); paletteTimer = setTimeout(hide, 120); } else hide();
+  if (restoreFocus && paletteOpener?.isConnected) paletteOpener.focus?.({ preventScroll: true });
+  paletteOpener = null;
+}
+
+function choosePalette(r) {
+  if (!r) return;
+  const input = $('#palette-input');
+  if (r.query) { input.value = r.query; input.focus(); renderPalette(r.query); return; }
+  rememberSearch(input.value);
+  closePalette(false);
+  go(r.t.id, { at: r.sec?.at || null });
 }
 
 function renderPalette(q) {
   const list = $('#palette-list');
   const hint = $('#palette-hint');
-  paletteResults = q.trim().length >= 2
-    ? search(q)
-    : TOPICS.filter(t => !isRead(t.id)).slice(0, 8).map(t => ({ t, snippet: '', score: 0 }));
+  const searching = q.trim().length >= 2;
+  paletteResults = searching ? search(q) : paletteSuggestions();
   paletteSel = 0;
 
-  hint.textContent = q.trim().length >= 2
-    ? `${paletteResults.length} result${paletteResults.length === 1 ? '' : 's'}`
-    : 'Up next';
+  hint.textContent = searching ? `${paletteResults.length} result${paletteResults.length === 1 ? '' : 's'}` : '';
 
   if (!paletteResults.length) {
-    list.innerHTML = `<div class="pal-empty">Nothing matches “${escapeHtml(q)}”.</div>`;
+    list.innerHTML = searching ? `<div class="pal-empty">Nothing matches “${escapeHtml(q)}”.</div>` : '';
+    $('#palette-input').removeAttribute('aria-activedescendant');
     return;
   }
 
-  list.innerHTML = paletteResults.map((r, i) => `
-    <a class="pal-item${i === 0 ? ' sel' : ''}" href="#${r.t.id}" data-i="${i}">
+  let lastGroup = null;
+  list.innerHTML = paletteResults.map((r, i) => {
+    const head = r.group && r.group !== lastGroup ? `<div class="pal-group" role="presentation">${r.group}</div>` : '';
+    lastGroup = r.group;
+    const attrs = `class="pal-item${i === 0 ? ' sel' : ''}" id="pal-opt-${i}" data-i="${i}" role="option" aria-selected="${i === 0}"`;
+    if (r.query) return `${head}<a ${attrs} href="#" data-query="1">
+      <span class="pal-num">${ico('i-search', 'pal-ico')}</span>
+      <span class="pal-body"><span class="pal-q">${escapeHtml(r.query)}</span></span></a>`;
+    const sec = r.sec ? `<span class="pal-sep" aria-hidden="true">›</span><span class="pal-sec">${mark(tidyTitle(r.sec.title), q)}</span>` : '';
+    return `${head}<a ${attrs} href="#${r.t.id}">
       <span class="pal-num">${r.t.num}</span>
       <span class="pal-body">
-        <span class="pal-title">${mark(r.t.title, q)}</span>
+        <span class="pal-title">${mark(r.t.title, q)}${sec}</span>
         <span class="pal-meta">${ico(r.t.groupIcon)} ${r.t.groupLabel} · ${r.t.time} min${isRead(r.t.id) ? ' · read' : ''}</span>
         ${r.snippet ? `<span class="pal-snippet">${mark(r.snippet, q)}</span>` : ''}
       </span>
-    </a>`).join('');
+    </a>`;
+  }).join('');
+  $('#palette-input').setAttribute('aria-activedescendant', 'pal-opt-0');
 }
 
 function movePalette(delta) {
   if (!paletteResults.length) return;
   paletteSel = (paletteSel + delta + paletteResults.length) % paletteResults.length;
-  $$('.pal-item').forEach((el, i) => el.classList.toggle('sel', i === paletteSel));
+  $$('.pal-item').forEach((el, i) => { el.classList.toggle('sel', i === paletteSel); el.setAttribute('aria-selected', String(i === paletteSel)); });
   $$('.pal-item')[paletteSel]?.scrollIntoView({ block: 'nearest' });
+  $('#palette-input').setAttribute('aria-activedescendant', 'pal-opt-' + paletteSel);
+}
+
+/* aria-modal promises focus stays inside: Tab cycles input → results → input. */
+function trapPaletteTab(e) {
+  const f = [$('#palette-input'), ...$$('#palette-list .pal-item')].filter(Boolean);
+  const i = f.indexOf(document.activeElement);
+  e.preventDefault();
+  f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
 }
 
 const escapeHtml = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -430,12 +567,14 @@ function mark(text, q) {
   const safe = escapeHtml(text);
   const ql = q.trim();
   if (ql.length < 2) return safe;
-  return safe.replace(new RegExp(ql.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`);
+  return safe.replace(new RegExp(escapeHtml(ql).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`);
 }
 
 /* ═══════════════ TOC (per topic, from card titles) ═══════════════ */
 
 let tocObserver = null;
+let tocEntries = [];           // [{ id, fig, n, label }] for the current topic, in page order
+let titleObserver = null;      // is the page title (h1) still on screen? drives the top bar
 
 function buildToc(section) {
   const rail = $('#toc');
@@ -443,6 +582,7 @@ function buildToc(section) {
   if (!rail) return;
   if (tocObserver) { tocObserver.disconnect(); tocObserver = null; }
   if (dd) dd.open = false;
+  tocEntries = [];
 
   const titles = $$(':scope > .card > .card-title, :scope > .g2 > .card > .card-title, :scope > .anim-wrap > .anim-title', section);
   if (titles.length < 4) {
@@ -451,21 +591,29 @@ function buildToc(section) {
     return;
   }
 
-  titles.forEach((el, i) => {
+  // Sections carry the same two-digit number as the page (the CSS counter
+  // counts top-level cards); figures and cards inside a .g2 are children.
+  const cards = $$(':scope > .card', section);
+  tocEntries = titles.map((el, i) => {
     const host = el.closest('.card, .anim-wrap');
-    if (host && !host.id) host.id = 'x-' + section.id + '-' + i;
+    if (!host.id) host.id = 'x-' + section.id + '-' + i;
+    const fig = host.classList.contains('anim-wrap');
+    const k = fig ? -1 : cards.indexOf(host);
+    return { id: host.id, fig, n: k >= 0 ? String(k + 1).padStart(2, '0') : '', label: tidyTitle(el.textContent.trim()) };
   });
 
-  // One list of links, rendered twice: the rail (>= 1280px) and the top-bar
-  // dropdown (below). CSS decides which one is visible.
-  const linksHtml = titles.map(el => {
-    const host = el.closest('.card, .anim-wrap');
-    return `<a href="#${host.id}" data-toc="${host.id}">${escapeHtml(el.textContent.trim())}</a>`;
+  // One list of links, rendered twice: the rail and the top-bar dropdown.
+  // CSS decides which one is visible.
+  const linksHtml = tocEntries.map(e => {
+    const cls = e.fig ? 'toc-fig' : e.n ? 'toc-sec' : 'toc-sub';
+    const lead = e.fig ? ico('i-fig', 'toc-fig-ico') : e.n ? `<span class="toc-n">${e.n}</span>` : '';
+    return `<a class="${cls}" href="#${e.id}" data-toc="${e.id}">${lead}<span class="toc-t">${escapeHtml(e.label)}</span></a>`;
   }).join('');
 
+  const t = BY_ID[section.id.slice(4)];
   rail.hidden = false;
   rail.innerHTML = `
-    <div class="toc-label">On this page</div>
+    <div class="toc-label"><span>On this page</span>${t ? `<span class="toc-meta">${t.num} · ${t.time} min</span>` : ''}</div>
     <nav class="toc-list${MOTION ? ' has-marker' : ''}">${linksHtml}${MOTION ? '<span class="toc-marker" aria-hidden="true"></span>' : ''}</nav>`;
   // The active marker slides between entries instead of jumping.
   const marker = $('.toc-marker', rail);
@@ -478,20 +626,24 @@ function buildToc(section) {
   };
   if (dd) { dd.hidden = false; $('.toc-dd-panel', dd).innerHTML = linksHtml; }
 
-  // scroll-spy, shared by both lists
+  // scroll-spy, shared by both lists: the active entry, the ones behind it
+  // (.toc-past), and the section name in the top bar
   const allLinks = [...$$('a[data-toc]', rail), ...(dd ? $$('a[data-toc]', dd) : [])];
+  const order = new Map(tocEntries.map((e, i) => [e.id, i]));
   tocObserver = new IntersectionObserver(entries => {
     entries.forEach(en => {
-      if (en.isIntersecting) {
-        allLinks.forEach(a => a.classList.toggle('active', a.dataset.toc === en.target.id));
-        moveMarker(en.target.id);
-      }
+      if (!en.isIntersecting) return;
+      const at = order.get(en.target.id);
+      allLinks.forEach(a => {
+        const i = order.get(a.dataset.toc);
+        a.classList.toggle('active', i === at);
+        a.classList.toggle('toc-past', i < at);
+      });
+      moveMarker(en.target.id);
+      paintTopbarSection(at);
     });
   }, { rootMargin: '-72px 0px -70% 0px' });
-  titles.forEach(el => {
-    const host = el.closest('.card, .anim-wrap');
-    if (host) tocObserver.observe(host);
-  });
+  tocEntries.forEach(e => tocObserver.observe(document.getElementById(e.id)));
 }
 
 function jumpToc(e) {
@@ -515,6 +667,52 @@ function initToc() {
   });
 }
 
+/* Top bar, once the page title has scrolled away: "Topic › 05 Section" in
+   place of "Group › Topic" (the section part is aria-hidden: it changes as you
+   scroll and must not be announced). The nearest numbered section at or
+   before the active rail entry, so a figure shows the section it sits in. */
+let tbSection = -1;
+function paintTopbarSection(at) {
+  let k = at;
+  while (k >= 0 && !tocEntries[k]?.n) k--;
+  tbSection = k;
+  const el = $('#tb-sec');
+  if (!el) return;
+  const e = tocEntries[k];
+  const html = e ? `<span class="tb-sec-sep">›</span><span class="tb-sec-n">${e.n}</span><span class="tb-sec-t">${escapeHtml(e.label)}</span>` : '';
+  if (el.innerHTML !== html) {
+    el.innerHTML = html;
+    if (MOTION && html) { el.classList.remove('tb-fade'); void el.offsetWidth; el.classList.add('tb-fade'); }
+  }
+  syncTopbarMode();
+}
+
+let titleGone = false;
+function syncTopbarMode() {
+  const bar = $('.topbar');
+  if (!bar) return;
+  const on = titleGone && tbSection >= 0;
+  if (bar.classList.contains('tb-scrolled') === on) return;
+  bar.classList.toggle('tb-scrolled', on);
+  const left = $('.tb-left', bar);
+  if (MOTION && left) { left.classList.remove('tb-fade'); void left.offsetWidth; left.classList.add('tb-fade'); }
+}
+
+function watchTitle(section) {
+  if (titleObserver) { titleObserver.disconnect(); titleObserver = null; }
+  titleGone = false; tbSection = -1;
+  const el = $('#tb-sec'); if (el) el.innerHTML = '';
+  syncTopbarMode();
+  const h = section && $(':scope > .sec-title', section);
+  if (!h || !('IntersectionObserver' in window)) return;
+  titleObserver = new IntersectionObserver(([en]) => {
+    // gone = left through the top (under the bar), not below the fold
+    titleGone = !en.isIntersecting && en.boundingClientRect.top < 60;
+    syncTopbarMode();
+  }, { rootMargin: '-60px 0px 0px 0px' });
+  titleObserver.observe(h);
+}
+
 /* ═══════════════ ROUTER ═══════════════ */
 
 const loaded = new Set();
@@ -528,6 +726,7 @@ async function loadTopic(id) {
     const res = await fetch(meta.file);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const html = await res.text();
+    if (loaded.has(id)) return;   // a second go() for the same topic got here first
     container.insertAdjacentHTML('beforeend', html);
     loaded.add(id);
 
@@ -544,21 +743,100 @@ async function loadTopic(id) {
     });
 
     if (id === 'home') buildHome();
+    markHeadings(section);
 
     // Progressive enhancement, deliberately NOT awaited: the topic must be
     // readable the moment its HTML lands. Waiting on KaTeX or Prism here
     // would put a third-party CDN in front of the content.
     enhance(section, html);
   } catch (err) {
+    // A network error or a missing file: say so, and offer a retry
+    // (the delegated [data-retry] handler in initChrome drops this section and reloads).
+    if (loaded.has(id)) return;
     container.insertAdjacentHTML('beforeend', `
-      <section class="section" id="sec-${id}">
+      <section class="section" id="sec-${id}" data-failed="1">
         <div class="sec-title">${escapeHtml(meta?.title || id)}</div>
-        <div class="sec-desc">This topic could not be loaded. It may still be in progress.</div>
-        <div class="card ca"><div class="card-title">Not available yet</div>
-        <div class="card-body">Use the sidebar to explore the other topics.</div></div>
+        <div class="sec-desc">Could not load this topic. Check the connection and try again.</div>
+        <div class="route-actions"><button class="route-btn" type="button" data-retry="${id}">Retry</button></div>
       </section>`);
     loaded.add(id);
+    markHeadings(document.getElementById('sec-' + id));
   }
+}
+
+/* Headings for assistive tech and reader mode. The topic files use divs, so
+   roles are added here rather than rewriting 55 files: the page title is
+   level 1, sections and part headings level 2, cards in a .g2/.g3 level 3. */
+function markHeadings(section) {
+  if (!section) return;
+  const set = (sel, level) => $$(sel, section).forEach(el => {
+    el.setAttribute('role', 'heading');
+    el.setAttribute('aria-level', String(level));
+  });
+  set(':scope > .sec-title, .home-hero-title', 1);
+  set(':scope > .card > .card-title, :scope > .card-title', 2);
+  set(':scope > :is(.g2, .g3) .card-title, :scope > .card :is(.g2, .g3) .card-title', 3);
+}
+
+/* An unknown hash (an old link, a typo, a group id such as #math) gets a
+   page that says so instead of silently showing home. */
+function showNotFound(id) {
+  const container = $('#topic-container');
+  let s = $('#sec-notfound');
+  if (!s) {
+    container.insertAdjacentHTML('beforeend', '<section class="section" id="sec-notfound"></section>');
+    s = $('#sec-notfound');
+  }
+  const g = GROUPS.find(x => x.id === id);
+  const name = escapeHtml(decodeURIComponent(id).slice(0, 60));
+  s.innerHTML = g
+    ? `<div class="sec-title">${escapeHtml(g.label)}</div>
+       <div class="sec-desc">This is a group of ${g.topics.length} topics, not a topic. Pick one:</div>
+       <ul class="route-list">${g.topics.map(t => `<li><a href="#${t.id}"><span class="route-n">${t.num}</span>${escapeHtml(t.title)}</a></li>`).join('')}</ul>`
+    : `<div class="sec-title">No topic called “${name}”</div>
+       <div class="sec-desc">The link may be old or mistyped. Search for it, or start from the home page.</div>
+       <div class="route-actions">
+         <button class="route-btn" type="button" data-search="${name}">${ico('i-search')}Search for “${name}”</button>
+         <a class="route-link" href="#home">Go to the home page</a>
+       </div>`;
+  markHeadings(s);
+  return s;
+}
+
+/* While a topic is fetched the reading-progress line sweeps (style.css §3),
+   so a click on a slow connection visibly did something. */
+let loadTimer = 0;
+function setLoading(on) {
+  clearTimeout(loadTimer);
+  $('#read-progress')?.classList.toggle('rp-loading', on);
+  $('#topic-container')?.setAttribute('aria-busy', String(on));
+}
+
+/* Back keeps your place: the scroll position of each topic is saved in
+   sessionStorage when you leave it and restored on popstate (Back / Forward),
+   and on a reload. A plain link or a key always opens a topic at the top. */
+const SCROLL_KEY = 'ml-guide-scroll';
+const scrollMap = () => { try { return JSON.parse(sessionStorage.getItem(SCROLL_KEY) || '{}') || {}; } catch { return {}; } };
+function saveScroll(id) {
+  if (!id) return;
+  try { const m = scrollMap(); m[id] = Math.round(window.scrollY); sessionStorage.setItem(SCROLL_KEY, JSON.stringify(m)); } catch {}
+}
+function restoreScroll(y) {
+  // the page can still be growing (maths, figures): retry for a few frames
+  // until the position sticks, and stop at once if the reader scrolls
+  let tries = 0, last = -1;
+  const step = () => {
+    if (last >= 0 && Math.abs(window.scrollY - last) > 2) return;   // the reader took over
+    window.scrollTo({ top: y, behavior: 'instant' });
+    last = window.scrollY;
+    if (Math.abs(last - y) > 2 && ++tries < 30) requestAnimationFrame(step);
+  };
+  step();
+}
+/* A search hit: the n-th top-level card or figure, below the sticky bar. */
+function sectionTarget(section, at) {
+  if (!section || !at) return null;
+  return $$(at.kind === 'fig' ? ':scope > .anim-wrap' : ':scope > .card', section)[at.n] || null;
 }
 
 /* Syntax highlighting, maths and editors are applied after the topic is
@@ -736,28 +1014,59 @@ window.addEventListener('resize', () => {
   xsTimer = setTimeout(() => { scrollHints($('.section.active')); markSmallFigures($('.section.active')); }, 150);
 });
 
-async function go(id, { push = true, scroll = true } = {}) {
-  if (id !== 'home' && !BY_ID[id]) id = 'home';
-  current = id;
+const HOME_TITLE = document.title;
+let navSeq = 0;
 
-  await loadTopic(id);
+/* push: add a history entry. restore: put back the saved scroll position
+   (popstate, reload). at: a search hit to open at ({ kind, n }). focus: move
+   focus to the page title, so keyboard and screen-reader users start there
+   (off on first load, where the browser owns focus). */
+async function go(id, { push = true, scroll = true, restore = false, at = null, focus = true } = {}) {
+  const known = id === 'home' || !!BY_ID[id];
+  if (current && current !== id) saveScroll(current);
+  current = id;
+  const seq = ++navSeq;
+
+  // Feedback before the fetch: the row is marked at once, and if the topic
+  // is not cached the progress line starts sweeping after a beat.
+  $$('.sb-item').forEach(i => i.classList.toggle('active', i.dataset.topicId === id));
+  setLoading(false);
+  if (known && !loaded.has(id)) loadTimer = setTimeout(() => setLoading(true), 120);
+
+  let section;
+  if (known) { await loadTopic(id); section = document.getElementById('sec-' + id); }
+  else section = showNotFound(id);
+  if (seq !== navSeq) return;   // a newer navigation took over while this one loaded
+  setLoading(false);
 
   $$('.section.active').forEach(s => s.classList.remove('active'));
-  const section = document.getElementById('sec-' + id);
   section?.classList.add('active');
 
-  paintGroups(id === 'home' ? null : BY_ID[id].group);
-  if (id !== 'home') store.set(LAST_KEY, id);
-  $$('.sb-item').forEach(i => i.classList.toggle('active', i.dataset.topicId === id));
-  $(`.sb-item[data-topic-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+  const t = BY_ID[id];
+  paintGroups(t ? t.group : null);
+  if (t) store.set(LAST_KEY, id);
+  const row = $(`.sb-item[data-topic-id="${id}"]`);
+  // wait out the group's open transition (style.css §3) before measuring
+  if (row) setTimeout(() => row.scrollIntoView({ block: 'nearest' }), MOTION ? 240 : 0);
 
   paintTopbar(id);
-  if (section) { buildToc(section); paintPager(id, section); }
+  document.title = t ? `${t.title} · ML Atlas` : known ? HOME_TITLE : 'Not found · ML Atlas';
+  if (section) { buildToc(section); if (known && !section.dataset.failed) paintPager(id, section); }
+  watchTitle(section);
 
   if (push && location.hash.slice(1) !== id) history.pushState({ id }, '', '#' + id);
-  if (scroll) window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+  const target = sectionTarget(section, at);
+  if (target) window.scrollTo({ top: Math.max(0, target.getBoundingClientRect().top + window.scrollY - 72), behavior: 'instant' });
+  else if (restore) restoreScroll(scrollMap()[id] || 0);
+  else if (scroll) window.scrollTo({ top: 0, behavior: 'instant' });
+
+  if (focus && section) {
+    const h = target ? $(':scope > .card-title, :scope > .anim-title', target) : $('.sec-title, .home-hero-title', section);
+    if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+  }
 
   $('#sidebar')?.classList.remove('open');
+  syncDrawer();
   paintProgress();
   reveal(section);
   if (id === 'home') homeEntrance();
@@ -767,14 +1076,14 @@ async function go(id, { push = true, scroll = true } = {}) {
   if (next) prefetch(BY_ID[next].file);
 }
 
+/* "Group › Topic · 10 min" at the top; paintTopbarSection() swaps in the
+   section once the title has scrolled away. Home is the logo and `h`. */
 function paintTopbar(id) {
-  const t = id === 'home' ? null : BY_ID[id];
+  const t = BY_ID[id];
   $('.main')?.setAttribute('data-group', t ? t.group : 'home');   // drives --grp (style.css §1)
-  $('#tb-crumb').innerHTML = t ? `${ico(t.groupIcon)}${t.groupLabel}` : 'Start here';
-  $('#tb-title').textContent = t ? t.title : 'Home';
-  $('#tb-time').textContent  = t ? `${t.time} min` : `${TOTAL} topics`;
-  const home = $('#tb-home-btn');
-  if (home) home.hidden = id === 'home';
+  $('#tb-crumb').innerHTML = t ? `${ico(t.groupIcon)}${t.groupLabel}` : id === 'home' ? 'Start here' : 'ML Atlas';
+  $('#tb-title').textContent = t ? t.title : id === 'home' ? 'Home' : GROUPS.find(g => g.id === id)?.label || 'Not found';
+  $('#tb-time').textContent  = t ? `${t.time} min` : id === 'home' ? `${TOTAL} topics` : '';
 }
 
 function paintPager(id, section) {
@@ -900,17 +1209,50 @@ function toggleTheme() {
   vt.finished.then(done, done);
 }
 
+const DRAWER_MQ = window.matchMedia?.('(max-width: 768px)');
+const isDrawer = () => !!DRAWER_MQ?.matches;
+
+/* A sidebar you cannot see must not be in the Tab order: the closed drawer
+   (≤ 768px) is only translated off screen and the hidden desktop sidebar is
+   0px wide, so both get `inert`. Called after anything that opens or closes it. */
+function syncDrawer() {
+  const sb = $('#sidebar');
+  if (!sb) return;
+  const open = sb.classList.contains('open');
+  sb.toggleAttribute('inert', isDrawer() ? !open : sb.classList.contains('sb-collapsed'));
+  $('#tb-menu')?.setAttribute('aria-expanded', String(isDrawer() && open));
+}
+DRAWER_MQ?.addEventListener?.('change', syncDrawer);
+
 function toggleSidebar() {
   // In the phone/tablet drawer, "hide" closes the drawer; it must not collapse the desktop sidebar.
-  if (window.matchMedia?.('(max-width: 768px)').matches) { $('#sidebar').classList.remove('open'); return; }
+  if (isDrawer()) { closeDrawer(); return; }
   const collapsed = $('#sidebar').classList.toggle('sb-collapsed');
   document.body.classList.toggle('sb-is-collapsed', collapsed);
   store.set(SIDEBAR_KEY, collapsed ? '1' : '0');
+  syncDrawer();
+  // keep focus on the control that brings it back
+  $(collapsed ? '#sb-expand-btn' : '#sb-toggle')?.focus({ preventScroll: true });
 }
 
-const toggleMobileSidebar = () => $('#sidebar').classList.toggle('open');
+/* The drawer takes focus when it opens (the current topic, else search) and
+   gives it back to the menu button when it closes. */
+function toggleMobileSidebar() {
+  const sb = $('#sidebar');
+  if (sb.classList.contains('open')) { closeDrawer(); return; }
+  sb.classList.add('open');
+  syncDrawer();
+  ($('.sb-item.active', sb) || $('#search-trigger'))?.focus({ preventScroll: true });
+}
+function closeDrawer() {
+  const sb = $('#sidebar');
+  if (!sb?.classList.contains('open')) return;
+  sb.classList.remove('open');
+  syncDrawer();
+  $('#tb-menu')?.focus({ preventScroll: true });
+}
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && $('#sidebar')?.classList.contains('open')) { $('#sidebar').classList.remove('open'); $('#tb-menu')?.focus(); }
+  if (e.key === 'Escape' && $('#sidebar')?.classList.contains('open')) closeDrawer();
 });
 
 /* Thin scroll-progress line under the topbar. */
@@ -938,15 +1280,20 @@ function initKeys() {
     }
     if (paletteOpen) {
       if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
+      else if (e.key === 'Tab') trapPaletteTab(e);
       else if (e.key === 'ArrowDown') { e.preventDefault(); movePalette(1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); movePalette(-1); }
       else if (e.key === 'Enter') {
+        // Enter on a focused result (after Tab) opens that one, else the selection
         e.preventDefault();
-        const r = paletteResults[paletteSel];
-        if (r) { closePalette(); go(r.t.id); }
+        const f = document.activeElement?.closest?.('.pal-item');
+        choosePalette(paletteResults[f ? +f.dataset.i : paletteSel]);
       }
       return;
     }
+    // Alt+← is the browser's Back, ⌘← / ⌘→ and ⌘M / ⌘H belong to the OS:
+    // a shortcut with a modifier is never ours (⌘K is handled above).
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (typing) return;
 
     const i = ORDER.indexOf(current);
@@ -960,15 +1307,14 @@ function initKeys() {
 }
 
 function initChrome() {
-  $('#sb-expand-all')?.addEventListener('click', () => setAllGroups(false));
-  $('#sb-collapse-all')?.addEventListener('click', () => setAllGroups(true));
+  $('#sb-fold-all')?.addEventListener('click', () => setAllGroups(!anyGroupClosed()));
   $('#sb-toggle')?.addEventListener('click', toggleSidebar);
   $('#sb-expand-btn')?.addEventListener('click', toggleSidebar);
   $('#theme-toggle')?.addEventListener('click', toggleTheme);
   $('#tb-menu')?.addEventListener('click', toggleMobileSidebar);
-  $('.mob-overlay')?.addEventListener('click', toggleMobileSidebar);
-  $('#tb-home-btn')?.addEventListener('click', () => go('home'));
+  $('.mob-overlay')?.addEventListener('click', closeDrawer);
   $('#search-trigger')?.addEventListener('click', () => openPalette());
+  $('#tb-search-btn')?.addEventListener('click', () => openPalette());
   $('#palette-backdrop')?.addEventListener('click', closePalette);
 
   const input = $('#palette-input');
@@ -977,15 +1323,28 @@ function initChrome() {
     const a = e.target.closest('.pal-item');
     if (!a) return;
     e.preventDefault();
-    const r = paletteResults[+a.dataset.i];
-    closePalette();
-    if (r) go(r.t.id);
+    choosePalette(paletteResults[+a.dataset.i]);
   });
 
   if (store.get(SIDEBAR_KEY) === '1') {
     $('#sidebar').classList.add('sb-collapsed');
     document.body.classList.add('sb-is-collapsed');
   }
+  syncDrawer();
+
+  // router states: Retry on a failed load, Search on the not-found page
+  document.addEventListener('click', e => {
+    const retry = e.target.closest('[data-retry]');
+    if (retry) {
+      const id = retry.dataset.retry;
+      document.getElementById('sec-' + id)?.remove();
+      loaded.delete(id);
+      go(id, { push: false });
+      return;
+    }
+    const s = e.target.closest('[data-search]');
+    if (s) openPalette(s.dataset.search);
+  });
 
   // one delegated handler for every in-app link, sidebar/home/map/pager alike
   document.addEventListener('click', e => {
@@ -1000,8 +1359,12 @@ function initChrome() {
 
 window.addEventListener('popstate', e => {
   const id = e.state?.id || location.hash.slice(1) || 'home';
-  go(id, { push: false });
+  go(id, { push: false, restore: true });
 });
+// The router restores scroll itself (go(), restoreScroll); the browser's
+// own attempt fires before the topic is loaded and lands in the wrong place.
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+window.addEventListener('pagehide', () => saveScroll(current));
 
 function boot() {
   buildSidebar();
@@ -1010,7 +1373,8 @@ function boot() {
   initToc();
   initScrollProgress();
   applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
-  go(location.hash.slice(1) || 'home', { push: false });
+  const navType = performance.getEntriesByType?.('navigation')?.[0]?.type;
+  go(location.hash.slice(1) || 'home', { push: false, focus: false, restore: navType === 'reload' || navType === 'back_forward' });
 
   // Build the search index when the browser is idle, so the first
   // Ctrl+K is instant without costing anything on first paint.

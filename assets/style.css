@@ -191,7 +191,12 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
   padding: 14px 16px 13px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  color: var(--text);   /* the logo is the home link (item 16) */
+  transition: background .16s var(--ease);
 }
+.sb-hdr:hover { background: var(--bg3); color: var(--text); }
+.sb-hdr:hover .sb-logo { color: var(--accent); }
+.sb-brand { display: flex; flex-direction: column; min-width: 0; }
 .sb-mark {
   width: 30px; height: 30px; flex-shrink: 0;
   display: grid; place-items: center;
@@ -201,7 +206,7 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
   color: var(--accent);
 }
 .sb-mark svg { width: 18px; height: 18px; }
-.sb-logo { font-family: var(--font-display); font-size: 14px; font-weight: 600; letter-spacing: -.015em; color: var(--text); }
+.sb-logo { font-family: var(--font-display); font-size: 14px; font-weight: 600; letter-spacing: -.015em; color: var(--text); transition: color .16s var(--ease); }
 .sb-sub { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--text3); margin-top: 2px; }
 
 .sb-progress { padding: 11px 16px 12px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
@@ -253,17 +258,41 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
 .sb-grp.grp-current .sb-gl { color: var(--text); font-weight: 600; }
 .sb-gl .grp-icon { width: 16px; height: 16px; color: var(--grp); opacity: .85; }
 .sb-gl:hover .grp-icon, .sb-grp.grp-current .grp-icon { opacity: 1; }
-.sb-gl .grp-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; position: relative; padding-bottom: 5px; margin-bottom: -5px; }
-/* Per-group progress: a hairline under the name, filled in the group colour. */
-.sb-gl .grp-prog { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; background: var(--bg3); overflow: hidden; }
-.sb-gl .grp-prog-fill { display: block; height: 100%; width: 0; background: var(--grp); border-radius: 2px; transition: width .4s var(--ease); }
+.sb-gl .grp-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Per-group progress: a right-aligned mono "4/6", in the group colour once the
+   group is complete. On hover and focus it gives its place to the chevron;
+   without hover (touch) both show. */
+.sb-gl .grp-end { display: grid; place-items: center end; flex-shrink: 0; min-width: 28px; }
+.sb-gl .grp-num, .sb-gl .grp-arrow { grid-area: 1 / 1; transition: opacity .16s var(--ease), transform .2s var(--ease); }
+.sb-gl .grp-num {
+  font-family: var(--font-mono); font-size: var(--fs-label, 11px); font-weight: 400;
+  letter-spacing: .02em; color: var(--text3); font-variant-numeric: tabular-nums;
+}
+.sb-gl.grp-done .grp-num { color: var(--grp); }
 .sb-gl .grp-arrow {
-  width: 12px; height: 12px; flex-shrink: 0; fill: none;
+  width: 12px; height: 12px; fill: none; opacity: 0;
   stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
-  transition: transform .2s var(--ease);
+}
+.sb-gl:is(:hover, :focus-visible) .grp-num { opacity: 0; }
+.sb-gl:is(:hover, :focus-visible) .grp-arrow { opacity: 1; }
+@media (hover: none) {
+  .sb-gl .grp-end { display: flex; align-items: center; gap: 6px; }
+  .sb-gl .grp-arrow, .sb-gl:is(:hover, :focus-visible) .grp-arrow { opacity: .7; }
+  .sb-gl:is(:hover, :focus-visible) .grp-num { opacity: 1; }
 }
 .sb-grp.grp-collapsed .grp-arrow { transform: rotate(-90deg); }
-.sb-grp.grp-collapsed .sb-items { display: none; }
+/* Groups open and close by animating the row track 0fr <-> 1fr. visibility
+   flips at the end of the close, so collapsed links leave the Tab order. */
+.sb-items {
+  display: grid; grid-template-rows: 1fr;
+  transition: grid-template-rows .22s var(--ease), visibility 0s;
+}
+.sb-items-in { min-height: 0; overflow: hidden; }
+.sb-items-in::after { content: ''; display: block; height: 6px; }
+.sb-grp.grp-collapsed .sb-items {
+  grid-template-rows: 0fr; visibility: hidden;
+  transition: grid-template-rows .22s var(--ease), visibility 0s .22s;
+}
 
 .sb-item {
   display: flex; align-items: center; gap: 9px;
@@ -274,7 +303,7 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
   transition: background .14s var(--ease), color .14s var(--ease), border-color .14s var(--ease);
 }
 .sb-item:hover { background: var(--bg3); color: var(--text); }
-.sb-grp .sb-items { padding-bottom: 6px; }
+.sb-item:focus-visible, .sb-gl:focus-visible, .sb-hdr:focus-visible { outline-offset: -2px; border-radius: 0; }   /* .sb-items-in clips outside rings */
 .sb-item.active {
   background: var(--grp-bg); color: var(--text);
   border-left-color: var(--grp); font-weight: 500;
@@ -326,13 +355,27 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
   letter-spacing: -.015em; color: var(--text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.tb-right { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
-.tb-tag {
-  font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .06em;
-  padding: 2px 9px; border-radius: 999px;
-  background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-bd);
-  white-space: nowrap;
+/* Reading time: plain mono text beside the title, not a pill. */
+.tb-time {
+  font-family: var(--font-mono); font-size: var(--fs-label, 11px); letter-spacing: .04em;
+  color: var(--text3); white-space: nowrap; flex-shrink: 0;
 }
+/* Scrolled past the page title (app.js syncTopbarMode): "Topic › 05 Section".
+   The group crumb and the time step aside; the section name truncates first. */
+.tb-sec { display: none; min-width: 0; }
+.topbar.tb-scrolled .tb-sec { display: flex; align-items: baseline; gap: 8px; overflow: hidden; }
+.topbar.tb-scrolled :is(.tb-crumb, .tb-left > .tb-sep, .tb-time) { display: none; }
+.topbar.tb-scrolled .tb-title { flex-shrink: 0; max-width: 45%; }
+.tb-sec-sep { color: var(--border2); flex-shrink: 0; }
+.tb-sec-n { font-family: var(--font-mono); font-size: var(--fs-meta, 12px); color: var(--grp); flex-shrink: 0; }
+.tb-sec-t {
+  font-size: 14px; color: var(--text2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+.tb-fade { animation: tb-fade .16s var(--ease); }
+@keyframes tb-fade { from { opacity: 0; } }
+.tb-right { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+.tb-btn.tb-search { display: none; }   /* phones: search in place of Home (§9) */
 .tb-btn {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 11.5px; padding: 4px 11px; border-radius: 999px;
@@ -360,14 +403,58 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
 .theme-switching *::after { transition: none !important; }
 ::view-transition-old(root),
 ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
-.tb-read-btn.tb-read-done { background: var(--green-bg); border-color: var(--green-bd); color: var(--green); }
 .tb-read-btn:not(.tb-read-done) svg { opacity: .55; }
+/* Read: a filled tick in the group colour, so the state does not rest on tint alone. */
+.tb-read-btn.tb-read-done { background: var(--grp-bg); border-color: var(--grp-bd); color: var(--grp); }
+.tb-read-btn.tb-read-done svg {
+  box-sizing: border-box; width: 16px; height: 16px; padding: 3px; border-radius: 50%;
+  background: var(--grp); color: var(--on-accent);
+}
+
+/* Programmatic focus targets (go() focuses the page or section title): no ring,
+   they are never reached by Tab. */
+#topic-container [tabindex="-1"]:focus { outline: none; }
 
 #read-progress {
   position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
   background: var(--grp); transform: scaleX(0); transform-origin: 0 50%;
   transition: transform .1s linear;
 }
+/* Loading a topic (app.js setLoading): an indeterminate sweep in place of the
+   scroll progress (!important beats the inline scaleX from initScrollProgress). */
+#read-progress.rp-loading { transform: none !important; background: transparent; overflow: hidden; }
+#read-progress.rp-loading::after {
+  content: ''; position: absolute; inset: 0 auto 0 0; width: 30%;
+  background: var(--grp); border-radius: 2px;
+  animation: rp-sweep 1.1s var(--ease) infinite;
+}
+@keyframes rp-sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+
+/* With the sidebar hidden, the floating show-sidebar button sits over the
+   bar's left end: make room for it. */
+@media (min-width: 769px) {
+  body.sb-is-collapsed .topbar { padding-left: 44px; }
+}
+
+/* ---- Router states: a topic that failed to load, an unknown link ---- */
+.route-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.route-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: var(--fs-small, 14px); font-weight: 500; padding: 9px 16px; border-radius: 999px;
+  background: var(--accent); color: var(--on-accent); border: 0;
+  transition: background .16s var(--ease), transform .16s var(--ease);
+}
+.route-btn:hover { background: var(--accent2); }
+.route-btn:active { transform: scale(.98); }
+.route-btn .ico { width: 15px; height: 15px; }
+.route-link { font-size: var(--fs-small, 14px); }
+.route-list { list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.route-list a {
+  display: flex; align-items: baseline; gap: 12px; padding: 8px 10px; margin-inline: -10px;
+  border-radius: var(--radius-sm); color: var(--text); font-size: 16px;
+}
+.route-list a:hover { background: var(--bg3); color: var(--text); }
+.route-n { font-family: var(--font-mono); font-size: var(--fs-meta, 12px); color: var(--text3); min-width: 20px; }
 
 /* ---- Content column + TOC rail ----------------------------------------------
    Two grid columns: the article, then the "on this page" rail pinned to the far
@@ -438,18 +525,33 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
 }
 .toc[hidden] { display: none; }
 .toc-label {
-  font-family: var(--font-mono); font-size: 9px; font-weight: 500;
-  letter-spacing: .12em; text-transform: uppercase; color: var(--text3); margin-bottom: 10px;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  font-family: var(--font-mono); font-size: var(--fs-label, 11px); font-weight: 500;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--text3); margin-bottom: 10px;
 }
+.toc-meta { letter-spacing: .04em; text-transform: none; font-weight: 400; white-space: nowrap; }
 .toc-list { display: flex; flex-direction: column; gap: 1px; }
+/* Entries: sections numbered like the page (mono "05"), figures and cards in
+   a .g2 indented under them, a figure with a small glyph. Entries behind the
+   active one are .toc-past (a step brighter than those still ahead). */
 .toc-list a {
-  font-size: 11.5px; line-height: 1.45; color: var(--text3);
+  display: flex; align-items: baseline; gap: 8px;
+  font-size: 12.5px; line-height: 1.45; color: var(--text3);
   padding: 4px 0 4px 10px; margin-left: -19px;
   border-left: 2px solid transparent;
   transition: color .16s var(--ease), border-color .16s var(--ease);
 }
-.toc-list a:hover { color: var(--text2); }
+.toc-n {
+  flex-shrink: 0; min-width: 18px;
+  font-family: var(--font-mono); font-size: var(--fs-label, 11px); color: var(--text3);
+  font-variant-numeric: tabular-nums; transition: color .16s var(--ease);
+}
+.toc-list a:is(.toc-fig, .toc-sub) { padding-left: 36px; font-size: var(--fs-meta, 12px); }
+.toc-fig-ico { width: 12px; height: 12px; flex-shrink: 0; align-self: center; margin-left: -18px; margin-right: -2px; opacity: .8; }
+.toc-list a.toc-past { color: var(--text2); }
+.toc-list a:hover { color: var(--text); }
 .toc-list a.active { color: var(--grp); border-left-color: var(--grp); }
+.toc-list a.active .toc-n { color: var(--grp); }
 /* With motion, one marker slides to the active entry instead (app.js buildToc). */
 .toc-list.has-marker { position: relative; }
 .toc-list.has-marker a.active { border-left-color: transparent; }
@@ -481,12 +583,15 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
   scrollbar-width: thin;
 }
 .toc-dd-panel a {
+  display: flex; align-items: baseline; gap: 10px;
   font-size: 13px; line-height: 1.4; color: var(--text2);
   padding: 7px 10px; border-radius: var(--radius-sm);
   border-left: 2px solid transparent;
 }
+.toc-dd-panel a:is(.toc-fig, .toc-sub) { padding-left: 38px; font-size: var(--fs-meta, 12px); }
 .toc-dd-panel a:hover { background: var(--bg3); color: var(--text); }
 .toc-dd-panel a.active { color: var(--grp); background: var(--grp-bg); border-left-color: var(--grp); }
+.toc-dd-panel a.active .toc-n { color: var(--grp); }
 
 /* ---- Prev / next ---- */
 .pager {
@@ -507,6 +612,17 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
 #palette { position: fixed; inset: 0; z-index: 300; }
 #palette[hidden] { display: none; }
 #palette-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
+/* Open: the box scales .98 -> 1 and fades (160 ms), the backdrop fades (120 ms).
+   Close: .pal-closing plays it back over 120 ms before app.js sets [hidden]. */
+#palette .palette-box { animation: pal-in .16s var(--ease); }
+#palette #palette-backdrop { animation: pal-fade-in .12s var(--ease); }
+#palette.pal-closing .palette-box { animation: pal-out .12s var(--ease) forwards; }
+#palette.pal-closing #palette-backdrop { animation: pal-fade-out .12s var(--ease) forwards; }
+#palette.pal-closing { pointer-events: none; }
+@keyframes pal-in { from { opacity: 0; transform: scale(.98); } }
+@keyframes pal-out { to { opacity: 0; transform: scale(.98); } }
+@keyframes pal-fade-in { from { opacity: 0; } }
+@keyframes pal-fade-out { to { opacity: 0; } }
 
 .palette-box {
   position: relative; margin: 9vh auto 0; width: min(620px, calc(100vw - 32px));
@@ -528,9 +644,22 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
   color: var(--text2);
 }
 .pal-item.sel { background: var(--bg3); }
+.pal-item:focus-visible { outline-offset: -2px; }
 .pal-num { font-family: var(--font-mono); font-size: 10px; color: var(--text3); padding-top: 3px; min-width: 20px; }
 .pal-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pal-title { font-family: var(--font-display); font-size: 13.5px; font-weight: 600; color: var(--text); letter-spacing: -.01em; }
+/* "Topic › Section" for a hit inside a topic */
+.pal-sep { margin: 0 6px; color: var(--text3); font-weight: 400; }
+.pal-sec { font-family: var(--font-body); font-weight: 500; color: var(--text2); }
+/* Empty state: group labels ("Continue", "Up next", "Recent searches") */
+.pal-group {
+  padding: 10px 11px 4px;
+  font-family: var(--font-mono); font-size: var(--fs-label, 11px); letter-spacing: .08em;
+  text-transform: uppercase; color: var(--text3);
+}
+.pal-group:first-child { padding-top: 4px; }
+.pal-ico { width: 13px; height: 13px; vertical-align: -2px; }
+.pal-q { font-size: var(--fs-small, 14px); color: var(--text2); }
 .pal-meta { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .05em; color: var(--text3); }
 .pal-meta .ico { width: 12px; height: 12px; vertical-align: -2px; margin-right: 2px; }
 .pal-snippet { font-size: 11.5px; line-height: 1.5; color: var(--text2); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -1214,8 +1343,17 @@ svg [stroke="#b97cf8"] { stroke: var(--purple) !important; }
   .main { margin-left: 0 !important; padding: 0 16px 90px; }
   #sb-expand-btn { display: none !important; }
   .tb-left { align-items: center; }
-  .tb-btn.tb-menu { display: inline-flex; padding: 5px 8px; }
-  .tb-menu svg { width: 15px; height: 15px; }
+  /* Phone and tablet top bar (item 12): 56px tall, 40px targets, 18px icons,
+     Search in place of Home (home is the logo in the drawer, or `h`). */
+  .topbar { min-height: 56px; padding: 8px 0; }
+  .tb-btn.tb-menu, .tb-btn.tb-search { display: inline-flex; }
+  .tb-left .tb-btn, .tb-right .tb-btn, .toc-dropdown > summary.tb-btn {
+    min-width: 40px; min-height: 40px; justify-content: center; border-radius: 12px;
+  }
+  .tb-btn.tb-menu, .tb-btn.tb-search, #theme-toggle { width: 40px; padding: 0; }
+  .tb-btn svg, .tb-btn .tb-ico { width: 18px; height: 18px; }
+  .tb-read-btn.tb-read-done svg { width: 20px; height: 20px; padding: 4px; }
+  .tb-left .tb-time { align-self: center; }
   /* The overlay is not a sibling of the sidebar (it sits outside .layout), so match on body. */
   body:has(.sidebar.open) .mob-overlay { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 99; }
   .tb-crumb, .tb-sep { display: none; }
@@ -1225,8 +1363,8 @@ svg [stroke="#b97cf8"] { stroke: var(--purple) !important; }
   .topic-map { padding: 20px 16px 16px; }
 }
 
-/* Phones: the top bar holds title, "On this page", Mark read, Home and theme.
-   Drop the reading-time tag and show Home as an icon so the title keeps room. */
+/* Phones: the top bar holds menu, title, "On this page", Search, Mark read and
+   theme, all icon-only. The reading time steps aside so the title keeps room. */
 @media (max-width: 560px) {
   .anim-wrap { padding: 14px 12px 12px; }
   /* Figures go edge to edge on a phone (item 8): about 14% more drawing.
@@ -1252,12 +1390,13 @@ svg [stroke="#b97cf8"] { stroke: var(--purple) !important; }
   .sec-desc { font-size: 16px; margin-bottom: 32px; }
   #topic-container > .section:not(#sec-home) > .card { margin-top: 44px; }
   #topic-container > .section:not(#sec-home) > .card::before { margin-bottom: 36px; }
-  .tb-right { gap: 5px; }
-  .tb-tag { display: none; }
-  #tb-home-btn { font-size: 0; gap: 0; padding: 5px 8px; }
+  .tb-right { gap: 4px; }
+  .tb-time { display: none; }
+  /* No room for "Topic › Section" here: once scrolled, the section alone. */
+  .topbar.tb-scrolled .tb-title, .tb-sec-sep { display: none; }
   /* Icon-only buttons; the label stays for screen readers. */
   .tb-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .tb-read-btn, .toc-dropdown > summary { padding: 5px 8px; gap: 0; }
+  .tb-read-btn, .toc-dropdown > summary { width: 40px; padding: 0; gap: 0; }
   .toc-dropdown > summary .tb-chev { display: none; }
   .toc-dropdown > summary .tb-ico { display: block; }
   .tb-title { font-size: 14px; }
@@ -1276,8 +1415,17 @@ svg [stroke="#b97cf8"] { stroke: var(--purple) !important; }
   background: radial-gradient(70% 120px at 50% 0, color-mix(in srgb, var(--grp) 6%, transparent), transparent) var(--surface);
 }
 
+/* Touch: 36px sidebar rows, 44px group headers, and no keyboard hints in the palette. */
+@media (pointer: coarse) {
+  .sb-item { padding-top: 9px; padding-bottom: 9px; }
+  .sb-gl { min-height: 44px; }
+  .palette-foot { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  /* the loading sweep would flicker: show a steady half-strength line instead */
+  #read-progress.rp-loading::after { animation: none !important; width: 100%; opacity: .45; }
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
   /* Infinite loops would flicker at .01ms: stop them and show a still frame. */
   .hn-sig { animation: none !important; display: none; }

@@ -97,6 +97,13 @@ triggered either by opening the palette or by `requestIdleCallback` after first 
 whichever comes first. Previously the index only held topics you had already opened, so
 search on a fresh visit returned nothing.
 
+The index is per section: a topic's intro, each top-level card and each top-level figure,
+with the original text for display and a lower-cased copy for matching (block and cell
+elements are separated by a space, so table cells do not fuse). A hit reads "Topic ›
+Section" and opens the topic at that section (`{ kind, n }`: the n-th top-level `.card` or
+`.anim-wrap`). The empty palette offers Continue, the next three unread topics and recent
+searches.
+
 ### Keyboard
 
 | Key | Action |
@@ -106,8 +113,21 @@ search on a fresh visit returned nothing.
 | `j` / `→` | next topic |
 | `k` / `←` | previous topic |
 | `m` | mark current topic read |
-| `h` | home |
+| `h` | home (also the logo) |
 | `Esc` | close palette |
+
+Shortcuts other than `⌘K` / `Ctrl+K` ignore any key pressed with Alt, Ctrl or ⌘, so Alt+←
+(the browser's Back) and ⌘M / ⌘H never fire them.
+
+### Routing
+
+`go()` sets the tab title to "Topic · ML Atlas", moves focus to the page title (or to the
+section a search hit opened), and gives the topic divs heading roles (`markHeadings()`:
+page title 1, sections and part headings 2, cards in a `.g2` / `.g3` 3). Back and Forward
+restore the scroll position the topic had when you left it (sessionStorage); links and keys
+open topics at the top. An unknown hash shows "No topic called …" (a group id lists its
+topics); a failed fetch shows "Could not load this topic" with Retry. While a topic loads,
+its sidebar row is already marked and the progress line under the top bar sweeps.
 
 ---
 
@@ -405,4 +425,6 @@ over. "Reset" on the home page clears it.
 
 Other keys, all per browser: `ml-guide-last` (last topic opened, for home's "Continue
 reading"), `ml-guide-theme`, `ml-guide-sb` (sidebar hidden), `ml-grp-<group id>` (a group the
-reader opened or closed by hand; groups without one are open only while you read in them).
+reader opened or closed by hand; groups without one are open only while you read in them),
+`ml-guide-recent` (the last five searches that opened a result). Per tab, in sessionStorage:
+`ml-guide-scroll` (scroll position per topic, for Back).

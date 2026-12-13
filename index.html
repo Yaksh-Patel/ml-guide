@@ -85,6 +85,9 @@
   <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
     <path d="M6 6l12 12M18 6L6 18"/>
   </symbol>
+  <symbol id="i-fig" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7 15.5l3.5-4 3 3 3.5-5"/>
+  </symbol>
   <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
     <path d="M5 12.5l4.5 4.5L19 7.5"/>
   </symbol>
@@ -128,13 +131,13 @@
 
   <!-- ═══════════ SIDEBAR ═══════════ -->
   <aside class="sidebar" id="sidebar">
-    <div class="sb-hdr">
-      <span class="sb-mark"><svg><use href="#i-mark"/></svg></span>
-      <div>
-        <div class="sb-logo">ML&nbsp;Atlas</div>
-        <div class="sb-sub">Field guide · 55 topics</div>
-      </div>
-    </div>
+    <a class="sb-hdr" href="#home" title="Home (h)">
+      <span class="sb-mark" aria-hidden="true"><svg><use href="#i-mark"/></svg></span>
+      <span class="sb-brand">
+        <span class="sb-logo">ML&nbsp;Atlas</span>
+        <span class="sb-sub">Field guide · 55 topics</span>
+      </span>
+    </a>
 
     <div class="sb-progress">
       <div class="sb-progress-label">
@@ -150,11 +153,9 @@
         <span>Search</span>
         <span class="kbd">⌘K</span>
       </button>
-      <button class="sb-icon-btn" id="sb-expand-all" title="Expand all sections" aria-label="Expand all sections">
+      <!-- One toggle: expands every group if any is closed, else collapses them all (app.js paintFoldBtn). -->
+      <button class="sb-icon-btn" id="sb-fold-all" title="Expand all groups" aria-label="Expand all groups">
         <svg><use href="#i-expand"/></svg>
-      </button>
-      <button class="sb-icon-btn" id="sb-collapse-all" title="Collapse all sections" aria-label="Collapse all sections">
-        <svg><use href="#i-collapse"/></svg>
       </button>
       <button class="sb-icon-btn" id="sb-toggle" title="Hide sidebar" aria-label="Hide sidebar">
         <svg><use href="#i-chev-left"/></svg>
@@ -174,19 +175,22 @@
   <main class="main">
     <div class="topbar">
       <div class="tb-left">
-        <button class="tb-btn tb-menu" id="tb-menu" aria-label="Open topic list" title="Topics"><svg><use href="#i-menu"/></svg></button>
+        <button class="tb-btn tb-menu" id="tb-menu" aria-label="Open topic list" title="Topics" aria-controls="sidebar" aria-expanded="false"><svg><use href="#i-menu"/></svg></button>
         <span class="tb-crumb" id="tb-crumb">Start here</span>
         <span class="tb-sep">›</span>
         <span class="tb-title" id="tb-title">Home</span>
+        <!-- Once the page title scrolls away: "› 05 Section name" from the scroll-spy (paintTopbarSection).
+             Hidden from screen readers so the changing text is not announced. -->
+        <span class="tb-sec" id="tb-sec" aria-hidden="true"></span>
+        <span class="tb-time" id="tb-time">55 topics</span>
       </div>
       <div class="tb-right">
         <details class="toc-dropdown" id="toc-dd" hidden>
           <summary class="tb-btn" title="On this page"><svg class="tb-ico"><use href="#i-list"/></svg><span class="tb-lbl">On this page</span> <svg class="tb-chev"><use href="#i-chev-right"/></svg></summary>
           <nav class="toc-dd-panel" aria-label="On this page"></nav>
         </details>
-        <span class="tb-tag" id="tb-time">55 topics</span>
+        <button class="tb-btn tb-search" id="tb-search-btn" title="Search (/)" aria-label="Search"><svg><use href="#i-search"/></svg></button>
         <button class="tb-btn tb-read-btn" id="tb-read-btn" hidden>Mark read</button>
-        <button class="tb-btn" id="tb-home-btn" hidden><svg><use href="#i-home"/></svg> Home</button>
         <button class="tb-btn" id="theme-toggle" title="Toggle light / dark" aria-label="Toggle light / dark">
           <svg class="theme-ico ti-sun" aria-hidden="true"><use href="#i-sun"/></svg>
           <svg class="theme-ico ti-moon" aria-hidden="true"><use href="#i-moon"/></svg>
@@ -208,10 +212,10 @@
   <div class="palette-box">
     <div class="palette-head">
       <svg><use href="#i-search"/></svg>
-      <input id="palette-input" type="text" placeholder="Search all 55 topics…" autocomplete="off" spellcheck="false"/>
+      <input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" placeholder="Search all 55 topics…" autocomplete="off" spellcheck="false"/>
       <span id="palette-hint"></span>
     </div>
-    <div id="palette-list"></div>
+    <div id="palette-list" role="listbox" aria-label="Results"></div>
     <div class="palette-foot">
       <span><span class="kbd">↑↓</span> navigate</span>
       <span><span class="kbd">↵</span> open</span>
