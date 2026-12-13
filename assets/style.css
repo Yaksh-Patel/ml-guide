@@ -1476,10 +1476,34 @@ hr.div { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
 /* ---- Grid group toggle: phones only ---- */
 .hg-toggle { display: none; }
 
+/* ---- The Atlas series (sibling sites; same block in SQL Atlas and Case Atlas footers) ---- */
+.atlas-series { margin-top: 64px; }
+.as-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-bottom: 10px; }
+.as-head h2 {
+  margin: 0; font-family: var(--font-mono); font-size: 12px; font-weight: 500;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--text3);
+}
+.as-head a { font-family: var(--font-mono); font-size: 12px; letter-spacing: .04em; color: var(--text2); }
+.as-head a:hover { color: var(--accent); }
+.as-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; list-style: none; margin: 0; padding: 0; }
+.as-card {
+  display: flex; flex-direction: column; gap: 2px; height: 100%; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+  color: var(--text); text-decoration: none; transition: border-color .16s var(--ease), transform .16s var(--ease);
+}
+a.as-card:hover { border-color: var(--accent-bd); transform: translateY(-2px); }
+a.as-card:hover .as-name { color: var(--accent); }
+.as-current { border-color: var(--accent-bd); background: var(--accent-bg); }
+.as-step { font-family: var(--font-mono); font-size: 12px; letter-spacing: .06em; color: var(--text3); }
+.as-name { font-family: var(--font-display); font-weight: 600; font-size: 16px; }
+.as-desc { font-size: 13.5px; color: var(--text2); }
+.as-current .as-desc { color: var(--accent); font-weight: 500; }
+@media (prefers-reduced-motion: reduce) { a.as-card:hover { transform: none; } }
+
 /* ---- Footer ---- */
 .home-foot {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px;
-  margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--border);
+  margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border);
   font-size: 13px; color: var(--text3);
 }
 .home-foot a { color: var(--text2); text-decoration: underline; text-decoration-color: var(--border2); text-underline-offset: 3px; }
@@ -1516,7 +1540,10 @@ hr.div { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
   .ht .htime { grid-column: 3; grid-row: 1; white-space: nowrap; }
   .ht-check { grid-column: 4; grid-row: 1; margin-left: 0; }
   .ht .hsub, .ht .hpre { display: none; }
-  .home-foot { flex-direction: column; margin-top: 40px; }
+  .home-foot { flex-direction: column; margin-top: 24px; }
+  .atlas-series { margin-top: 40px; }
+  .as-list { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .as-card { padding: 10px 14px; }
 }
 
 /* ═══ 8. LEGACY SVG COLOUR MAPPING ════════════════════════
