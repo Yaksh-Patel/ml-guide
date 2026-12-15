@@ -37,6 +37,10 @@ up by that. Use the component classes below; don't add page-level `<style>` bloc
 Card titles are sentence case ("Why soft labels are better"); keep capitals for names,
 acronyms and products.
 
+Reading times in `topics.js` are computed, not guessed: after a sizeable edit (or a new topic)
+run `python3 tools/reading_times.py` (dry run) and `--apply`. It counts the page's words at
+216 wpm, with an allowance for each formula and figure; home's path totals add these up.
+
 ### To add or move a topic
 
 1. Write `topics/NN-slug.html` with `<section class="section" id="sec-<id>">` (any number
@@ -406,6 +410,7 @@ go red is worse than no check.
 | `tools/figkit.py` | v2 drawing kit: 560 canvas, three text sizes, direct labels, colour markers; `Fig.check()` rejects overlapping or off-canvas text |
 | `tools/figures/` | one module per redrawn figure, `f_<topic id>_<n>.py`: `TARGET = ('<topic id>', n)`, `draw()`. `build.py` finds the topic's file by id and swaps the figure into its Nth `.anim-wrap`, keeping wrapper and caption. `--check` writes nothing |
 | `tools/figure_lint.mjs` | real-browser figure check: labels cut off by the viewBox, labels printed over each other, render scale per figure. Text over lines is not detected; look at the figure |
+| `tools/reading_times.py` | sets every `time` in `topics.js` from the page's words (÷ 216 wpm; formulas and figures get an allowance); dry run unless `--apply` |
 | `tools/renumber.py` | sets every topic's `num` and file name from its position in `topics.js` and fixes `<num> <Title>` prose cross-references; dry run unless `--apply` |
 | `tools/topicmap.py` | reads `topics.js` from Python: `manifest()`, `file_for(id)`, `id_of(file)`. Tools look topics up by id here, never by a hard-coded file name |
 | `tools/run_runners.py` | executes the code inside every `.code-runner` and fails if any errors |

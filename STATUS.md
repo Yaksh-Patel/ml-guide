@@ -11,15 +11,14 @@ the content audit it works from: [docs/content-audit.md](docs/content-audit.md).
 - Owner's standing rule: as many parallel agents as possible, independent chunks together,
   nested agents. One push per wave.
 - Next: **wave 4 = chunk 13** (final pass: Fable 5.2 critique, fixes, docs).
-- **Open question for the owner (reading times):** home's path cards now show totals
-  ("20 topics · 3 h 45 min") summed from topics.js `time`, which is on the old scale (about
-  half of words ÷ 216 wpm), so totals understate by roughly half. Rescale every `time`, or drop
-  the totals until then? Nothing changed until he says.
+- Reading times rescaled 2026-12-15 (owner: "rescale all the reading times, keep the totals"):
+  `tools/reading_times.py` sets every `time` from the words (÷ 216 wpm, allowances for formulas
+  and figures); 723 → 924 min over 64 pages. Re-run it after content edits.
 
 ## Next session prompt
 > ML Atlas v2, wave 4 (chunk 13, final pass). Repo: ml-guide-main.
-> Read STATUS.md, then in docs/PLAN-v2.md chunk 13 and *Waves → How a wave runs*. If I have
-> answered the reading-times question in STATUS, apply that first. Then spawn in parallel:
+> Read STATUS.md, then in docs/PLAN-v2.md chunk 13 and *Waves → How a wave runs*. Then spawn
+> in parallel:
 > two Fable 5.2 critics (one for the new home across its four tabs, one for three topic pages
 > showing the frame and folds, e.g. rf, calc, attention; both at 1440 and 390, both themes,
 > both sidebar modes), each writing numbered issues grouped into batches with disjoint files
@@ -31,7 +30,7 @@ the content audit it works from: [docs/content-audit.md](docs/content-audit.md).
 > me the prompt for whatever comes next.
 
 ## Local, not pushed
-- nothing (wave 3 pushed)
+- the reading-times commit (goes out with the wave 4 push)
 
 ## Notes for later chunks
 - **Wave 2 merge recipe that worked:** in each agent worktree `git add -A && git diff --cached
@@ -42,8 +41,6 @@ the content audit it works from: [docs/content-audit.md](docs/content-audit.md).
   moved to agents). README says every topic carries one; chunk 6 suggested a decoding figure
   for llm (temperature reshaping six logits + the top-p cut, numbers in its runner), chunk 4
   impurity vs permutation bars for a random row id in explain.
-- **Reading times are on the old scale** (roughly half of words ÷ 216 wpm; gnns: 5,100 words
-  listed as 11 min). Raised with the owner in *Now*; path totals on home inherit it.
 - **sec-title vs topics.js title** differ for 10 topics (pages use the long form: "Support
   Vector Machines (SVM)", "Optimization Algorithms"…). Consistent pattern, left alone.
 - 58-python-sql-dsa timings (~60 / 1,240 / 6,700 ms) were measured under load 52; ordering
@@ -98,6 +95,10 @@ the content audit it works from: [docs/content-audit.md](docs/content-audit.md).
   default `hist`, and the prose now gives the `exact` caveat. Left the figure alone.
 
 ## Log
+- 2026-12-15 — Reading times rescaled by the new `tools/reading_times.py` (words ÷ 216 wpm, a
+  display formula = 10 words, inline = 2, a figure = 20 s): 723 → 924 min. Biggest moves: gnns
+  11 → 25, mlops 12 → 25, responsibleai 10 → 25, pipelines 11 → 23; maps went down (xgbflow
+  10 → 6) because a flowchart has few words. Path totals on home keep showing, now on this scale.
 - 2026-12-15 — Wave 3 (chunks 8, 9, 10). Groundwork d248d87: frame.js / deep.js stubs with
   markup contracts, app.js wiring, CSS hooks §5b / §5c / §7b, `PATHS` (five paths), ownership
   table. Three worktree agents (chunk 8 with 11 group sub-agents, chunk 9 with 7). **Chunk 9**
