@@ -198,24 +198,25 @@ from sklearn.model_selection import (GridSearchCV, RandomizedSearchCV,
                                      cross_val_score, StratifiedKFold)
 
 X, y = make_classification(4000, n_features=20, random_state=0)
-rf = RandomForestClassifier(random_state=0, n_jobs=-1)
+# n_estimators is set high, not tuned; max_depth stays None. The forest&#x27;s real
+# knobs are max_features (tree correlation) and min_samples_leaf.
+rf = RandomForestClassifier(n_estimators=300, random_state=0, n_jobs=-1)
 
-grid = GridSearchCV(rf, {&#x27;n_estimators&#x27;: [100, 300], &#x27;max_depth&#x27;: [5, 10, None],
-                         &#x27;max_features&#x27;: [&#x27;sqrt&#x27;, &#x27;log2&#x27;]}, cv=3).fit(X, y)
-print(f&quot;grid   {len(grid.cv_results_[&#x27;params&#x27;])} fits  best={grid.best_score_:.4f}&quot;)
+grid = GridSearchCV(rf, {&#x27;max_features&#x27;: [0.1, 0.2, 0.4, 0.8],
+                         &#x27;min_samples_leaf&#x27;: [1, 5, 20]}, cv=3).fit(X, y)
+print(f&quot;grid   {len(grid.cv_results_[&#x27;params&#x27;])} candidates  best={grid.best_score_:.4f}  {grid.best_params_}&quot;)
 
-rand = RandomizedSearchCV(rf, {&#x27;n_estimators&#x27;: randint(100, 600),
-                               &#x27;max_depth&#x27;: randint(3, 20),
-                               &#x27;min_samples_leaf&#x27;: randint(1, 20),
-                               &#x27;max_features&#x27;: loguniform(.05, 1.0)},
+rand = RandomizedSearchCV(rf, {&#x27;max_features&#x27;: loguniform(.05, 1.0),
+                               &#x27;min_samples_leaf&#x27;: randint(1, 20)},
                           n_iter=12, cv=3, random_state=0).fit(X, y)
-print(f&quot;random {12} fits  best={rand.best_score_:.4f}&quot;)
-# Random wins because most hyperparameters do not matter; grid spends its
-# budget re-testing the ones that do not.
+print(f&quot;random {12} candidates  best={rand.best_score_:.4f}&quot;)
+# A tie here, and that is the honest result: both knobs matter, so grid wastes
+# nothing. Random pulls ahead as you add knobs that do NOT matter -- grid then
+# re-tests the same few values of the ones that do.
 
 # The score above is OPTIMISTIC: it selected on the same folds it reports.
 # Nested CV separates selection from estimation.
-outer = cross_val_score(RandomizedSearchCV(rf, {&#x27;max_depth&#x27;: randint(3, 20)},
+outer = cross_val_score(RandomizedSearchCV(rf, {&#x27;max_features&#x27;: loguniform(.05, 1.0)},
                         n_iter=8, cv=3, random_state=0), X, y,
                         cv=StratifiedKFold(3), n_jobs=-1)
 print(f&quot;nested honest estimate {outer.mean():.4f} +/- {outer.std():.4f}&quot;)</code></pre></div>

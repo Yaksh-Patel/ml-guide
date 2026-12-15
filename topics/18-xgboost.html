@@ -36,7 +36,7 @@
 <tr><td>2</td><td>+0.606</td><td>accepted, marginally</td></tr>
 <tr><td>3</td><td><strong>−0.394</strong></td><td><strong>rejected — this is the pruning</strong></td></tr>
 </table>
-<div class="card-body" style="margin-top:10px">So <strong>γ is a minimum-gain threshold denominated in the units of the objective</strong>, and pruning is not a separate pass over a grown tree — a split that does not pay γ is never made. Note also why this split was worth making: the two children have gradients of <em>opposite sign</em> (leaf values −1.00 and +0.33), meaning the rows were pulling in different directions and averaging them was costing real objective. That is what a good split looks like in gradient space.</div></div>
+<div class="card-body" style="margin-top:10px">So <strong>γ is a minimum-gain threshold denominated in the units of the objective</strong>, and with <code>tree_method='hist'</code> (the default since XGBoost 2.0) pruning is not a separate pass over a grown tree — a split that does not pay γ is never made. The older <code>'exact'</code> method does it the other way: it makes every split with positive gain down to <code>max_depth</code>, then a prune pass removes splits whose gain is below γ from the bottom up, so a weak split survives if a split beneath it pays. Note also why this split was worth making: the two children have gradients of <em>opposite sign</em> (leaf values −1.00 and +0.33), meaning the rows were pulling in different directions and averaging them was costing real objective. That is what a good split looks like in gradient space.</div></div>
 
 <div class="anim-wrap"><div class="anim-title">XGBoost = gradient boosting + four engineering decisions</div>
 <svg viewBox="0 0 560 216" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
@@ -142,10 +142,13 @@
 import xgboost as xgb
 from sklearn.datasets import make_classification
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import roc_auc_score
+from sklearn.metrics import average_precision_score, roc_auc_score
 
 X, y = make_classification(20_000, n_features=30, weights=[.95], random_state=0)
-Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=.25, stratify=y, random_state=0)
+# Three splits: early stopping CHOOSES a round on the validation set, so the
+# score you report has to come from a test set it never saw.
+Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=.2, stratify=y, random_state=0)
+Xtr, Xva, ytr, yva = train_test_split(Xtr, ytr, test_size=.2, stratify=ytr, random_state=0)
 
 model = xgb.XGBClassifier(
     n_estimators=2000,          # deliberately too many; early stopping picks the point
@@ -160,10 +163,12 @@ model = xgb.XGBClassifier(
     early_stopping_rounds=50,
     tree_method=&#x27;hist&#x27;,
 )
-model.fit(Xtr, ytr, eval_set=[(Xte, yte)], verbose=False)
+model.fit(Xtr, ytr, eval_set=[(Xva, yva)], verbose=False)
 
-print(&quot;best iteration&quot;, model.best_iteration, &quot;of 2000&quot;)
-print(&quot;test PR-AUC   &quot;, roc_auc_score(yte, model.predict_proba(Xte)[:, 1]).round(4))
+p = model.predict_proba(Xte)[:, 1]
+print(&quot;best iteration&quot;, model.best_iteration, &quot;of 2000 (picked on validation)&quot;)
+print(&quot;test PR-AUC   &quot;, round(average_precision_score(yte, p), 4))
+print(&quot;test ROC-AUC  &quot;, round(roc_auc_score(yte, p), 4))
 
 # Monotone constraints: the feature that makes XGBoost defensible in credit risk
 mono = xgb.XGBClassifier(n_estimators=200, monotone_constraints=&#x27;(1,&#x27; + &#x27;0,&#x27;*28 + &#x27;0)&#x27;)</code></pre></div>

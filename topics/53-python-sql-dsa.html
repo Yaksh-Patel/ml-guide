@@ -110,7 +110,7 @@ class MLP(nn.Module):
         super().__init__()
         self.net = nn.Sequential(
             nn.Linear(128, 64), nn.ReLU(), nn.Dropout(0.3),
-            nn.Linear(64, 1), nn.Sigmoid()
+            nn.Linear(64, 1)            # logits: no Sigmoid here
         )
     def forward(self, x):
         return self.net(x)
@@ -121,11 +121,13 @@ for epoch in range(epochs):
     model.train()
     for X_batch, y_batch in dataloader:
         optimizer.zero_grad()
-        pred = model(X_batch)
-        loss = nn.BCELoss()(pred, y_batch)
+        logits = model(X_batch)
+        loss = nn.BCEWithLogitsLoss()(logits, y_batch)   # sigmoid inside, stable
         loss.backward()
         nn.utils.clip_grad_norm_(model.parameters(), 1.0)  # gradient clip
-        optimizer.step()</code></pre></div></div>
+        optimizer.step()
+
+# Probabilities at inference: model.eval(); torch.sigmoid(model(X))</code></pre></div></div>
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">

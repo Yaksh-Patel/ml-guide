@@ -139,14 +139,18 @@
 from sklearn.datasets import make_classification
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+from sklearn.frozen import FrozenEstimator          # sklearn &gt;= 1.6
 from sklearn.metrics import roc_auc_score, brier_score_loss
 from sklearn.model_selection import train_test_split
 
 X, y = make_classification(20_000, n_features=20, weights=[.9], random_state=0)
 Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=.3, random_state=0)
+# The calibrator needs rows the forest never trained on: carve them out of train
+Xtr, Xcal, ytr, ycal = train_test_split(Xtr, ytr, test_size=.25, random_state=0)
 
 raw = RandomForestClassifier(n_estimators=200, random_state=0).fit(Xtr, ytr)
-cal = CalibratedClassifierCV(raw, method=&#x27;isotonic&#x27;, cv=&#x27;prefit&#x27;).fit(Xtr, ytr)
+cal = CalibratedClassifierCV(FrozenEstimator(raw), method=&#x27;isotonic&#x27;).fit(Xcal, ycal)
+# (before 1.6: CalibratedClassifierCV(raw, method=&#x27;isotonic&#x27;, cv=&#x27;prefit&#x27;))
 
 for name, m in [(&#x27;raw&#x27;, raw), (&#x27;isotonic&#x27;, cal)]:
     p = m.predict_proba(Xte)[:, 1]

@@ -67,7 +67,7 @@
 <div class="card"><div class="card-title">Model validation &amp; regulatory compliance</div>
 <table class="tbl"><tr><th>Test</th><th>What It Checks</th><th>Threshold</th></tr>
 <tr><td>Gini / AUC</td><td>Discrimination power</td><td>Gini &gt; 30% (application), &gt; 40% (behavioral)</td></tr>
-<tr><td>KS Statistic</td><td>Max separation between score distributions</td><td>KS &gt; 20 acceptable, &gt; 40 good</td></tr>
+<tr><td>KS Statistic</td><td>Max separation between score distributions</td><td>KS &lt; 20 weak, 20–40 acceptable, &gt; 40 good (industry rule of thumb, as in <a href="#confusion">Confusion Matrix &amp; ROC</a>)</td></tr>
 <tr><td>PSI (Population Stability Index)</td><td>Has score distribution shifted since model was built?</td><td>PSI &lt; 0.10 stable, &gt; 0.25 rebuild needed</td></tr>
 <tr><td>CSI (Characteristic Stability Index)</td><td>Has each feature's distribution shifted?</td><td>Same thresholds as PSI</td></tr>
 <tr><td>Calibration test</td><td>Does predicted PD match observed default rate?</td><td>Binomial test per score band</td></tr>

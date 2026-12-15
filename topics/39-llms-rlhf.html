@@ -180,12 +180,7 @@ L \propto N^{-\alpha_N} + D^{-\alpha_D} + \text{irreducible noise}
 <tr><td>Parallelisation</td><td>Fan-out N agents same task → aggregate</td><td>Self-consistency, redundant evaluation</td></tr>
 </table></div>
 <div class="card cc"><div class="card-title">Agent memory types</div>
-<table class="tbl"><tr><th>Type</th><th>Storage</th><th>Scope</th></tr>
-<tr><td>In-context</td><td>System prompt + conversation</td><td>Single session; context window limited</td></tr>
-<tr><td>External (episodic)</td><td>Vector DB</td><td>Persistent; searched by similarity</td></tr>
-<tr><td>Semantic / knowledge</td><td>SQL / graph DB</td><td>Structured facts, entity relationships</td></tr>
-<tr><td>Procedural</td><td>Tool / function definitions</td><td>Encoded in agent's tool spec</td></tr>
-</table></div>
+<div class="card-body">Agents keep four kinds of memory: <strong>working</strong> (the context window), <strong>episodic</strong> (past experiences), <strong>semantic</strong> (facts) and <strong>procedural</strong> (how to act, in the weights and the agent's prompts and tools). Where each one is stored, and how long it lasts, is in <a href="#agents">Agentic AI</a>.</div></div>
 </div>
 
 <!-- PART 6 -->

@@ -141,11 +141,12 @@ response = client.messages.create(
 <div class="card cc"><div class="card-title">Four types of agent memory</div>
 <table class="tbl">
 <tr><th>Type</th><th>Where stored</th><th>Lifespan</th><th>Use case</th></tr>
-<tr><td><strong>In-context (working)</strong></td><td>LLM context window</td><td>Current session only</td><td>Conversation history, intermediate results, scratch pad</td></tr>
-<tr><td><strong>External (episodic)</strong></td><td>Vector DB or key-value store</td><td>Persistent across sessions</td><td>User preferences, past conversation summaries, learned facts</td></tr>
-<tr><td><strong>Semantic (knowledge)</strong></td><td>RAG knowledge base</td><td>Persistent; updated periodically</td><td>Domain knowledge, documents, policies</td></tr>
-<tr><td><strong>Procedural (skills)</strong></td><td>Fine-tuned model weights or few-shot examples</td><td>Persistent; expensive to update</td><td>Task-specific patterns baked into model behaviour</td></tr>
+<tr><td><strong>Working (in-context)</strong></td><td>LLM context window</td><td>Current session only</td><td>Conversation history, intermediate results, scratch pad</td></tr>
+<tr><td><strong>Episodic (experiences)</strong></td><td>Vector DB or key-value store of past episodes, searched by similarity or recency</td><td>Persistent across sessions</td><td>Past conversation summaries, earlier task attempts and how they turned out</td></tr>
+<tr><td><strong>Semantic (facts)</strong></td><td>RAG knowledge base for documents; SQL or a graph DB for structured facts and entity relationships</td><td>Persistent; updated as the facts change</td><td>Domain knowledge, policies, user preferences and other learned facts</td></tr>
+<tr><td><strong>Procedural (skills)</strong></td><td>Implicit in the model weights (fine-tuning); explicit in the agent's code: system prompt, few-shot examples, tool definitions</td><td>Persistent; weights are expensive to update, prompts and tools are cheap</td><td>How to act: task patterns, which tool to call and how</td></tr>
 </table>
+<div class="card-body" style="margin-top:10px">The four names follow the CoALA framework (Sumers et al., 2023), which borrows them from cognitive science. The type is about <em>what</em> is remembered, not where: a vector DB can hold episodes or facts, and the same agent usually uses several stores.</div>
 <div class="box info" style="margin-top:10px"><div class="bl">Context window management</div><p>Long agent sessions fill the context window quickly. Strategies: (1) <strong>Sliding window</strong> — keep only last N turns. (2) <strong>Summarisation</strong> — periodically compress old turns into a summary. (3) <strong>External memory</strong> — store facts in a vector DB, retrieve relevant ones at each step rather than keeping everything in context.</p></div>
 </div>
 

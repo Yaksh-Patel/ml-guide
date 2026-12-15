@@ -145,7 +145,7 @@
 <tr><td>Text classification</td><td>[CLS] → linear → softmax</td><td>Cross-entropy on labels</td></tr>
 <tr><td>Named Entity Recognition</td><td>Each token → linear → softmax</td><td>Token-level BIO labels</td></tr>
 <tr><td>Question Answering</td><td>Each token → linear → start/end scores</td><td>Span extraction labels</td></tr>
-<tr><td>Semantic similarity</td><td>Siamese BERT; cosine of [CLS] embeddings</td><td>Contrastive / triplet loss</td></tr>
+<tr><td>Semantic similarity</td><td>Siamese BERT (SBERT); cosine of mean-pooled token embeddings, not raw [CLS]</td><td>Contrastive / triplet loss</td></tr>
 <tr><td>Sentence embedding</td><td>Mean pooling of token embeddings</td><td>NLI, STS tasks</td></tr></table></div>
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>

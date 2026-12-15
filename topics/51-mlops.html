@@ -1,5 +1,5 @@
 <section class="section" id="sec-mlops">
-<div class="sec-title">Deployment &amp; Monitoring (MLOps)</div>
+<div class="sec-title">MLOps &amp; Deployment</div>
 <div class="sec-desc">A model becomes a service when four things exist: a <strong>pinned artifact</strong> you can identify and rebuild, a <strong>contract at the edge</strong> that rejects bad input loudly, a <strong>monitor</strong> that can wake someone up, and a <strong>rollback you have actually executed</strong>. Everything else in this topic is a variation on those four. The reason MLOps is harder than ordinary deployment is that a model is a function of data as well as code, so it can break while every test passes, every service stays green, and nothing in the logs changes — the failure mode is silence, and the discipline is about converting silence into signal.</div>
 
 <!-- PART 1 -->
@@ -260,13 +260,14 @@
 </div>
 
 <div class="card cc" style="margin-top:13px"><div class="card-title">Worked — a drift alarm that fires before any label arrives</div>
-<div class="card-body">The code card at the end runs a two-sample KS test between the training distribution of a feature and a live sample. Training draws utilisation from Beta(2, 5); the live traffic is Beta(2.6, 5) — a shift small enough to be invisible on a dashboard sparkline.</div>
+<div class="card-body">The code card at the end compares the training distribution of a feature with a live sample, with a two-sample KS test and a PSI over the training deciles. Training draws utilisation from Beta(2, 5); the live traffic is Beta(2.6, 5) — a shift small enough to be invisible on a dashboard sparkline.</div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>Quantity</th><th>Value</th><th>Reading</th></tr>
 <tr><td>Training mean utilisation</td><td>0.286</td><td>the distribution the model learned</td></tr>
 <tr><td>Live mean utilisation</td><td>0.349</td><td>a 6-point shift — plausible as a real population change</td></tr>
 <tr><td>KS statistic</td><td><strong>0.164</strong></td><td>max gap between the two CDFs</td></tr>
-<tr><td>p-value</td><td>&lt; 1e-6</td><td>alert fires</td></tr>
+<tr><td>p-value</td><td>&lt; 1e-6</td><td>reported, not alerted on: at this volume it is tiny for any shift</td></tr>
+<tr><td>PSI (10 training deciles)</td><td><strong>0.164</strong></td><td>in the 0.10–0.25 investigate band: the alert fires</td></tr>
 </table>
 <div class="card-body" style="margin-top:10px"><strong>The trap in that p-value is sample size.</strong> With 10,000 training rows against 3,000 live rows, KS will flag differences far too small to affect any prediction — and at production volumes it flags essentially everything, every day. That is how drift monitoring gets muted and then ignored. <strong>Alert on effect size, not significance:</strong> use the KS statistic itself, or PSI with its conventional bands (below 0.10 stable, 0.10–0.25 investigate, above 0.25 act), and set the threshold from what actually moves your metric. A drift alarm nobody acts on is worse than none, because it consumes the attention the real one will need.</div>
 </div>
@@ -346,11 +347,23 @@ class ScoreRequest(BaseModel):
     n_accounts: int = Field(ge=0, le=100)
 
 # 3. DRIFT: compare live features against the training distribution, per feature.
-def drift_report(train: pd.DataFrame, live: pd.DataFrame, alpha=0.01):
+def psi(expected, actual, bins=10):
+    # bins are the training deciles; live values outside them count in the end bins
+    edges = np.quantile(expected, np.linspace(0, 1, bins + 1))
+    e = np.histogram(np.clip(expected, edges[0], edges[-1]), edges)[0] / len(expected)
+    a = np.histogram(np.clip(actual, edges[0], edges[-1]), edges)[0] / len(actual)
+    e, a = np.clip(e, 1e-6, None), np.clip(a, 1e-6, None)   # no log(0)
+    return float(np.sum((a - e) * np.log(a / e)))
+
+def drift_report(train: pd.DataFrame, live: pd.DataFrame):
     out = {}
     for c in train.columns:
         stat, p = ks_2samp(train[c], live[c])
-        out[c] = {&#x27;ks&#x27;: round(stat, 4), &#x27;p&#x27;: round(p, 6), &#x27;alert&#x27;: bool(p &lt; alpha)}
+        v = psi(train[c], live[c])
+        band = &#x27;stable&#x27; if v &lt; 0.10 else &#x27;investigate&#x27; if v &lt; 0.25 else &#x27;act&#x27;
+        # Alert on effect size, not on p: at production volume p is ~0 for everything.
+        out[c] = {&#x27;ks&#x27;: round(float(stat), 4), &#x27;p&#x27;: float(f&#x27;{p:.1e}&#x27;), &#x27;psi&#x27;: round(v, 3),
+                  &#x27;band&#x27;: band, &#x27;alert&#x27;: band != &#x27;stable&#x27;}
     return out
 
 rng = np.random.default_rng(0)

@@ -16,9 +16,9 @@
   <li><strong>Fixed memory:</strong> entire history must fit in hₜ — information bottleneck</li>
 </ul></div>
 <div class="card ca"><div class="card-title">LSTM — adding controlled memory</div>
-<div class="card-body">Introduced a cell state Cₜ — a "conveyor belt" running alongside hₜ. Three gates (forget, input, output) learn to selectively erase, write, and read from Cₜ, allowing gradients to flow across hundreds of timesteps.</div>
+<div class="card-body">Introduced a cell state Cₜ — a "conveyor belt" running alongside hₜ. Three gates (forget, input, output) learn to selectively erase, write, and read from Cₜ. While the forget gate stays near 1, gradients flow along the cell state across many more timesteps than a vanilla RNN manages.</div>
 <ul class="bul" style="margin-top:8px">
-  <li><strong>Fixes:</strong> vanishing gradients, long-range dependencies</li>
+  <li><strong>Eases, does not solve:</strong> vanishing gradients. The decay along Cₜ is the product of the forget gates, so a gate at 0.9 fades as fast as a vanilla RNN (see <a href="#rnn">RNNs &amp; LSTMs</a>)</li>
   <li><strong>Still sequential:</strong> cannot parallelise — slow to train on long documents</li>
   <li><strong>Still bottlenecked:</strong> must compress source into one vector for translation</li>
 </ul></div>
@@ -232,7 +232,7 @@ PE(\text{pos}, 2i+1) &= \cos\!\left(\frac{\text{pos}}{10000^{2i/d_{\text{model}}
 <table class="tbl">
 <tr><th>Era</th><th>Architecture</th><th>Year</th><th>Key Innovation</th><th>Limitation It Solved</th><th>New Limitation</th></tr>
 <tr><td>Recurrent</td><td>Vanilla RNN</td><td>1986</td><td>Hidden state carries sequence context</td><td>Fixed-length I/O</td><td>Vanishing gradients, no parallelism</td></tr>
-<tr><td>Recurrent</td><td>LSTM / GRU</td><td>1997 / 2014</td><td>Cell state + gates for long memory</td><td>Vanishing gradients</td><td>Still sequential; bottleneck in seq2seq</td></tr>
+<tr><td>Recurrent</td><td>LSTM / GRU</td><td>1997 / 2014</td><td>Cell state + gates for long memory</td><td>Vanishing gradients (eased, not solved)</td><td>Still sequential; bottleneck in seq2seq</td></tr>
 <tr><td>Attention+RNN</td><td>Seq2Seq + Attention</td><td>2015</td><td>Dynamic context vector per decoder step</td><td>Information bottleneck</td><td>Still uses RNN; still sequential</td></tr>
 <tr><td><strong>Transformer</strong></td><td><strong>Original Transformer</strong></td><td><strong>2017</strong></td><td><strong>Replace RNN entirely with self-attention</strong></td><td><strong>Sequential training</strong></td><td>O(n²) memory; no positional info by default</td></tr>
 <tr><td>Encoder-only</td><td>BERT</td><td>2018</td><td>Bidirectional attention + MLM pretraining</td><td>Left-context-only (GPT-1)</td><td>Cannot generate text autoregressively</td></tr>

@@ -31,7 +31,7 @@ export const GROUPS = [
       { id: 'linalg', num: '01', title: 'Linear Algebra', blurb: 'Vectors, matrices, eigenvalues, SVD', short: 'Linear Algebra',
         file: 'topics/01-linear-algebra.html', time: 18, prereqs: [] },
       { id: 'prob', num: '02', title: 'Probability Theory', blurb: 'Bayes, distributions, expectation', short: 'Probability Theory',
-        file: 'topics/02-probability.html', time: 14, prereqs: ['linalg'] },
+        file: 'topics/02-probability.html', time: 14, prereqs: [] },
       { id: 'stats', num: '03', title: 'Statistics & Inference', blurb: 'p-values, CI, hypothesis tests', short: 'Statistics & Inference',
         file: 'topics/03-statistics.html', time: 10, prereqs: ['prob'] },
       { id: 'calc', num: '04', title: 'Calculus & Optimization', blurb: 'Gradients, chain rule, convexity', short: 'Calculus & Optimization',
@@ -92,7 +92,7 @@ export const GROUPS = [
       { id: 'hyperparam', num: '24', title: 'Hyperparameter Tuning', blurb: 'Grid, random, Bayesian, Optuna', short: 'Hyperparameter Tuning',
         file: 'topics/24-hyperparameter-tuning.html', time: 9, prereqs: ['biasvar', 'crossval'] },
       { id: 'ensemble', num: '25', title: 'Ensemble Methods', blurb: 'Bagging, boosting, stacking, blending', short: 'Ensemble Methods',
-        file: 'topics/25-ensemble-methods.html', time: 8, prereqs: ['dtree', 'rf'] },
+        file: 'topics/25-ensemble-methods.html', time: 8, prereqs: ['rf', 'boosting'] },
     ],
   },
   {
@@ -154,7 +154,7 @@ export const GROUPS = [
   {
     id: 'domains', icon: 'i-g-domains', label: 'Specialised Domains',
     topics: [
-      { id: 'timeseries', num: '44', title: 'Time Series Modeling', blurb: 'ARIMA, Prophet, LSTM forecasting', short: 'Time Series Modeling',
+      { id: 'timeseries', num: '44', title: 'Time Series Modeling', blurb: 'Baselines, leakage, stationarity, lag features', short: 'Time Series Modeling',
         file: 'topics/44-time-series.html', time: 12, prereqs: ['stats', 'rnn'] },
       { id: 'creditrisk', num: '45', title: 'Credit Risk & Scorecards', blurb: 'PD, LGD, scorecard, WOE/IV', short: 'Credit Risk & Scorecards',
         file: 'topics/45-credit-risk.html', time: 12, prereqs: ['linlog', 'xgb', 'metrics'] },

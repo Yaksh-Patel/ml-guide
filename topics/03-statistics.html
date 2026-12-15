@@ -95,7 +95,7 @@
 <div class="card ca"><div class="card-title">How this is actually run at scale</div>
 <ul class="bul">
 <li><strong>Fixed-horizon or sequential, decided up front.</strong> Mature experimentation platforms enforce this in tooling precisely because peeking is otherwise irresistible</li>
-<li><strong>Variance reduction beats more traffic.</strong> CUPED uses pre-experiment data as a covariate and routinely cuts variance 30–50% — equivalent to a large traffic increase, for free</li>
+<li><strong>Variance reduction beats more traffic.</strong> CUPED uses pre-experiment data as a covariate and removes ρ² of the variance, where ρ is the metric's correlation with its own pre-period value: typically 30–80%, and about 50% on Bing's metrics in Microsoft's original paper (Deng et al., 2013). Equivalent to a large traffic increase, for free</li>
 <li><strong>Guardrails beside the target metric.</strong> A checkout change that lifts conversion and raises p99 latency is not a win. Guardrails are how you notice — and they need multiple-comparison discipline of their own</li>
 <li><strong>Model comparison is an experiment too.</strong> "New model has better AUC" needs an interval. Bootstrap the metric over the test set, or compare paired predictions; a single point estimate on one split is not evidence</li>
 </ul></div>

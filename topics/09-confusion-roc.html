@@ -133,9 +133,10 @@
 <div class="card-body" style="margin-top:8px">The largest vertical gap between the cumulative score distributions of the two classes. It answers a specific operational question: <em>at which cutoff does this model separate best</em>, and how much separation is there at that point.</div>
 <ul class="bul" style="margin-top:6px">
 <li>KS below 20 — weak, generally not deployable for credit decisioning</li>
-<li>30 to 50 — the normal range for a working scorecard</li>
+<li>20 to 40 — acceptable; above 40 — good. Most working application scorecards land between 30 and 50</li>
 <li>Above 70 — investigate for leakage rather than celebrate</li>
 </ul>
+<div class="card-body" style="margin-top:8px">These bands are a credit-industry rule of thumb, not a regulatory standard, and they shift with the product: behavioural scorecards, which see the account's own repayment history, run higher than application scorecards.</div>
 <div class="card-body" style="margin-top:8px">KS relates to AUC (Gini = 2·AUC − 1 is the other number quoted in the same rooms) but has the practical advantage of naming a threshold, which is what a policy team needs.</div></div>
 
 <div class="card cc"><div class="card-title">Multi-class: the matrix grows, the averaging becomes a choice</div>

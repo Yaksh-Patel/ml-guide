@@ -296,7 +296,7 @@ n = sample_size_per_group(0.10, 0.02, 0.05, 0.80)
 <div class="card cc"><div class="card-title">Variance reduction — getting significant results faster</div>
 <table class="tbl">
 <tr><th>Technique</th><th>How</th><th>Typical variance reduction</th></tr>
-<tr><td><strong>CUPED</strong> (Controlled-experiment Using Pre-Experiment Data)</td><td>Regress out variance explained by pre-experiment metric: $Y^* = Y - \theta(X - \bar{X})$ where X = pre-experiment covariate</td><td>30–80% variance reduction; equivalent to 1.5–5× sample size</td></tr>
+<tr><td><strong>CUPED</strong> (Controlled-experiment Using Pre-Experiment Data)</td><td>Regress out variance explained by pre-experiment metric: $Y^* = Y - \theta(X - \bar{X})$ where X = pre-experiment covariate</td><td>30–80% variance reduction (about 50% on Bing's metrics in Microsoft's original paper, Deng et al., 2013); equivalent to 1.4–5× sample size</td></tr>
 <tr><td><strong>Stratified sampling</strong></td><td>Ensure balanced treatment/control within each stratum (platform, country)</td><td>10–30% variance reduction</td></tr>
 <tr><td><strong>Delta method</strong></td><td>Correct variance estimation for ratio metrics (revenue per user = revenue / users)</td><td>Avoids underestimating SE for ratio metrics</td></tr>
 <tr><td><strong>Switchback / time-series design</strong></td><td>Alternate treatment and control in time periods for marketplace experiments</td><td>Controls for temporal confounding</td></tr>
