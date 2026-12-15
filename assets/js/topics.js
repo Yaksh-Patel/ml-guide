@@ -216,6 +216,32 @@ export const GROUPS = [
   },
 ];
 
+/* ---- Reading paths (home page Paths tab, PLAN-v2 *Home page*) ----
+   Ordered lists of topic ids only: titles, numbers, times and read state come
+   from GROUPS, so a path never goes stale. A topic may sit in several paths.
+   id       stable slug (the home tab may link to #home/paths/<id>)
+   title    path name
+   blurb    one line under the name                                      */
+export const PATHS = [
+  { id: 'interview', title: 'Interview sprint', blurb: 'The twenty topics interviews keep coming back to, in a sensible order',
+    topics: ['biasvar', 'crossval', 'metrics', 'confusion', 'linlog', 'reg', 'dtree', 'rf', 'boosting', 'xgb',
+             'imbalanced', 'featureeng', 'nn_basics', 'backprop', 'attention', 'transformers', 'llm', 'rag',
+             'abtest', 'systemdesign'] },
+  { id: 'classical', title: 'Classical ML, start to finish', blurb: 'Evaluation, the classical models, trees and ensembles, then data and interpretation',
+    topics: ['mlconcepts', 'biasvar', 'crossval', 'metrics', 'confusion', 'calibration', 'abtest',
+             'linlog', 'reg', 'svm', 'naivebayes', 'knn', 'dimred', 'clustering',
+             'dtree', 'rf', 'boosting', 'xgb', 'ensemble',
+             'featureeng', 'imbalanced', 'hyperparam', 'explain'] },
+  { id: 'deep', title: 'Deep learning to LLMs', blurb: 'From one neuron to transformers, then the language-model stack',
+    topics: ['nn_basics', 'activations', 'loss', 'backprop', 'weightinit', 'optim', 'nnreg',
+             'cnn', 'rnn', 'attention', 'transformers', 'transfer',
+             'tokenization', 'bert', 'llm', 'vectordb', 'rag', 'agents', 'multimodal'] },
+  { id: 'stats', title: 'Statistics & experimentation', blurb: 'Probability to inference, honest validation, then experiments and causal effects',
+    topics: ['prob', 'stats', 'crossval', 'calibration', 'abtest', 'causal'] },
+  { id: 'production', title: 'Production ML', blurb: 'Features and pipelines, deployment and design, then explaining and governing the model',
+    topics: ['featureeng', 'pipelines', 'mlops', 'systemdesign', 'explain', 'responsibleai', 'creditrisk'] },
+];
+
 /* ---- Derived lookups: built once, never hand-maintained ---- */
 export const TOPICS = GROUPS.flatMap(g =>
   g.topics.map(t => ({ ...t, group: g.id, groupLabel: g.label, groupIcon: g.icon }))
@@ -226,5 +252,8 @@ export const ORDER = TOPICS.map(t => t.id);
 export const TOTAL = TOPICS.length;                       // every page, maps included (progress counts all)
 export const N_MAPS = TOPICS.filter(t => t.group === 'maps').length;
 export const N_TOPICS = TOTAL - N_MAPS;
+
+// A path that names an unknown id is a bug: say so loudly in the console.
+PATHS.forEach(p => p.topics.forEach(id => { if (!BY_ID[id]) console.error(`topics.js: path "${p.id}" lists unknown topic "${id}"`); }));
 
 export const HOME = { id: 'home', file: 'topics/00-home.html', title: 'Home', short: 'Home' };

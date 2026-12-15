@@ -229,6 +229,24 @@ A move is two edits: the destination's owner copies the content from the base co
 copy wins), the source's owner trims it to a sentence plus a link. Both read the same base,
 so neither waits for the other.
 
+### Wave 3 file ownership
+
+Lead groundwork (commit "v2 wave 3 groundwork"): `assets/js/frame.js` (chunk 8) and
+`assets/js/deep.js` (chunk 9) as stubs with their markup contracts in the header comment;
+app.js wired to them (`initFrame` / `initDeep` from `enhance()`, `paintFrame` from
+`paintProgress()`, `revealHit` when a search hit opens a section, the query passed in `at.q`);
+a `setHomeTab()` stub and the `#home/<tab>` route in `go()`; empty CSS hooks in style.css
+**§5b** (frame), **§5c** (folds) and **§7b** (home tabs); `PATHS` in topics.js (five paths,
+ids only, with abtest / explain / nnreg). Wave 3 edits **different parts of the same topic
+files**, so the lead merges with `git apply --3way` and resolves any touching hunks by hand.
+
+| Chunk | Owns | Must not touch |
+|---|---|---|
+| **8** frame | `assets/js/frame.js`, style.css §5b. In every topic file 01–58: the new `.tldr` right after `.sec-desc`; the new **Check yourself** card and `aside.related` after the last card; the "see it as a flowchart" `.box tip` callouts (deleted, Related absorbs them); trims of restated numbers in "Mistakes" / "In an interview" boxes and cards. Map pages 59–64: `aside.related` only. Split: one sub-agent per group (maps = Related only) | the chunk 9 cards listed below (it may still add the frame at the top and bottom of those files); app.js; smoke / layout_check (it lists the checks it wants in its report) |
+| **9** folds | `assets/js/deep.js`, style.css §5c, and inside these cards only (current titles): **04** The Jacobian…; Second-order information…; Reading the Hessian…; Convex sets…; Lagrange multipliers…; Inequality constraints: KKT… (audit §4; the ML-applications table stays visible) · **31** Concrete 2-layer gradient computation (fold, or merge with the runner it duplicates) · **37** The Seq2Seq bottleneck; The solution: attention mechanism (Bahdanau); Key papers (the √dₖ table stays visible) · candidates from the wave 3 scan, fold only where the result is stated visibly and the steps are optional: **01** Rank and invertibility · **11** Where that formula comes from · **14** The dual · **15** Where the assumption comes from · **21** It is gradient descent, but the parameter is the function · **22** The split score is not a heuristic; Second order, and why it buys a closed form · **30** Why average cross-entropy beats…; The deeper reason: MSE… · **32** Deriving the variance, then He's factor of 2 · **49** GCN — the two −½ exponents · **55** The impossibility theorem. Split: one sub-agent per file or pair of files | everything outside those cards; app.js (search changes go in its report) |
+| **10** home | `topics/00-home.html`, `assets/js/app.js` (home code, breadcrumb, end-of-topic Home link on phones; keep the groundwork wiring), style.css §7, §7b and the home rules in §9, `index.html` (top-bar breadcrumb markup if needed), `tools/smoke.mjs`, `tools/layout_check.mjs` | topics.js (paths and reading times are the lead's: rescaling times is the owner's call, not done silently), topic files 01–64 |
+| **Lead** | topics.js, README, CLAUDE.md, STATUS, docs/, the other tools, figure modules; the checks chunks 8 / 9 ask for in smoke / layout_check after the merge | |
+
 ---
 
 ## Decisions for the owner (defaults in bold; the chunks follow the default unless told otherwise)

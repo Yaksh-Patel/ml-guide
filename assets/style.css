@@ -1294,6 +1294,34 @@ body.flow-open { overflow: hidden; }
   .flow-bar { justify-content: flex-end; }
 }
 
+/* ─── 5b. Topic page frame (PLAN-v2 chunk 8; markup contract in assets/js/frame.js) ───
+   Owned by chunk 8 in wave 3. Read first (generated), In 30 seconds, Check
+   yourself, Related. Group colour comes from --grp (§1) on .main / [data-group]. */
+.read-first { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 14px 0 0; }
+.rf-label { font-family: var(--font-mono); font-size: var(--fs-label); text-transform: uppercase; letter-spacing: .06em; color: var(--text3); }
+.rf-chip { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-meta); color: var(--text2); text-decoration: none; }
+.rf-chip.rf-read { color: var(--text3); }
+.tldr { margin: 20px 0 0; }
+.tldr-h { font-family: var(--font-mono); font-size: var(--fs-label); text-transform: uppercase; letter-spacing: .06em; color: var(--grp, var(--accent)); }
+.card.check { }
+.qa { }
+.qa-q { }
+details.qa-a > summary { cursor: pointer; }
+.qa-body { }
+.related { margin: 32px 0 0; }
+.rel-h { font-family: var(--font-mono); font-size: var(--fs-label); text-transform: uppercase; letter-spacing: .06em; color: var(--text3); }
+.rel-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.rel-link { }
+.rel-link.rel-read { }
+.rel-link.rel-map { }
+.rel-why { color: var(--text2); }
+
+/* ─── 5c. Folded derivations (PLAN-v2 chunk 9; markup contract in assets/js/deep.js) ───
+   Owned by chunk 9 in wave 3. <details class="deep"> inside a card. */
+details.deep { margin: 12px 0 0; }
+details.deep > summary { cursor: pointer; }
+.deep-body { }
+
 /* ═══ 6. CODE RUNNERS ═════════════════════════════════════ */
 /* The single source of runner styles. prism-theme.css used to restyle these
    too, and because it loads lazily (after this file) runners looked different
@@ -1696,6 +1724,17 @@ a.as-card:hover .as-name { color: var(--accent); }
   .as-list { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .as-card { padding: 10px 14px; }
 }
+
+/* ─── 7b. Home tabs (PLAN-v2 *Home page*, chunk 10; JS: setHomeTab() in app.js) ───
+   Owned by chunk 10 in wave 3, together with the rest of §7. A tab strip with a
+   sliding underline, state in the URL (#home/<tab>). */
+.home-tabs { margin: 32px 0 0; }
+.tabstrip { position: relative; display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.tab { appearance: none; background: none; border: 0; padding: 10px 14px; font: inherit; color: var(--text2); cursor: pointer; }
+.tab[aria-selected="true"] { color: var(--text); }
+.tab-ul { position: absolute; bottom: -1px; left: 0; height: 2px; background: var(--accent); }
+.tab-panel { padding: 20px 0 0; }
+.tab-panel[hidden] { display: none; }
 
 /* ═══ 8. LEGACY SVG COLOUR MAPPING ════════════════════════
    The inline diagrams across topics/*.html carry hardcoded

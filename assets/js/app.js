@@ -7,6 +7,8 @@
 
 import { GROUPS, TOPICS, BY_ID, ORDER, TOTAL, N_TOPICS, N_MAPS, HOME } from './topics.js';
 import { renderMath, highlight, looksLikeMath, loadCodeMirror, loadPyodide_, prefetch, edgeFade } from './lazy.js';
+import { initFrame, paintFrame } from './frame.js';   // topic page frame (chunk 8)
+import { initDeep, revealHit } from './deep.js';       // folded derivations (chunk 9)
 
 const PROGRESS_KEY = 'ml-guide-progress-v2';   // same key as before: progress carries over
 const THEME_KEY    = 'ml-guide-theme';
@@ -169,6 +171,7 @@ function paintProgress() {
   });
 
   updateReadButton(current);
+  if (current && BY_ID[current]) paintFrame(document.getElementById('sec-' + current), isRead);
 }
 
 /* ═══════════════ SIDEBAR (generated) ═══════════════ */
@@ -354,6 +357,15 @@ function buildHome() {
     document.addEventListener('click', e => { if (keys.open && !keys.contains(e.target)) keys.open = false; });
     keys.addEventListener('keydown', e => { if (e.key === 'Escape' && keys.open) { keys.open = false; $('summary', keys)?.focus(); } });
   }
+}
+
+/* Home tab strip (PLAN-v2 *Home page*, chunk 10): Paths · Map · All topics ·
+   Progress, a sliding underline, state in the URL (#home/<tab>). Markup hooks
+   (style.css §7, "Home tabs"): .home-tabs > .tabstrip[role=tablist] >
+   button.tab[role=tab][aria-selected] + span.tab-ul; panels are
+   .tab-panel[role=tabpanel][data-tab]. name: a tab id, or null for the default. */
+function setHomeTab(name) {
+  // chunk 10
 }
 
 function setHomeGroupOpen(grp, open) {
@@ -674,7 +686,7 @@ function choosePalette(r) {
   if (r.query) { input.value = r.query; input.focus(); renderPalette(r.query); return; }
   rememberSearch(input.value);
   closePalette(false);
-  go(r.t.id, { at: r.sec?.at || null });
+  go(r.t.id, { at: r.sec?.at ? { ...r.sec.at, q: input.value } : null });
 }
 
 function renderPalette(q) {
@@ -1019,6 +1031,9 @@ function enhance(section, html) {
   if (section.querySelector('.code-runner')) initRunners(section);
   // Algorithm maps: arrows and zoom for HTML flowcharts (flow.js, loaded only here)
   if (section.querySelector('.flow')) import('./flow.js').then(m => m.initFlows(section)).catch(() => {});
+  // Topic page frame and folded derivations (frame.js, deep.js): topics only, not home
+  const topic = BY_ID[section.id.slice(4)];
+  if (topic) { initFrame(section, topic, { isRead }); initDeep(section); }
 }
 
 /* Tables (UI critique items 2 and 10). Each .tbl goes into a .tbl-wrap that
@@ -1326,6 +1341,10 @@ let navSeq = 0;
    focus to the page title, so keyboard and screen-reader users start there
    (off on first load, where the browser owns focus). */
 async function go(id, { push = true, scroll = true, restore = false, at = null, focus = true } = {}) {
+  // Home tabs live in the URL as #home/<tab> (chunk 10); the page itself is 'home'.
+  let homeTab = null;
+  if (id.startsWith('home/')) { homeTab = id.slice(5) || null; id = 'home'; }
+  const route = homeTab ? `home/${homeTab}` : id;
   const known = id === 'home' || !!BY_ID[id];
   if (current && current !== id) saveScroll(current);
   current = id;
@@ -1358,9 +1377,12 @@ async function go(id, { push = true, scroll = true, restore = false, at = null, 
   if (section) { buildToc(section); if (known && !section.dataset.failed) paintPager(id, section); }
   watchTitle(section);
 
-  if (push && location.hash.slice(1) !== id) history.pushState({ id }, '', '#' + id);
+  if (push && location.hash.slice(1) !== route) history.pushState({ id: route }, '', '#' + route);
+  if (id === 'home') setHomeTab(homeTab);
   const target = sectionTarget(section, at);
-  if (target) window.scrollTo({ top: Math.max(0, target.getBoundingClientRect().top + window.scrollY - 72), behavior: 'instant' });
+  // a hit inside a folded derivation or a Check-yourself answer opens it (deep.js)
+  const dest = (target && revealHit(target, at?.q)) || target;
+  if (dest) window.scrollTo({ top: Math.max(0, dest.getBoundingClientRect().top + window.scrollY - 72), behavior: 'instant' });
   else if (restore) restoreScroll(scrollMap()[id] || 0);
   else if (scroll) window.scrollTo({ top: 0, behavior: 'instant' });
 
@@ -1729,7 +1751,7 @@ function initChrome() {
     const a = e.target.closest('a[href^="#"]');
     if (!a || a.dataset.toc) return;
     const id = a.getAttribute('href').slice(1);
-    if (id !== 'home' && !BY_ID[id]) return;
+    if (id !== 'home' && !id.startsWith('home/') && !BY_ID[id]) return;
     e.preventDefault();
     go(id);
   });
