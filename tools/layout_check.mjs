@@ -18,6 +18,10 @@
 //       FULL_BLEED_W a figure may go edge to edge: no wider than the screen)
 //   A4  rail visible at >= TOC_MIN_W (TOC_MIN_W_COLLAPSED with the sidebar
 //       collapsed), hidden below it, with a .toc-dropdown in the top bar instead
+//   A5  home tabs (pages home, home/map, home/all, home/progress): the route's
+//       tab is selected and only its panel shows; from FIRST_SCREEN_W the
+//       first screen holds the header, the tiles and the tab strip; from
+//       PANEL_CHECK_W no panel is taller than PANEL_MAX_SCREENS screens
 //
 // --sidebar collapsed stores the collapsed-sidebar setting before each load,
 // as a reader who hid the sidebar would have it (default: open).
@@ -41,6 +45,9 @@ const TOC_MIN_W_COLLAPSED = 1200; // the same with the sidebar collapsed
 const MIN_TOC_CLEARANCE = 24;   // px between content and the rail, at least
 const FULL_BLEED_W = 560;       // up to here figures go edge to edge (style.css §9)
 const TOL = 1;                  // sub-pixel rounding
+const FIRST_SCREEN_W = 1280;    // home: header, tiles and tab strip fit the first screen from here
+const PANEL_CHECK_W = 1440;     // home: panel height budget applies from here
+const PANEL_MAX_SCREENS = 1.5;  // PLAN-v2 *Home page*: no tab panel longer than ~1.5 screens
 
 // ---- args -------------------------------------------------------------------
 const argv = process.argv.slice(2);
@@ -56,7 +63,8 @@ const EXPECT_FAIL = new Set((opt('expect-fail', '') || '').split(',').filter(Boo
 // 5-column tables + .g2 (linlog), 7-column table (ensemble), six tables (hyperparam),
 // three figures + controls (backprop), .g2 grids + figures (attention), 620-wide figure (rag),
 // 8-column table (creditrisk), 6-column tables + two figures (mlops, compare), flowcharts.
-const PAGES = (opt('pages', 'home,linalg,confusion,linlog,ensemble,hyperparam,backprop,attention,rag,creditrisk,mlops,compare,xgbflow,rfflow,kmeansflow,nnflow,transformerflow,ragflow')).split(',');
+// Home is one page per tab: home (Paths), home/map, home/all, home/progress.
+const PAGES = (opt('pages', 'home,home/map,home/all,home/progress,linalg,confusion,linlog,ensemble,hyperparam,backprop,attention,rag,creditrisk,mlops,compare,xgbflow,rfflow,kmeansflow,nnflow,transformerflow,ragflow')).split(',');
 const WIDTHS = (opt('widths', '390,768,1280,1440,1728,2560')).split(',').map(Number);
 const THEMES = ['light', 'dark'];
 const SIDEBAR = opt('sidebar', 'open');
@@ -102,9 +110,10 @@ const browser = await puppeteer.launch({
 });
 
 // ---- measurement, runs inside the page -------------------------------------------------
-function measure({ PROSE_W, TOC_MIN_W, MIN_TOC_CLEARANCE, FULL_BLEED_W, TOL, isHome, deviceWidth }) {
+function measure({ PROSE_W, TOC_MIN_W, MIN_TOC_CLEARANCE, FULL_BLEED_W, TOL, isHome, deviceWidth,
+                   homeTab, FIRST_SCREEN_W, PANEL_CHECK_W, PANEL_MAX_SCREENS }) {
   // TOC_MIN_W arrives already chosen for the sidebar state of this run.
-  const out = { A1: [], A2: [], A3: [], A4: [] };
+  const out = { A1: [], A2: [], A3: [], A4: [], A5: [] };
   // Judge against the device width we asked for, not innerWidth: under mobile
   // emulation Chrome zooms out to fit over-wide content, which inflates
   // innerWidth to match it and hides the very overflow A1 looks for.
@@ -136,7 +145,21 @@ function measure({ PROSE_W, TOC_MIN_W, MIN_TOC_CLEARANCE, FULL_BLEED_W, TOL, isH
   const sw = Math.max(document.documentElement.scrollWidth, window.innerWidth);
   if (sw > vw + TOL) out.A1.push(`page is ${sw}px wide on a ${vw}px screen`);
 
-  if (isHome) return out;
+  if (isHome) {
+    // A5 home tabs: the route's tab and panel, the first screen, the panel budget
+    const sel = [...document.querySelectorAll('#sec-home [role="tab"][aria-selected="true"]')].map(t => t.dataset.tab);
+    const shown = [...document.querySelectorAll('#sec-home .tab-panel')].filter(p => !p.hidden && p.getBoundingClientRect().height > 0);
+    if (sel.join() !== homeTab) out.A5.push(`selected tab ${sel.join() || 'none'}, expected ${homeTab}`);
+    if (shown.length !== 1 || shown[0].dataset.tab !== homeTab) out.A5.push(`panels shown: ${shown.map(p => p.dataset.tab).join() || 'none'}`);
+    const strip = document.querySelector('#sec-home .tabstrip');
+    if (vw >= FIRST_SCREEN_W && strip && strip.getBoundingClientRect().bottom + window.scrollY > window.innerHeight + TOL)
+      out.A5.push(`tab strip ends at ${Math.round(strip.getBoundingClientRect().bottom + window.scrollY)}px, below the first screen (${window.innerHeight}px)`);
+    if (vw >= PANEL_CHECK_W && shown[0]) {
+      const h = shown[0].getBoundingClientRect().height, max = PANEL_MAX_SCREENS * window.innerHeight;
+      if (h > max + TOL) out.A5.push(`${homeTab} panel is ${Math.round(h)}px, over ${PANEL_MAX_SCREENS} screens (${Math.round(max)}px)`);
+    }
+    return out;
+  }
 
   const container = document.querySelector('#topic-container');
   const section = document.querySelector('.section.active');
@@ -207,27 +230,36 @@ for (const theme of THEMES) {
     }, theme, SIDEBAR === 'collapsed');
 
     for (const id of PAGES) {
-      const isHome = id === 'home';
+      // home tabs are routes of one page: #home/<tab> shows #sec-home
+      const isHome = id === 'home' || id.startsWith('home/');
+      const homeTab = isHome ? (id.split('/')[1] || 'paths') : null;
       const caseName = `${id} @${width} ${theme}${SIDEBAR === 'collapsed' ? ' sb-' : ''}`;
       cases++;
-      await page.goto(BASE + (isHome ? '' : '#' + id), { waitUntil: 'networkidle2', timeout: 30000 }).catch(() => {});
-      await page.waitForSelector(`#sec-${id}.active`, { timeout: 15000 }).catch(() => {});
+      await page.goto(BASE + (id === 'home' ? '' : '#' + id), { waitUntil: 'networkidle2', timeout: 30000 }).catch(() => {});
+      await page.waitForSelector(`#sec-${id.split('/')[0]}.active`, { timeout: 15000 }).catch(() => {});
+      if (isHome) await page.waitForSelector(`#sec-home [role="tab"][data-tab="${homeTab}"][aria-selected="true"]`, { timeout: 5000 }).catch(() => {});
       await page.evaluate(() => document.fonts && document.fonts.ready);
       // Topic changes are same-document hash navigations, so scroll position
       // carries over from the previous page unless reset.
+      // Open every folded derivation (deep.js), so what is inside is measured too.
+      if (!isHome) {
+        await page.evaluate(() => document.querySelectorAll('details.deep').forEach(d => { d.open = true; }));
+        await new Promise(r => setTimeout(r, 300));
+      }
       await page.evaluate(() => window.scrollTo(0, 0));
       await new Promise(r => setTimeout(r, 350));   // .section.active fade-in
 
       const tocMin = SIDEBAR === 'collapsed' ? TOC_MIN_W_COLLAPSED : TOC_MIN_W;
-      const out = await page.evaluate(measure, { PROSE_W, TOC_MIN_W: tocMin, MIN_TOC_CLEARANCE, FULL_BLEED_W, TOL, isHome, deviceWidth: width });
+      const out = await page.evaluate(measure, { PROSE_W, TOC_MIN_W: tocMin, MIN_TOC_CLEARANCE, FULL_BLEED_W, TOL, isHome, deviceWidth: width,
+        homeTab, FIRST_SCREEN_W, PANEL_CHECK_W, PANEL_MAX_SCREENS });
       for (const [a, msgs] of Object.entries(out)) {
-        if (isHome && a !== 'A1') continue;
+        if (isHome ? !['A1', 'A5'].includes(a) : a === 'A5') continue;
         ran.add(a);
         msgs.forEach(msg => results.push({ a, caseName, msg }));
       }
 
       if (SHOTS) {
-        const base = `${id}-${width}-${theme}${SIDEBAR === 'collapsed' ? '-sbc' : ''}`;
+        const base = `${id.replace(/\//g, '_')}-${width}-${theme}${SIDEBAR === 'collapsed' ? '-sbc' : ''}`;
         await page.screenshot({ path: path.join(SHOTS, `${base}-top.png`) });
         if (!isHome) {
           await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight * 0.4));
@@ -246,7 +278,7 @@ server.close();
 
 // ---- report --------------------------------------------------------------------------
 let hardFail = false;
-for (const a of ['A1', 'A2', 'A3', 'A4', 'JS']) {
+for (const a of ['A1', 'A2', 'A3', 'A4', 'A5', 'JS']) {
   const rows = results.filter(r => r.a === a);
   const xf = EXPECT_FAIL.has(a);
   if (rows.length) {

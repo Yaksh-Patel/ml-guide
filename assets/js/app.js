@@ -5,7 +5,7 @@
    topic never means editing markup in more than one place.
    ========================================================== */
 
-import { GROUPS, TOPICS, BY_ID, ORDER, TOTAL, N_TOPICS, N_MAPS, HOME } from './topics.js';
+import { GROUPS, TOPICS, BY_ID, ORDER, TOTAL, N_TOPICS, N_MAPS, HOME, PATHS } from './topics.js';
 import { renderMath, highlight, looksLikeMath, loadCodeMirror, loadPyodide_, prefetch, edgeFade } from './lazy.js';
 import { initFrame, paintFrame } from './frame.js';   // topic page frame (chunk 8)
 import { initDeep, revealHit } from './deep.js';       // folded derivations (chunk 9)
@@ -122,6 +122,7 @@ function resetProgress() {
   if (!confirm('Clear reading progress for all topics?')) return;
   store.set(PROGRESS_KEY, '{}');
   paintProgress();
+  announce('Reading progress cleared');
 }
 
 function paintProgress() {
@@ -135,7 +136,6 @@ function paintProgress() {
 
   const bar = $('#progress-bar-fill');   if (bar) bar.style.width = pct + '%';
   const lab = $('#progress-label');      if (lab) lab.textContent = `${done} / ${TOTAL} read`;
-  const hp  = $('#home-pct');            if (hp) hp.textContent = pct + '%';
   const hpl = $('.home-pct-label');      if (hpl) hpl.textContent = pct + '%';
   const hpi = $('#home-progress-count'); if (hpi) hpi.textContent = `${done} of ${TOTAL} pages`;
   const arc = $('#home-ring-arc');       // r = 21, so the circumference is 2π·21
@@ -145,17 +145,8 @@ function paintProgress() {
     arc.style.visibility = done ? '' : 'hidden';
   }
 
-  // per-group progress on home: grid headers and map rows
-  GROUPS.forEach(g => {
-    const n = g.topics.filter(t => p[t.id]).length, of = g.topics.length;
-    const hg = $(`.home-grp[data-group="${g.id}"]`);
-    if (hg) {
-      $('.hg-count', hg).textContent = `${n} / ${of} read`;
-      $('.hg-fill', hg).style.width = (n / of * 100) + '%';
-    }
-    const row = $(`.tmap-row[data-group="${g.id}"] .tmap-count`);
-    if (row) row.textContent = `${n}/${of}`;
-  });
+  // home: tiles, paths, chips, grid, map and the Progress tab
+  paintHome(p, done);
   paintContinue(p);
 
   // per-group progress in the sidebar: a mono "4/6" (group colour when complete),
@@ -257,6 +248,10 @@ function paintFoldBtn() {
 }
 
 /* ═══════════════ HOME (generated from the manifest) ═══════════════ */
+/* PLAN-v2 *Home page*: a compact header, three tiles (Continue, Your progress,
+   Reading paths), then one thing at a time in a tab strip: Paths · Map ·
+   All topics · Progress. Everything is generated from topics.js (GROUPS,
+   PATHS); 00-home.html holds the frame and the mount points. */
 
 /* Hero art: a small feed-forward network whose edges carry signals left to
    right. Plain SVG; style.css §7 animates .hn-sig and .hn-glow and stops
@@ -289,17 +284,90 @@ function heroNetwork() {
     <g>${edges}</g><g>${sigs}</g><g>${dots}</g></svg>`;
 }
 
+const CHECK = '<svg aria-hidden="true"><use href="#i-check"/></svg>';
+const fmtMins = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+const pathTopics = pa => pa.topics.map(id => BY_ID[id]).filter(Boolean);
+/* n read, of, and the first unread topic (null when the path is done). */
+function pathStats(pa, p) {
+  const ts = pathTopics(pa);
+  return { n: ts.filter(t => p[t.id]).length, of: ts.length, next: ts.find(t => !p[t.id]) || null, first: ts[0] };
+}
+
 function buildHome() {
+  const sec = $('#sec-home');
+  if (!sec || sec.dataset.built) return;
+  sec.dataset.built = '1';
+
   const art = $('#home-hero-art');
-  if (art && !art.dataset.built) { art.dataset.built = '1'; art.innerHTML = heroNetwork(); }
+  if (art) art.innerHTML = heroNetwork();
+  const nt = $('#home-n-topics'); if (nt) nt.textContent = String(N_TOPICS);
+  const nm = $('#home-n-maps');   if (nm) nm.textContent = String(N_MAPS);
+
+  // Tile: one thin bar per group (height = share read), in reading order
+  const bars = $('#home-grp-bars');
+  if (bars) bars.innerHTML = GROUPS.map((g, i) => `
+    <li class="tpb" data-group="${g.id}" style="--i:${i}"><span class="tpb-fill"></span><span class="sr-only tpb-sr"></span></li>`).join('');
+
+  // Tile: each path's name and n / m; opens the Paths tab at that path
+  const plist = $('#home-path-list');
+  if (plist) plist.innerHTML = PATHS.map(pa => `
+    <li><a class="tpath" href="#home/paths/${pa.id}" data-path="${pa.id}">
+      <span class="tpath-name">${escapeHtml(pa.title)}</span>
+      <span class="tpath-n"></span>
+      <span class="tpath-bar" aria-hidden="true"><span class="tpath-fill"></span></span>
+    </a></li>`).join('');
+
+  // Paths tab: one card per path, its topics as a numbered route
+  const paths = $('#home-paths-mount');
+  if (paths) paths.innerHTML = PATHS.map((pa, k) => {
+    const ts = pathTopics(pa);
+    const mins = ts.reduce((s, t) => s + (t.time || 0), 0);
+    return `
+    <article class="hpath" id="path-${pa.id}" data-path="${pa.id}" style="--i:${k}" aria-labelledby="path-${pa.id}-h">
+      <div class="hpath-head">
+        <h3 class="hpath-name" id="path-${pa.id}-h">${escapeHtml(pa.title)}</h3>
+        <p class="hpath-blurb">${escapeHtml(pa.blurb || '')}</p>
+        <div class="hpath-meta"><span class="hpath-count"></span><span>${ts.length} topics · ${fmtMins(mins)}</span></div>
+        <span class="hpath-bar" aria-hidden="true"><span class="hpath-fill"></span></span>
+        <button class="hpath-toggle" type="button" aria-expanded="false" aria-controls="path-${pa.id}-list"><span class="sr-only">${escapeHtml(pa.title)}: </span><span class="hpath-toggle-l">Show the ${ts.length} topics</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      </div>
+      <ol class="hpath-list" id="path-${pa.id}-list">${ts.map((t, i) => `
+        <li><a class="hpath-item" href="#${t.id}" data-topic-id="${t.id}" data-group="${t.group}" style="--i:${i}">
+          <span class="hpi-n">${i + 1}</span><span class="hpi-t">${escapeHtml(t.title)}</span>
+          <span class="hpi-m">${t.time} min</span><span class="hpi-tick">${CHECK}</span><span class="sr-only hpi-sr"></span>
+        </a></li>`).join('')}
+      </ol>
+      <a class="hpath-go" href="#${ts[0]?.id || 'home'}"></a>
+    </article>`;
+  }).join('');
+  if (paths) {
+    // Phones (style.css §7): a card folds to its header and link; the toggle only shows there.
+    paths.addEventListener('click', e => {
+      const b = e.target.closest('.hpath-toggle');
+      if (b) setPathOpen(b.closest('.hpath'), b.getAttribute('aria-expanded') !== 'true');
+    });
+    if ('ResizeObserver' in window) {
+      // a new width, the web font or a fold changes the cards' heights: repack
+      let raf = 0;
+      const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(packPaths); });
+      ro.observe(paths);
+      $$('.hpath', paths).forEach(c => ro.observe(c));
+    }
+  }
+
+  // All topics tab: the group filter, then every group (a compact index when
+  // "All" is chosen, one group's cards otherwise; applyFilter)
+  const filter = $('#home-filter');
+  if (filter) filter.innerHTML =
+    `<button class="hf-chip" type="button" data-filter="all" aria-pressed="true">All<span class="hf-n">${TOTAL}</span></button>` +
+    GROUPS.map(g => `<button class="hf-chip" type="button" data-filter="${g.id}" data-group="${g.id}" aria-pressed="false">${ico(g.icon)}<span class="hf-name">${escapeHtml(g.label)}</span><span class="hf-n"></span></button>`).join('');
 
   const grid = $('#home-grid-mount');
-  if (grid && !grid.dataset.built) {
-    grid.dataset.built = '1';
+  if (grid) {
     grid.innerHTML = GROUPS.map(g => `
       <div class="home-grp" data-group="${g.id}">
         <div class="grp-label">
-          ${ico(g.icon)}<span class="hg-name">${g.label}</span>
+          ${ico(g.icon)}<a class="hg-name" href="#home/all/${g.id}">${g.label}</a>
           <span class="hg-count"></span>
           <span class="hg-bar" aria-hidden="true"><span class="hg-fill"></span></span>
           <button class="hg-toggle" type="button" aria-expanded="false" aria-controls="hg-${g.id}" aria-label="${g.label}: show topics">
@@ -312,7 +380,7 @@ function buildHome() {
               <div class="ht-header">
                 <span class="hn">${t.num}</span>
                 <span class="htime">${t.time} min</span>
-                <span class="ht-check" title="Read"><svg aria-hidden="true"><use href="#i-check"/></svg></span>
+                <span class="ht-check" title="Read">${CHECK}</span>
               </div>
               <div class="hname">${t.title}</div>
               ${t.blurb ? `<div class="hsub">${t.blurb}</div>` : ''}
@@ -322,12 +390,18 @@ function buildHome() {
             </a>`).join('')}
         </div>
       </div>`).join('');
+    // Phones (style.css §7): in the index each group folds to its header and
+    // bar; the toggle only exists there.
+    grid.addEventListener('click', e => {
+      const b = e.target.closest('.hg-toggle');
+      if (b) setHomeGroupOpen(b.closest('.home-grp'), b.getAttribute('aria-expanded') !== 'true');
+    });
+    applyFilter(null);
   }
 
-  // Learning path: one line per group, one stop per topic, filled when read.
+  // Map tab: one line per group, one stop per topic, filled when read
   const map = $('#topic-map-mount');
-  if (map && !map.dataset.built) {
-    map.dataset.built = '1';
+  if (map) {
     map.innerHTML = GROUPS.map(g => `
       <div class="tmap-row" data-group="${g.id}">
         <div class="tmap-label">${ico(g.icon)}<span class="tmap-name">${g.label}</span><span class="tmap-count"></span></div>
@@ -340,32 +414,195 @@ function buildHome() {
     initMapPreview(map);
   }
 
-  // Phones (style.css §7): each group folds to its header and bar; the toggle
-  // only exists there. One delegated handler, bound once.
-  if (grid && !grid.dataset.toggles) {
-    grid.dataset.toggles = '1';
-    grid.addEventListener('click', e => {
-      const b = e.target.closest('.hg-toggle');
-      if (b) setHomeGroupOpen(b.closest('.home-grp'), b.getAttribute('aria-expanded') !== 'true');
-    });
-  }
+  // Progress tab: a row per group (its name opens All topics at that group)
+  const prog = $('#home-prog-mount');
+  if (prog) prog.innerHTML = `<li class="hprog-sum" id="home-prog-sum"></li>` + GROUPS.map((g, i) => `
+    <li class="hprog-row" data-group="${g.id}" style="--i:${i}">
+      <a class="hprog-name" href="#home/all/${g.id}">${ico(g.icon)}<span>${escapeHtml(g.label)}</span></a>
+      <span class="hprog-bar" aria-hidden="true"><span class="hprog-fill"></span></span>
+      <span class="hprog-n"></span>
+    </li>`).join('');
 
-  // The "Keys" popover in the continue strip closes like any menu.
-  const keys = $('.hc-keys');
-  if (keys && !keys.dataset.bound) {
-    keys.dataset.bound = '1';
-    document.addEventListener('click', e => { if (keys.open && !keys.contains(e.target)) keys.open = false; });
-    keys.addEventListener('keydown', e => { if (e.key === 'Escape' && keys.open) { keys.open = false; $('summary', keys)?.focus(); } });
+  initHomeTabs(sec);
+}
+
+/* Home tab strip: Paths · Map · All topics · Progress, the WAI-ARIA tabs
+   pattern (arrow keys, Home / End, roving tabindex, automatic activation)
+   with a sliding underline (SQL Atlas's tabstrip: --ink-x / --ink-w on the
+   strip, data-ink "on" once placed and "slide" a frame later, so the first
+   placement does not animate).
+
+   State lives in the URL: #home (Paths), #home/paths/<path id>, #home/map,
+   #home/all, #home/all/<group id>, #home/progress. Switching a tab, a filter
+   or following a link inside home REPLACES the history entry (tabs are views
+   of one page, as in SQL Atlas, so Back leaves home instead of stepping
+   through tabs); arriving from another page (breadcrumb, a typed URL) pushes
+   like any navigation, and reload or Back lands on the same tab. */
+const HOME_TABS = ['paths', 'map', 'all', 'progress'];
+let homeView = { tab: 'paths', sub: null };
+let homeAllSub = null;   // the last group chosen under All topics, kept for the tab
+
+function parseHomeRoute(name) {
+  const [tab, sub = null, ...rest] = (name || '').split('/');
+  if (!name) return { tab: 'paths', sub: null, bad: false };
+  if (!HOME_TABS.includes(tab)) return { tab: 'paths', sub: null, bad: true };
+  const okSub = !sub
+    || (tab === 'paths' && PATHS.some(p => p.id === sub))
+    || (tab === 'all' && GROUPS.some(g => g.id === sub));
+  return { tab, sub: okSub ? sub : null, bad: !okSub || rest.length > 0 };
+}
+const homeHash = ({ tab, sub }) => tab === 'paths' && !sub ? 'home' : `home/${tab}${sub ? '/' + sub : ''}`;
+
+/* Select a tab from a route ('all/trees', 'map', null for the default). An
+   unknown tab falls back to Paths and the URL is corrected. Returns the hash. */
+function setHomeTab(name) {
+  const r = parseHomeRoute(name);
+  const prev = homeView;
+  homeView = r;
+  const hash = homeHash(r);
+  if (r.bad) history.replaceState({ id: hash }, '', '#' + hash);
+  const sec = $('#sec-home');
+  if (!sec) return hash;
+  $$('[role="tab"]', sec).forEach(t => {
+    const on = t.dataset.tab === r.tab;
+    t.setAttribute('aria-selected', String(on));
+    t.tabIndex = on ? 0 : -1;
+  });
+  $$('.tab-panel', sec).forEach(pn => { pn.hidden = pn.dataset.tab !== r.tab; });
+  if (r.tab === 'all') { homeAllSub = r.sub; applyFilter(r.sub); }
+  if (r.tab === 'paths') {
+    if (r.sub) setPathOpen($('#path-' + r.sub), true);
+    packPaths();
+  }
+  placeInk();
+  if (MOTION && (prev.tab !== r.tab || (r.tab === 'all' && prev.sub !== r.sub))) {
+    replayFor($(`#panel-${r.tab}`), 'tab-in');
+    if (r.tab === 'map') { const m = $('#topic-map-mount'); if (m) { m.classList.remove('tmap-anim'); void m.offsetWidth; m.classList.add('tmap-anim'); } }
+  }
+  return hash;
+}
+
+/* A tab, chip or in-home link was used: select, then replace the URL. */
+function selectHomeRoute(route) {
+  const hash = setHomeTab(route);
+  if (location.hash.slice(1) !== hash) history.replaceState({ id: hash }, '', '#' + hash);
+}
+const routeForTab = tab => tab === 'all' && homeAllSub ? `all/${homeAllSub}` : tab === 'paths' ? null : tab;
+
+/* Bring the chosen view on screen: a path card (it flashes), else the tab
+   strip when it is off screen or low on it. With focus, focus follows. */
+function showHomeView({ focus = false } = {}) {
+  const sec = $('#sec-home');
+  if (!sec) return false;
+  const card = homeView.tab === 'paths' && homeView.sub ? $('#path-' + homeView.sub) : null;
+  const target = card || $('.home-tabs', sec);
+  if (!target) return false;
+  const top = target.getBoundingClientRect().top;
+  if (card || top < 56 || top > window.innerHeight * .6) {
+    window.scrollTo({ top: Math.max(0, top + window.scrollY - 72), behavior: MOTION ? 'smooth' : 'instant' });
+  }
+  if (card && MOTION) replayFor(card, 'hpath-hit', 1500);
+  if (focus) {
+    const el = card ? $('.hpath-name', card) : $('[role="tab"][aria-selected="true"]', sec);
+    if (el) { if (card) el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); }
+  }
+  return true;
+}
+function openHomeRoute(route) {
+  selectHomeRoute(route);
+  showHomeView({ focus: true });
+}
+
+/* The underline: offset and width of the selected tab, as CSS variables. */
+function placeInk(strip = $('#sec-home .tabstrip')) {
+  const on = strip && $('[role="tab"][aria-selected="true"]', strip);
+  if (!on || !on.offsetWidth) return;
+  strip.style.setProperty('--ink-x', on.offsetLeft + 'px');
+  strip.style.setProperty('--ink-w', on.offsetWidth + 'px');
+  if (!strip.dataset.ink) {
+    strip.dataset.ink = 'on';
+    requestAnimationFrame(() => requestAnimationFrame(() => { strip.dataset.ink = 'slide'; }));
+  }
+  if (strip.scrollWidth > strip.clientWidth) on.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+
+function initHomeTabs(sec) {
+  const strip = $('.tabstrip', sec);
+  if (strip) {
+    strip.addEventListener('click', e => {
+      const t = e.target.closest('[role="tab"]');
+      if (t) selectHomeRoute(routeForTab(t.dataset.tab));
+    });
+    strip.addEventListener('keydown', e => {
+      const tabs = $$('[role="tab"]', strip);
+      const i = tabs.indexOf(e.target.closest('[role="tab"]'));
+      if (i < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+      const k = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (k === undefined) return;
+      e.preventDefault();   // initKeys leaves a handled key alone (← / → also page topics)
+      const t = tabs[(k + tabs.length) % tabs.length];
+      selectHomeRoute(routeForTab(t.dataset.tab));
+      t.focus();
+    });
+    // a resize, the web font arriving or a label change all move the underline
+    if ('ResizeObserver' in window) {
+      const ro = new ResizeObserver(() => placeInk(strip));
+      ro.observe(strip);
+      $$('[role="tab"]', strip).forEach(t => ro.observe(t));
+    }
+  }
+  $('#home-filter')?.addEventListener('click', e => {
+    const c = e.target.closest('.hf-chip');
+    if (c) selectHomeRoute(c.dataset.filter === 'all' ? 'all' : 'all/' + c.dataset.filter);
+  });
+  sec.addEventListener('click', e => { if (e.target.closest('[data-act="reset"]')) resetProgress(); });
+}
+
+/* All topics: null = every group as a compact index; a group id = that
+   group's cards. The chips say which is showing (aria-pressed). */
+function applyFilter(sub) {
+  const grid = $('#home-grid-mount');
+  if (!grid) return;
+  grid.classList.toggle('hg-index', !sub);
+  $$('.home-grp', grid).forEach(g => { g.hidden = !!sub && g.dataset.group !== sub; });
+  $$('#home-filter .hf-chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.filter === (sub || 'all'))));
+}
+
+/* Paths: cards pack into the shortest column. The grid has 4px rows and each
+   card spans its own measured height (plus the gap), so a short path sits
+   under a long one instead of leaving a hole; DOM and reading order stay
+   PATHS order. Only once measured (.hp-masonry), so without layout (jsdom,
+   a hidden panel) it is a plain grid. */
+const PACK_ROW = 4, PACK_GAP = 16;
+function packPaths() {
+  const box = $('#home-paths-mount');
+  if (!box || !box.offsetWidth) return;
+  const cards = $$('.hpath', box);
+  const cols = getComputedStyle(box).gridTemplateColumns.split(' ').filter(Boolean).length;
+  box.classList.toggle('hp-masonry', cols > 1);
+  cards.forEach(c => {
+    c.style.gridRowEnd = cols > 1 ? `span ${Math.ceil((c.getBoundingClientRect().height + PACK_GAP) / PACK_ROW)}` : '';
+  });
+}
+function setPathOpen(card, open) {
+  if (!card) return;
+  card.classList.toggle('hpath-open', open);
+  const b = $('.hpath-toggle', card);
+  if (b) {
+    b.setAttribute('aria-expanded', String(open));
+    const l = $('.hpath-toggle-l', b);
+    if (l) l.textContent = open ? 'Hide the topics' : `Show the ${$$('.hpath-item', card).length} topics`;
   }
 }
 
-/* Home tab strip (PLAN-v2 *Home page*, chunk 10): Paths · Map · All topics ·
-   Progress, a sliding underline, state in the URL (#home/<tab>). Markup hooks
-   (style.css §7, "Home tabs"): .home-tabs > .tabstrip[role=tablist] >
-   button.tab[role=tab][aria-selected] + span.tab-ul; panels are
-   .tab-panel[role=tabpanel][data-tab]. name: a tab id, or null for the default. */
-function setHomeTab(name) {
-  // chunk 10
+/* Like replay(), but on a timer: the class drives staggered animations on
+   children, whose animationend events would otherwise end it early. */
+const replayTimers = new WeakMap();
+function replayFor(el, cls, ms = 1400) {
+  if (!el) return;
+  clearTimeout(replayTimers.get(el));
+  el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+  replayTimers.set(el, setTimeout(() => el.classList.remove(cls), ms));
 }
 
 function setHomeGroupOpen(grp, open) {
@@ -376,6 +613,75 @@ function setHomeGroupOpen(grp, open) {
     b.setAttribute('aria-expanded', String(open));
     b.setAttribute('aria-label', `${$('.hg-name', grp)?.textContent}: ${open ? 'hide' : 'show'} topics`);
   }
+}
+
+/* Read state on home: tiles, path cards, filter chips, grid, map, progress tab. */
+function paintHome(p, done) {
+  if (!$('#sec-home')) return;
+  $$('.hpath-item[data-topic-id]').forEach(el => {
+    const r = !!p[el.dataset.topicId];
+    el.classList.toggle('hpi-read', r);
+    const sr = $('.hpi-sr', el); if (sr) sr.textContent = r ? ', read' : '';
+  });
+
+  let complete = 0;
+  GROUPS.forEach(g => {
+    const n = g.topics.filter(t => p[t.id]).length, of = g.topics.length, pct = n / of * 100;
+    const say = `${g.label}: ${n} of ${of} read`;
+    if (n === of) complete++;
+    const hg = $(`.home-grp[data-group="${g.id}"]`);
+    if (hg) {
+      $('.hg-count', hg).textContent = `${n} / ${of} read`;
+      $('.hg-fill', hg).style.width = pct + '%';
+    }
+    const row = $(`.tmap-row[data-group="${g.id}"] .tmap-count`);
+    if (row) row.textContent = `${n}/${of}`;
+    const chip = $(`.hf-chip[data-filter="${g.id}"] .hf-n`);
+    if (chip) chip.textContent = `${n}/${of}`;
+    const bar = $(`.tpb[data-group="${g.id}"]`);
+    if (bar) {
+      bar.title = say;
+      bar.classList.toggle('tpb-done', n === of);
+      $('.tpb-fill', bar).style.height = pct + '%';
+      $('.tpb-sr', bar).textContent = say;
+    }
+    const pr = $(`.hprog-row[data-group="${g.id}"]`);
+    if (pr) {
+      pr.classList.toggle('hprog-done', n === of);
+      $('.hprog-fill', pr).style.width = pct + '%';
+      $('.hprog-n', pr).textContent = `${n} / ${of}`;
+    }
+  });
+  const sum = $('#home-prog-sum');
+  if (sum) sum.textContent = `${done} of ${TOTAL} pages read · ${complete} of ${GROUPS.length} groups complete`;
+  const gd = $('#home-groups-done');
+  if (gd) gd.textContent = `${complete} of ${GROUPS.length} groups complete`;
+
+  PATHS.forEach(pa => {
+    const s = pathStats(pa, p);
+    const pct = s.of ? s.n / s.of * 100 : 0;
+    const tile = $(`.tpath[data-path="${pa.id}"]`);
+    if (tile) {
+      tile.classList.toggle('tpath-done', s.n === s.of);
+      $('.tpath-n', tile).innerHTML = `${s.n} / ${s.of}<span class="sr-only"> read</span>`;
+      $('.tpath-fill', tile).style.width = pct + '%';
+    }
+    const card = $(`.hpath[data-path="${pa.id}"]`);
+    if (!card) return;
+    card.classList.toggle('hpath-done', s.n === s.of);
+    $('.hpath-count', card).textContent = `${s.n} / ${s.of} read`;
+    $('.hpath-fill', card).style.width = pct + '%';
+    $$('.hpath-item.hpi-next', card).forEach(el => el.classList.remove('hpi-next'));
+    if (s.next) $(`.hpath-item[data-topic-id="${s.next.id}"]`, card)?.classList.add('hpi-next');
+    const goEl = $('.hpath-go', card);
+    const t = s.next || s.first;
+    if (goEl && t) {
+      goEl.href = '#' + t.id;
+      goEl.dataset.group = t.group;
+      goEl.innerHTML = `<span class="hpath-go-k">${s.next ? (s.n ? 'Continue this path' : 'Start this path') : 'Path complete · revisit'}</span>
+        <span class="hpath-go-t">${escapeHtml(t.title)}</span><svg aria-hidden="true"><use href="#i-chev-right"/></svg>`;
+    }
+  });
 }
 
 /* Learning path preview: the map's right-hand panel names the stop under the
@@ -432,16 +738,24 @@ function paintContinue(p = getProgress()) {
   const all = ORDER.every(x => p[x]);
   $('#home-continue-kicker').textContent = kicker;
   link.href = '#' + id;
-  link.dataset.group = t.group;
-  link.innerHTML = `<span class="hc-num">${t.num}</span>${t.title}`;
+  link.innerHTML = `<span class="hc-num">${t.num}</span>${escapeHtml(t.title)}`;
+  const tile = $('#home-continue');
+  if (tile) {
+    tile.dataset.group = t.group;   // the tile takes the topic's group colour
+    tile.classList.toggle('hc-all', all);
+  }
+  const meta = $('#home-continue-meta');
+  if (meta) meta.innerHTML = `${ico(t.groupIcon)}<span>${escapeHtml(t.groupLabel)}</span><span class="tile-dot" aria-hidden="true">·</span><span>${t.time} min</span>`;
+  const blurb = $('#home-continue-blurb');
+  if (blurb) blurb.innerHTML = `${escapeHtml(t.blurb || '')}${t.prereqs.length
+    ? `<span class="tile-after">After ${t.prereqs.map(x => escapeHtml(BY_ID[x]?.short || x)).join(', ')}</span>` : ''}`;
   const btn = $('#home-continue-btn');
   if (btn) {
     btn.href = '#' + id;
-    // "Start" until the reader has begun; "Continue" after; "Revisit" at 55 / 55.
+    // "Start" until the reader has begun; "Continue" after; "Revisit" when all are read.
     const lbl = $('.hc-go-lbl', btn);
     if (lbl) lbl.textContent = all ? 'Revisit' : kicker === 'Start here' ? 'Start' : 'Continue';
   }
-  link.closest('.home-continue')?.classList.toggle('hc-all', all);
 
   // The next stop on the learning path is marked (it pulses once on arrival),
   // and is what the map's preview panel shows by default.
@@ -480,7 +794,7 @@ function reveal(section) {
   const showAll = () => $$('.rv:not(.rv-in)', section).forEach(el => { el.classList.add('rv-in'); revealIO.unobserve(el); });
   if (window.scrollY > 0) return showAll();
   const sel = section.id === 'sec-home'
-    ? ':scope > :is(.home-continue, .topic-map, .home-h), :scope > #home-grid-mount > .home-grp'
+    ? ':scope > :is(.home-tiles, .home-tabs, .atlas-series, .home-foot)'
     : ':scope > :not(script, style, .pager)';
   const fold = window.innerHeight;
   $$(sel, section).forEach(el => {
@@ -491,8 +805,10 @@ function reveal(section) {
   setTimeout(showAll, REVEAL_SAFETY);
 }
 
-/* Home on arrival: the ring fills and its number counts up, and read stops
-   on the learning path fill in reading order (style.css §7, .tmap-anim). */
+/* Home on arrival: the tiles rise in turn, the ring fills and its number
+   counts up, the group bars grow, the open panel's cards stagger in, and
+   read stops on the learning path fill in reading order (style.css §7,
+   .tiles-in, .tab-in, .tmap-anim). */
 function homeEntrance() {
   if (!MOTION) return;
   const p = getProgress();
@@ -516,6 +832,8 @@ function homeEntrance() {
     };
     requestAnimationFrame(step);
   }
+  replayFor($('#sec-home .home-tiles'), 'tiles-in', 1600);
+  replayFor($('#sec-home .tab-panel:not([hidden])'), 'tab-in');
   const map = $('#topic-map-mount');
   if (map) { map.classList.remove('tmap-anim'); void map.offsetWidth; map.classList.add('tmap-anim'); }
 }
@@ -572,7 +890,8 @@ function buildIndex() {
       if (!res.ok) throw new Error(String(res.status));
       const tmp = document.createElement('div');
       tmp.innerHTML = await res.text();
-      tmp.querySelectorAll('script,svg,style,textarea').forEach(n => n.remove());
+      // fold labels ("Show the derivation") are chrome, not content (deep.js)
+      tmp.querySelectorAll('script,svg,style,textarea,details.deep > summary').forEach(n => n.remove());
       const section = tmp.querySelector('.section') || tmp;
       index.set(t.id, indexSections(section));
     }));
@@ -1385,8 +1704,11 @@ async function go(id, { push = true, scroll = true, restore = false, at = null, 
   if (dest) window.scrollTo({ top: Math.max(0, dest.getBoundingClientRect().top + window.scrollY - 72), behavior: 'instant' });
   else if (restore) restoreScroll(scrollMap()[id] || 0);
   else if (scroll) window.scrollTo({ top: 0, behavior: 'instant' });
+  // a link to a home tab (the breadcrumb's group, a typed #home/map) brings
+  // that view on screen and focuses its tab; plain #home starts at the top
+  const homeShown = id === 'home' && homeTab && !restore && showHomeView({ focus });
 
-  if (focus && section) {
+  if (focus && section && !homeShown) {
     const h = target ? $(':scope > .card-title, :scope > .anim-title', target) : $('.sec-title, .home-hero-title', section);
     if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
   }
@@ -1402,12 +1724,18 @@ async function go(id, { push = true, scroll = true, restore = false, at = null, 
   if (next) prefetch(BY_ID[next].file);
 }
 
-/* "Group › Topic · 10 min" at the top; paintTopbarSection() swaps in the
-   section once the title has scrolled away. Home is the logo and `h`. */
+/* "ML Atlas › Group › Topic · 10 min" at the top (PLAN-v2 decision 2): both
+   crumbs are links, ML Atlas to home and the group to All topics filtered to
+   it (#home/all/<group>). paintTopbarSection() swaps in the section once the
+   title has scrolled away. Phones hide the crumbs (style.css §9); there the
+   end-of-topic block has a Home link. Home is also the logo and `h`. */
 function paintTopbar(id) {
   const t = BY_ID[id];
   $('.main')?.setAttribute('data-group', t ? t.group : 'home');   // drives --grp (style.css §1)
-  $('#tb-crumb').innerHTML = t ? `${ico(t.groupIcon)}${t.groupLabel}` : id === 'home' ? 'Start here' : 'ML Atlas';
+  const home = '<a class="tb-home" href="#home" title="Home (h)">ML Atlas</a>';
+  $('#tb-crumb').innerHTML = t
+    ? `${home}<span class="tb-crumb-sep" aria-hidden="true">›</span><a class="tb-grp" href="#home/all/${t.group}" title="All topics in ${escapeHtml(t.groupLabel)}">${ico(t.groupIcon)}<span class="tb-grp-l">${escapeHtml(t.groupLabel)}</span></a>`
+    : id === 'home' ? 'ML Atlas' : home;
   $('#tb-title').textContent = t ? t.title : id === 'home' ? 'Home' : GROUPS.find(g => g.id === id)?.label || 'Not found';
   $('#tb-time').textContent  = t ? `${t.time} min` : id === 'home' ? `${N_TOPICS} topics · ${N_MAPS} maps` : '';
 }
@@ -1465,13 +1793,14 @@ function paintTopicEnd(id, end = $(`#sec-${id} > .topic-end`)) {
   end.classList.toggle('te-read', read);
   end.innerHTML = `
     <div class="te-meta">
+      <a class="te-home" href="#home">${ico('i-home')}Home</a>
       <span class="te-pos">${t.num} of ${TOTAL}</span>
       <span class="te-grp">${ico(t.groupIcon)}${escapeHtml(t.groupLabel)} <span class="te-frac">${g.topics.findIndex(x => x.id === id) + 1} / ${g.topics.length}</span></span>
     </div>
     <div class="te-actions">${read
       ? `<span class="te-done">${TICK}Read</span>
          ${next ? `<a class="te-primary" href="#${next.id}">Next: ${nextName}${arrow}</a>`
-                : `<a class="te-primary" href="#home">All topics${arrow}</a>`}
+                : `<a class="te-primary" href="#home/all">All topics${arrow}</a>`}
          <button class="te-quiet" type="button" data-act="unread">Mark unread</button>`
       : next
         ? `<button class="te-primary" type="button" data-act="read-next">Mark read and continue<span class="sr-only">:</span> ${nextName}${arrow}</button>
@@ -1694,7 +2023,7 @@ function initKeys() {
     // Alt+← is the browser's Back, ⌘← / ⌘→ and ⌘M / ⌘H belong to the OS:
     // a shortcut with a modifier is never ours (⌘K is handled above).
     if (e.altKey || e.ctrlKey || e.metaKey) return;
-    if (typing) return;
+    if (typing || e.defaultPrevented) return;   // e.g. ← / → already moved a home tab
 
     const i = ORDER.indexOf(current);
     if (e.key === '/') { e.preventDefault(); openPalette(); }
@@ -1749,13 +2078,21 @@ function initChrome() {
   // one delegated handler for every in-app link, sidebar/home/map/pager alike
   document.addEventListener('click', e => {
     const a = e.target.closest('a[href^="#"]');
-    if (!a || a.dataset.toc) return;
+    // defaultPrevented: someone already handled it (a palette result navigates
+    // with its section; a second go() here would win and land at the top)
+    if (!a || a.dataset.toc || e.defaultPrevented) return;
     const id = a.getAttribute('href').slice(1);
     if (id !== 'home' && !id.startsWith('home/') && !BY_ID[id]) return;
     e.preventDefault();
-    go(id);
+    // inside home, a link to another tab or path switches in place (replace)
+    if (id.startsWith('home/') && current === 'home' && $('#sec-home.active')) openHomeRoute(id.slice(5));
+    else go(id);
   });
 }
+
+// A fold that opens (deep.js dispatches a bubbling deep:open) may hold wide
+// maths or a small figure: give them their scroll fades and zoom hints.
+document.addEventListener('deep:open', e => { scrollHints(e.target); markSmallFigures(e.target); });
 
 window.addEventListener('popstate', e => {
   const id = e.state?.id || location.hash.slice(1) || 'home';

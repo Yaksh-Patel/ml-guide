@@ -27,7 +27,7 @@ window.fetch = async (url) => {
 window.requestIdleCallback = undefined;   // don't kick off the all-topics index
 
 // hand-run the module graph: jsdom does not execute type="module"
-const { GROUPS, TOPICS, TOTAL } = await import(path.join(ROOT, 'assets/js/topics.js'));
+const { GROUPS, TOPICS, TOTAL, PATHS, BY_ID } = await import(path.join(ROOT, 'assets/js/topics.js'));
 globalThis.window = window;
 globalThis.document = window.document;
 globalThis.localStorage = window.localStorage;
@@ -64,6 +64,54 @@ console.log('grp counts    :', [...d.querySelectorAll('.grp-count')].map(e => e.
 console.log('globals       :', ['nav','runCode','resetCode','resetProgress','updateProgressUI']
   .map(k => typeof window[k] === 'function' ? k : k + '=MISSING').join(' '));
 
+// ---- home: tiles, paths, tabs and their URL state (PLAN-v2 *Home page*) ----
+const sel = () => d.querySelector('#sec-home [role="tab"][aria-selected="true"]')?.dataset.tab;
+const shown = () => [...d.querySelectorAll('#sec-home .tab-panel')].filter(p => !p.hidden).map(p => p.dataset.tab).join(',');
+const visGroups = () => [...d.querySelectorAll('#home-grid-mount .home-grp')].filter(g => !g.hidden).map(g => g.dataset.group);
+const pressed = () => [...d.querySelectorAll('#home-filter .hf-chip[aria-pressed="true"]')].map(c => c.dataset.filter).join(',');
+const home = { default: { tab: sel(), panels: shown(), hash: window.location.hash } };
+const pathCards = [...d.querySelectorAll('#home-paths-mount .hpath')].map(c => ({
+  id: c.dataset.path, items: [...c.querySelectorAll('.hpath-item')].map(a => a.dataset.topicId) }));
+const route = async r => { await window.nav(r); await new Promise(res => setTimeout(res, 120));
+  return { tab: sel(), panels: shown(), hash: window.location.hash, groups: visGroups(), pressed: pressed(),
+           index: d.querySelector('#home-grid-mount')?.classList.contains('hg-index'),
+           active: d.querySelector('#sec-home')?.classList.contains('active') }; };
+home.map = await route('home/map');
+home.allTrees = await route('home/all/trees');
+home.all = await route('home/all');
+home.progress = await route('home/progress');
+home.path = await route('home/paths/stats');
+home.bogus = await route('home/bogus');
+home.badGroup = await route('home/all/nope');
+// arrow keys on the tab strip: automatic activation, URL replaced, no topic paging
+await route('home');
+const tabKey = key => {
+  const t = d.querySelector('#sec-home [role="tab"][aria-selected="true"]');
+  t.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  return { tab: sel(), hash: window.location.hash, focus: d.activeElement?.dataset?.tab, home: d.querySelector('#sec-home')?.classList.contains('active') };
+};
+const histLen = window.history.length;
+home.keys = { right: tabKey('ArrowRight'), end: tabKey('End'), wrap: tabKey('ArrowRight'), left: tabKey('ArrowLeft'), first: tabKey('Home') };
+await new Promise(res => setTimeout(res, 120));
+home.keys.stillHome = d.querySelector('#sec-home')?.classList.contains('active');
+home.keys.noPush = window.history.length === histLen;
+// a filter chip switches the group in place
+d.querySelector('#sec-home [role="tab"][data-tab="all"]').click();
+d.querySelector('#home-filter .hf-chip[data-filter="nn"]').click();
+home.chip = { tab: sel(), hash: window.location.hash, groups: visGroups(), pressed: pressed() };
+// Reset: confirmed, progress cleared, announced
+window.localStorage.setItem('ml-guide-progress-v2', JSON.stringify({ linalg: 1, prob: 1 }));
+window.updateProgressUI();
+const beforeReset = d.querySelector('#home-progress-count')?.textContent;
+globalThis.confirm = () => true;
+d.querySelector('#sec-home [data-act="reset"]').click();
+globalThis.confirm = () => false;
+await new Promise(res => setTimeout(res, 80));
+home.reset = { before: beforeReset, after: d.querySelector('#home-progress-count')?.textContent,
+  stored: window.localStorage.getItem('ml-guide-progress-v2'), said: d.querySelector('#live-status')?.textContent };
+await route('home');
+console.log('home tabs     :', JSON.stringify(home));
+
 // navigate to a real topic
 await window.nav('attention');
 await new Promise(r => setTimeout(r, 500));
@@ -77,6 +125,10 @@ console.log('  pager links    :', q('#sec-attention .pager-link'), JSON.stringif
 console.log('  toc entries    :', q('#toc a[data-toc]'));
 console.log('  read btn       :', txt('#tb-read-btn'), '/ hidden =', d.querySelector('#tb-read-btn')?.hidden);
 console.log('  hash           :', window.location.hash);
+const crumbHome = d.querySelector('#tb-crumb a.tb-home');
+const crumbGrp = d.querySelector('#tb-crumb a.tb-grp');
+console.log('  breadcrumb     :', crumbHome?.getAttribute('href'), '/', crumbGrp?.getAttribute('href'), JSON.stringify(crumbGrp?.textContent));
+console.log('  te-home        :', d.querySelector('#sec-attention .topic-end a.te-home')?.getAttribute('href'));
 
 // snapshot NOW -- navigating away below deactivates this section
 const snap = {
@@ -84,7 +136,17 @@ const snap = {
   homeInactive:    !d.querySelector('#sec-home')?.classList.contains('active'),
   pagerLinks:      q('#sec-attention .pager-link'),
   tocEntries:      q('#toc a[data-toc]'),
+  crumbHome:       crumbHome?.getAttribute('href'),
+  crumbGrp:        crumbGrp?.getAttribute('href'),
+  teHome:          d.querySelector('#sec-attention .topic-end a.te-home')?.getAttribute('href'),
 };
+
+// the breadcrumb's group opens All topics filtered to it (a pushed navigation)
+crumbGrp?.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+await new Promise(r => setTimeout(r, 300));
+snap.crumbClick = { home: d.querySelector('#sec-home')?.classList.contains('active'), tab: sel(),
+  hash: window.location.hash, groups: visGroups() };
+console.log('  crumb click    :', JSON.stringify(snap.crumbClick));
 
 // the previously-unreachable topic
 await window.nav('bipartite');
@@ -112,6 +174,37 @@ check('pager rendered', snap.pagerLinks === 2, snap.pagerLinks);
 check('toc populated', snap.tocEntries > 0, snap.tocEntries);
 check('nav("bipartite") loaded', d.querySelector('#sec-bipartite'));
 check('no console/jsdom errors', errors.length === 0, errors.length);
+
+// home (chunk 10): paths, tiles, tabs, URL state, breadcrumb
+const badPathIds = PATHS.flatMap(p => p.topics.filter(id => !BY_ID[id]).map(id => `${p.id}:${id}`));
+check('every PATHS id resolves in BY_ID', badPathIds.length === 0, badPathIds);
+check('Paths panel: one card per path, its topics in order',
+  pathCards.length === PATHS.length && PATHS.every((p, i) => pathCards[i]?.id === p.id && pathCards[i].items.join() === p.topics.join()),
+  pathCards.map(c => `${c.id}:${c.items.length}`));
+check('tiles: a row per path, a bar per group', q('.tpath') === PATHS.length && q('.tpb') === GROUPS.length, [q('.tpath'), q('.tpb')]);
+check('All topics: a chip per group plus All; Progress: a row per group',
+  q('#home-filter .hf-chip') === GROUPS.length + 1 && q('.hprog-row') === GROUPS.length, [q('#home-filter .hf-chip'), q('.hprog-row')]);
+check('#home selects Paths, one panel shown', home.default.tab === 'paths' && home.default.panels === 'paths', home.default);
+check('#home/map selects Map', home.map.tab === 'map' && home.map.panels === 'map' && home.map.hash === '#home/map', home.map);
+check('#home/all/trees: All topics, trees only, chip pressed',
+  home.allTrees.tab === 'all' && home.allTrees.groups.join() === 'trees' && home.allTrees.pressed === 'trees' && !home.allTrees.index && home.allTrees.hash === '#home/all/trees', home.allTrees);
+check('#home/all: every group as the index', home.all.tab === 'all' && home.all.groups.length === GROUPS.length && home.all.index && home.all.pressed === 'all', home.all);
+check('#home/progress selects Progress', home.progress.tab === 'progress' && home.progress.panels === 'progress', home.progress);
+check('#home/paths/<id> selects Paths, keeps the path in the URL', home.path.tab === 'paths' && home.path.hash === '#home/paths/stats', home.path);
+check('unknown tab falls back to Paths and fixes the URL', home.bogus.tab === 'paths' && home.bogus.hash === '#home' && home.bogus.active, home.bogus);
+check('unknown group falls back to the index', home.badGroup.tab === 'all' && home.badGroup.index && home.badGroup.hash === '#home/all', home.badGroup);
+check('tab strip keys: → End → (wraps) ← Home, focus follows, URL replaced',
+  home.keys.right.tab === 'map' && home.keys.end.tab === 'progress' && home.keys.wrap.tab === 'paths' && home.keys.left.tab === 'progress'
+  && home.keys.first.tab === 'paths' && home.keys.right.hash === '#home/map' && home.keys.end.focus === 'progress'
+  && home.keys.stillHome && home.keys.noPush, home.keys);
+check('filter chip switches the group in place', home.chip.tab === 'all' && home.chip.groups.join() === 'nn' && home.chip.hash === '#home/all/nn', home.chip);
+check('Reset clears progress and announces it',
+  /^2 of/.test(home.reset.before || '') && /^0 of/.test(home.reset.after || '') && home.reset.stored === '{}' && /cleared/i.test(home.reset.said || ''), home.reset);
+check('breadcrumb: ML Atlas -> #home, group -> #home/all/<group>; Home link at the end',
+  snap.crumbHome === '#home' && snap.crumbGrp === '#home/all/' + BY_ID.attention.group && snap.teHome === '#home', [snap.crumbHome, snap.crumbGrp, snap.teHome]);
+check('breadcrumb group opens All topics filtered to it',
+  snap.crumbClick.home && snap.crumbClick.tab === 'all' && snap.crumbClick.groups.join() === BY_ID.attention.group
+  && snap.crumbClick.hash === '#home/all/' + BY_ID.attention.group, snap.crumbClick);
 
 // every topic in the manifest must have a file whose section id matches it --
 // the invariant the router depends on, checked for all of them, not just two
