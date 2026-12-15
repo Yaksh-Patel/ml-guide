@@ -1,6 +1,6 @@
 # ML Atlas
 
-A field guide to machine learning and data science in 55 topics — maths and statistics
+A field guide to machine learning and data science in 58 topics and 6 algorithm maps — maths and statistics
 through evaluation, classical models, trees, neural networks, deep learning, language models,
 applied domains and production — plus **Algorithm Maps**: step-by-step flowcharts of single
 algorithms (XGBoost, Random Forest). Static site, no build step, hosted on GitHub Pages.

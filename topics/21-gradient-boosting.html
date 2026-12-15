@@ -13,7 +13,8 @@
 <li><strong>Log loss</strong> gives a negative gradient of y − σ(F): the residual in probability space, not in log-odds space. The trees are fitted on a different scale from the one they are added on</li>
 <li><strong>Absolute error</strong> gives sign(y − F) — just ±1. The tree learns <em>which direction</em> to move each row, not how far, which is exactly why MAE-boosting is robust to outliers</li>
 </ul>
-<div class="card-body" style="margin-top:8px">This is why any differentiable loss can be boosted — ranking objectives, Poisson counts, quantiles, Tweedie for insurance claims. You supply a gradient; the machinery is unchanged.</div></div>
+<div class="card-body" style="margin-top:8px">This is why any differentiable loss can be boosted — ranking objectives, Poisson counts, quantiles, Tweedie for insurance claims. You supply a gradient; the machinery is unchanged.</div><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#xgbflow">XGBoost, Step by Step</a>.</p></div>
+</div>
 
 <div class="card cg"><div class="card-title">Four rounds by hand</div>
 <div class="card-body">Labels y = [3, 5, 2, 8]. Start at the mean, F₀ = 4.5, with η = 0.5. To keep the arithmetic readable, assume each tree captures its target exactly — see the caveat below, which matters.</div>

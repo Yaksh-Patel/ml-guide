@@ -9,7 +9,8 @@
   <li><strong>Dense retrieval:</strong> text/image/audio → embedding → similarity search → ranked results</li>
   <li><strong>Use cases:</strong> RAG knowledge retrieval, semantic search, deduplication, recommendation, anomaly detection, face recognition</li>
   <li><strong>Scale challenge:</strong> OpenAI text-embedding-3-large produces 3072-dim vectors; a 10M document corpus = 31B floats = 123 GB at float32</li>
-</ul></div>
+</ul><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#ragflow">RAG Pipeline, Step by Step</a>.</p></div>
+</div>
 
 <div class="card cg"><div class="card-title">What "approximate" actually buys</div>
 <div class="card-body">Exact search compares the query against every stored vector. Put a billion 768-dimensional vectors through that and the cost per query is arithmetic you can do in your head:</div>

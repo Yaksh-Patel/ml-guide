@@ -14,7 +14,8 @@
 <tr><td>0.999</td><td>~1,000 steps</td><td>up to 1,000×</td></tr>
 </table>
 <div class="card-body" style="margin-top:10px">That explains both of momentum's effects at once. Components that <strong>agree</strong> across steps — the valley floor — accumulate and get amplified up to 1/(1−β) times. Components that <strong>alternate</strong> — the walls — cancel in the average. So it simultaneously accelerates progress and damps oscillation, which is why it is not a heuristic bolted onto SGD but a strict improvement, and why β = 0.9 with 1/(1−β) = 10 is the near-universal default.</div>
-<div class="card-body" style="margin-top:8px">It also explains a common surprise: <strong>raising β requires lowering the learning rate.</strong> The effective step is roughly α/(1−β), so moving β from 0.9 to 0.99 multiplies the effective step by 10, and keeping α fixed usually diverges.</div></div>
+<div class="card-body" style="margin-top:8px">It also explains a common surprise: <strong>raising β requires lowering the learning rate.</strong> The effective step is roughly α/(1−β), so moving β from 0.9 to 0.99 multiplies the effective step by 10, and keeping α fixed usually diverges.</div><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#nnflow">Training a Neural Net, Step by Step</a>.</p></div>
+</div>
 
 <div class="anim-wrap"><div class="anim-title">Optimiser paths down an ill-conditioned valley</div>
 <svg viewBox="0 0 560 196" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2" data-still="5.8">

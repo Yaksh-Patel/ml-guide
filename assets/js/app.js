@@ -5,7 +5,7 @@
    topic never means editing markup in more than one place.
    ========================================================== */
 
-import { GROUPS, TOPICS, BY_ID, ORDER, TOTAL, HOME } from './topics.js';
+import { GROUPS, TOPICS, BY_ID, ORDER, TOTAL, N_TOPICS, N_MAPS, HOME } from './topics.js';
 import { renderMath, highlight, looksLikeMath, loadCodeMirror, loadPyodide_, prefetch, edgeFade } from './lazy.js';
 
 const PROGRESS_KEY = 'ml-guide-progress-v2';   // same key as before: progress carries over
@@ -78,7 +78,7 @@ function celebrate(id, origin) {
   const p = getProgress();
   const groupDone = g && g.topics.every(x => p[x.id]);
   const allDone = ORDER.every(x => p[x]);
-  announce(allDone ? `Marked read. All ${TOTAL} topics read.`
+  announce(allDone ? `Marked read. All ${TOTAL} pages read.`
     : groupDone ? `Marked read. ${g.label} complete.` : 'Marked read');
   if (!MOTION) return;
   replay($(`.sb-item[data-topic-id="${id}"] .read-dot`), 'dot-pop');
@@ -135,7 +135,7 @@ function paintProgress() {
   const lab = $('#progress-label');      if (lab) lab.textContent = `${done} / ${TOTAL} read`;
   const hp  = $('#home-pct');            if (hp) hp.textContent = pct + '%';
   const hpl = $('.home-pct-label');      if (hpl) hpl.textContent = pct + '%';
-  const hpi = $('#home-progress-count'); if (hpi) hpi.textContent = `${done} of ${TOTAL} topics`;
+  const hpi = $('#home-progress-count'); if (hpi) hpi.textContent = `${done} of ${TOTAL} pages`;
   const arc = $('#home-ring-arc');       // r = 21, so the circumference is 2π·21
   if (arc) {
     arc.style.strokeDashoffset = String(2 * Math.PI * 21 * (1 - done / TOTAL));
@@ -1387,7 +1387,7 @@ function paintTopbar(id) {
   $('.main')?.setAttribute('data-group', t ? t.group : 'home');   // drives --grp (style.css §1)
   $('#tb-crumb').innerHTML = t ? `${ico(t.groupIcon)}${t.groupLabel}` : id === 'home' ? 'Start here' : 'ML Atlas';
   $('#tb-title').textContent = t ? t.title : id === 'home' ? 'Home' : GROUPS.find(g => g.id === id)?.label || 'Not found';
-  $('#tb-time').textContent  = t ? `${t.time} min` : id === 'home' ? `${TOTAL} topics` : '';
+  $('#tb-time').textContent  = t ? `${t.time} min` : id === 'home' ? `${N_TOPICS} topics · ${N_MAPS} maps` : '';
 }
 
 /* The end of a topic (item 4): where you are, a clear way to finish, then the

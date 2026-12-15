@@ -5,7 +5,8 @@
 <div class="card cb"><div class="card-title">The objective, with complexity priced in</div>
 <div class="card-body">Standard boosting minimises training loss and controls complexity from outside — via depth caps and a learning rate. XGBoost puts the cost of complexity <em>inside</em> the thing being minimised:</div>
 <div class="formula math-formula">$$\mathcal{L} = \sum_i L\big(y_i, \hat y_i\big) \;+\; \sum_k \Omega(f_k), \qquad \Omega(f) = \underbrace{\gamma T}_{\text{price per leaf}} + \underbrace{\tfrac{1}{2}\lambda\|w\|^2}_{\text{L2 on leaf values}} + \underbrace{\alpha\|w\|_1}_{\text{L1 on leaf values}}$$</div>
-<div class="card-body" style="margin-top:8px">where <em>T</em> is the number of leaves in the tree and <em>w</em> the vector of leaf output values. Two things are being charged for: <strong>having leaves at all</strong> (γ) and <strong>leaves with large outputs</strong> (λ, α). Everything below is a consequence of asking what tree minimises this.</div></div>
+<div class="card-body" style="margin-top:8px">where <em>T</em> is the number of leaves in the tree and <em>w</em> the vector of leaf output values. Two things are being charged for: <strong>having leaves at all</strong> (γ) and <strong>leaves with large outputs</strong> (λ, α). Everything below is a consequence of asking what tree minimises this.</div><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#xgbflow">XGBoost, Step by Step</a>.</p></div>
+</div>
 
 <div class="card cg"><div class="card-title">Second order, and why it buys a closed form</div>
 <div class="card-body">Expand the loss at round t around the current predictions to second order. Writing <em>g<sub>i</sub></em> for the first derivative and <em>h<sub>i</sub></em> for the second, both evaluated at the previous round's prediction:</div>

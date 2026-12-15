@@ -12,7 +12,8 @@
 <tr><td>Backpropagation</td><td>≈ 2 forward passes, total</td><td><strong>2</strong></td></tr>
 </table>
 <div class="card-body" style="margin-top:10px"><strong>That ratio — around 10⁹ — is why deep learning is possible at all.</strong> Nothing else in the field buys a factor like it, and it comes not from an approximation but from noticing that the derivative with respect to an early weight <em>contains</em> the derivative with respect to every later one. Compute the late ones first, cache them, and reuse. Backprop is dynamic programming applied to the chain rule.</div>
-<div class="card-body" style="margin-top:8px">Finite differences do keep one job: <strong>gradient checking.</strong> When you implement a custom layer or loss, compare its analytic gradient against a finite-difference estimate on a couple of parameters. It is far too slow to train with and exactly right for confirming you got the maths correct.</div></div>
+<div class="card-body" style="margin-top:8px">Finite differences do keep one job: <strong>gradient checking.</strong> When you implement a custom layer or loss, compare its analytic gradient against a finite-difference estimate on a couple of parameters. It is far too slow to train with and exactly right for confirming you got the maths correct.</div><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#nnflow">Training a Neural Net, Step by Step</a>.</p></div>
+</div>
 
 <div class="anim-wrap"><div class="anim-title">Backprop: gradients flow backward layer by layer via chain rule</div>
 <svg viewBox="0 0 560 248" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2" data-still="7.0">

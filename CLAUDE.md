@@ -5,7 +5,7 @@ v2 in progress: read `STATUS.md` first, then the current wave in `docs/PLAN-v2.m
 agents spawning nested agents; *Waves → How a wave runs* in the plan). End every session by
 giving the owner the exact prompt for the next one, and put it in STATUS.md too.
 
-Static site (no build step), GitHub Pages. 55 topics + 2 Algorithm Maps in 12 groups, one
+Static site (no build step), GitHub Pages. 58 topics + 6 Algorithm Maps in 12 groups, one
 fragment each in `topics/`, router in `assets/js/app.js`, the **only** topic manifest in
 `assets/js/topics.js`, the whole design system in `assets/style.css` (tokens at the top).
 README has the full architecture, invariants, tools and traps. Read the relevant README

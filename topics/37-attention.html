@@ -16,6 +16,7 @@
 &\text{Problem: entire source sentence} \rightarrow \text{one vector } c \rightarrow \text{bottleneck}
 \end{aligned}$$</div>
 <div class="box warn"><div class="bl">The Bottleneck Problem</div><p>Translating "The cat sat on the mat because it was tired" requires knowing that "it" refers to "the cat" — but by the time the decoder generates "it", that information has been diluted through many LSTM steps into the single vector c. Quality degrades sharply for sentences longer than ~20 words.</p></div>
+<div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#transformerflow">Transformer Forward Pass, Step by Step</a>.</p></div>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════

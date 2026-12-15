@@ -9,7 +9,8 @@
   <li><strong>Supervised fine-tuning (SFT)</strong>: train on (prompt, good response) demonstrations, tens of thousands rather than trillions. This teaches the format: follow the instruction, answer, stop.</li>
   <li><strong>Alignment</strong>: train on preferences, "response A is better than B", with RLHF, DPO or ORPO. This teaches which of several plausible answers people actually want.</li>
 </ol>
-<div class="card-body" style="margin-top:8px">The last two stages are cheap and change behaviour a lot: in InstructGPT (2022), labellers preferred a 1.3B-parameter model after SFT and RLHF over the 175B GPT-3 base model. The network itself is a decoder-only Transformer with RoPE, grouped-query attention, RMSNorm and SwiGLU; how each of those works is in <a href="#transformers">Transformers</a>, and what it costs to serve (KV cache, quantisation, batching) is in <a href="#mlops">MLOps &amp; Deployment</a>.</div></div>
+<div class="card-body" style="margin-top:8px">The last two stages are cheap and change behaviour a lot: in InstructGPT (2022), labellers preferred a 1.3B-parameter model after SFT and RLHF over the 175B GPT-3 base model. The network itself is a decoder-only Transformer with RoPE, grouped-query attention, RMSNorm and SwiGLU; how each of those works is in <a href="#transformers">Transformers</a>, and what it costs to serve (KV cache, quantisation, batching) is in <a href="#mlops">MLOps &amp; Deployment</a>.</div><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#transformerflow">Transformer Forward Pass, Step by Step</a>.</p></div>
+</div>
 
 <!-- PART 1 -->
 <div class="card-title">Scaling</div>

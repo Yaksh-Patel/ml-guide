@@ -4,8 +4,8 @@
    Why this file exists: the previous build loaded KaTeX, four
    Prism scripts, CodeMirror and *Pyodide* on every page view.
    Pyodide alone pulls a multi-megabyte WASM runtime plus numpy
-   and scikit-learn via micropip — and only 2 of 55 topics have
-   a code runner. Everything here is fetched the first time it
+   and scikit-learn via micropip — and most topics never run
+   one. Everything here is fetched the first time it
    is actually needed, once, and cached in a promise.
    ========================================================== */
 
