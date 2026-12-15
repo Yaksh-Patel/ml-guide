@@ -127,14 +127,14 @@ print(f"p-value: {result.pvalues['post:treated']:.4f}")</pre>
 <div class="card-body" style="margin-top:8px">The reason T-learner is noisy is worth knowing: you are <strong>differencing two independently-fitted models</strong>, so the errors add while the signal — an uplift of a few percentage points — is far smaller than either model's own error. S-learner has the opposite failure: with a strong feature set, a single model can shrink the treatment indicator toward irrelevance and report almost no uplift anywhere. X-learner and causal forests exist because they target the <em>difference</em> directly instead of subtracting two things fitted for another purpose.</div>
 </div>
 </div>
-<div class="box warn" style="margin-top:10px"><div class="bl">worked — targeting by uplift versus by propensity</div><p>100,000 customers: 15% persuadable (0% → 35% conversion), 25% sure things (80% either way), 55% lost causes (0% either way), 5% do-not-disturb (60% → 35%, actively harmed by contact). Margin £40 per conversion, contact cost £5.</p></div>
+<div class="box warn" style="margin-top:10px"><div class="bl">worked — targeting by uplift versus by propensity</div><p>100,000 customers: 15% persuadable (0% → 35% conversion), 25% sure things (80% either way), 55% lost causes (0% either way), 5% do-not-disturb (60% → 35%, actively harmed by contact). Margin £40 per conversion, contact cost £5, so profit = £40 × incremental conversions − £5 × contacts. The propensity model scores how likely someone is to convert if contacted: sure things (80%) fill its first 25,000 slots, and the last 5,000 come from the persuadables and do-not-disturbs tied at 35%, in proportion (3,750 and 1,250). Expected values, not a simulation:</p></div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>Strategy</th><th>Contacted</th><th>Incremental conversions</th><th>Profit</th></tr>
-<tr><td>Treat everyone</td><td>100,000</td><td>4,036</td><td><strong>−£338,578</strong></td></tr>
-<tr><td>Top 30% by <em>propensity</em> (most likely to convert)</td><td>30,000</td><td>1,039</td><td><strong>−£108,432</strong></td></tr>
-<tr><td>Top 30% by <em>uplift</em></td><td>30,000</td><td><strong>5,298</strong></td><td><strong>+£61,932</strong></td></tr>
+<tr><td>Treat everyone</td><td>100,000</td><td>4,000</td><td><strong>−£340,000</strong></td></tr>
+<tr><td>Top 30% by <em>propensity</em> (most likely to convert)</td><td>30,000</td><td>1,000</td><td><strong>−£110,000</strong></td></tr>
+<tr><td>Top 30% by <em>uplift</em></td><td>30,000</td><td><strong>5,250</strong></td><td><strong>+£60,000</strong></td></tr>
 </table>
-<div class="card-body" style="margin-top:10px">Two things in that table are worth sitting with. <strong>The propensity model loses money</strong> — it is a competent model of the wrong quantity, spending £150,000 to reach sure things. And <strong>treating 30% of the list produces more incremental conversions than treating all of it</strong> (5,298 against 4,036), which is not a rounding oddity: the do-not-disturb segment destroys 1,250 conversions that would have happened anyway, so contacting everyone is worse than contacting the right third. That is the case for uplift modelling in one line — <em>the sign of the treatment effect is not constant across people</em>, and any method that estimates only an average is blind to it.</div>
+<div class="card-body" style="margin-top:10px">Two things in that table are worth sitting with. <strong>The propensity model loses money</strong> — it is a competent model of the wrong quantity, spending £125,000 of its £150,000 contact budget on sure things. And <strong>treating 30% of the list produces more incremental conversions than treating all of it</strong> (5,250 against 4,000), which is not a rounding oddity: the do-not-disturb segment destroys 1,250 conversions that would have happened anyway, so contacting everyone is worse than contacting the right third. That is the case for uplift modelling in one line — <em>the sign of the treatment effect is not constant across people</em>, and any method that estimates only an average is blind to it.</div>
 <pre class="formula" style="margin-top:10px">from econml.dml import CausalForestDML
 from sklearn.ensemble import GradientBoostingRegressor, GradientBoostingClassifier
 
@@ -142,6 +142,7 @@ from sklearn.ensemble import GradientBoostingRegressor, GradientBoostingClassifi
 model = CausalForestDML(
     model_y=GradientBoostingRegressor(),
     model_t=GradientBoostingClassifier(),
+    discrete_treatment=True,   # binary T: required to use a classifier as model_t
     n_estimators=200, min_samples_leaf=5
 )
 model.fit(Y, T, X=X, W=W)
@@ -165,15 +166,17 @@ print(f"ATE: {ate:.4f}")
 <div class="card-body" style="margin-top:8px">The decile check is the one to run first, and a <strong>non-monotonic decile plot means the model is not ranking</strong> — a strong AUUC with a ragged decile profile usually indicates overfitting to a few high-variance cells rather than real heterogeneity.</div>
 </div>
 <div>
-<pre class="formula">from sklift.metrics import qini_auc_score, uplift_curve
+<pre class="formula">from sklift.metrics import uplift_auc_score, qini_auc_score
 
-# Compute AUUC
-auuc = qini_auc_score(
+# AUUC: area under the uplift curve, normalised by a perfect model's
+auuc = uplift_auc_score(
     y_true=y_test,
     uplift=ite,          # predicted treatment effect
     treatment=t_test     # actual treatment assignment
 )
-print(f"AUUC: {auuc:.4f}")</pre>
+# Qini coefficient: the same idea on the Qini curve (a different number)
+qini = qini_auc_score(y_true=y_test, uplift=ite, treatment=t_test)
+print(f"AUUC: {auuc:.4f}  Qini: {qini:.4f}")</pre>
 </div>
 </div></div>
 
@@ -190,8 +193,8 @@ model = CausalModel(
     data=df,
     treatment="ad_exposure",
     outcome="purchase",
-    # Specify causal graph as GML or dot notation
-    # Confounders: age, income affect both ad targeting AND purchase
+    # Name the roles here, or pass the full DAG as graph= (GML or DOT)
+    # Confounders: age, income, browsing affect both ad targeting AND purchase
     common_causes=["age", "income", "browsing_history"],
     instruments=["random_ad_slot"]  # instrumental variable
 )
@@ -333,7 +336,7 @@ print(&quot;adjusted (regression)&quot;, round(smf.ols(&#x27;y ~ t + sev&#x27;, 
 <div class="qa-body">Whether being a customer is a collider. If both feature use and satisfaction affect who becomes or stays a customer, looking only at customers conditions on it and can manufacture the correlation: in the admissions example, independent talent and luck go from r = −0.001 to r = −0.688 among those admitted. More controls can make this worse; draw the DAG and choose controls by the backdoor criterion, never post-treatment variables.</div></details></li>
 <li><div class="qa-q">With a budget to contact 30% of 100,000 customers, why does targeting the top 30% by propensity lose money while the top 30% by uplift makes it, and how can contacting 30% give more incremental conversions than contacting everyone?</div>
 <details class="qa-a"><summary>Show answer</summary>
-<div class="qa-body">Propensity ranks who will convert, so it fills the slots with sure things who would have converted anyway: in the worked example that is −£108,432, against +£61,932 by uplift. Treating everyone also reaches the do-not-disturb segment, whose conversion drops when contacted, destroying about 1,250 conversions; that is why the right third (5,298 incremental) beats everyone (4,036). The treatment effect changes sign across people, and an average hides it.</div></details></li>
+<div class="qa-body">Propensity ranks who will convert, so it fills the slots with sure things who would have converted anyway: in the worked example that is −£110,000, against +£60,000 by uplift. Treating everyone also reaches the do-not-disturb segment, whose conversion drops when contacted, destroying about 1,250 conversions; that is why the right third (5,250 incremental) beats everyone (4,000). The treatment effect changes sign across people, and an average hides it.</div></details></li>
 <li><div class="qa-q">You run a DiD on a city-level launch. The event study shows significant "effects" in the periods <em>before</em> launch. What does that tell you?</div>
 <details class="qa-a"><summary>Show answer</summary>
 <div class="qa-body">Parallel trends is already failing: the groups were diverging before treatment, so the control's change is not a credible stand-in for the treated group's counterfactual. Clean pre-trends would have been necessary but not sufficient, since the assumption is about a period you cannot observe. Consider synthetic control or a better-matched control, and cluster standard errors by unit either way.</div></details></li>

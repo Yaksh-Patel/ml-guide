@@ -86,7 +86,7 @@ Recall vs speed tradeoff: nprobe=1 (fast, low recall) → nprobe=nlist (exact, s
 <div class="card cc"><div class="card-title">Other ANN algorithms</div>
 <table class="tbl">
 <tr><th>Algorithm</th><th>Mechanism</th><th>Best for</th></tr>
-<tr><td><strong>Flat (brute-force)</strong></td><td>Exact — compute all distances</td><td>&lt;1M vectors; ground-truth recall computation</td></tr>
+<tr><td><strong>Flat (brute-force)</strong></td><td>Exact — compute all distances</td><td>Up to about 1M vectors; ground-truth recall computation</td></tr>
 <tr><td><strong>LSH</strong></td><td>Hash similar vectors to same buckets</td><td>Very high-dim sparse data; older baseline</td></tr>
 <tr><td><strong>Annoy</strong></td><td>Random projection tree forest</td><td>Read-heavy, no updates needed; Spotify's original rec system</td></tr>
 <tr><td><strong>ScaNN</strong></td><td>Google's anisotropic quantisation</td><td>State-of-the-art recall/speed on Google-scale data</td></tr>
@@ -97,6 +97,7 @@ Recall vs speed tradeoff: nprobe=1 (fast, low recall) → nprobe=nlist (exact, s
 <!-- FAISS deep dive -->
 <div class="card"><div class="card-title">FAISS — Facebook AI similarity search</div>
 <div class="card-body">The most widely used ANN library. CPU and GPU support, multiple index types, and a composable index factory string; the reference most vector databases benchmark against, and embedded in several of them (Milvus builds on it).</div>
+<div class="card-body" style="margin-top:8px">The snippet below shows the API, not the quality. Saved to disk, the 100,000 vectors take about 614 MB as a flat index and 642 MB as HNSW (6,416 bytes per vector, close to the 4·d + 8·M estimate above), while IVF1024,PQ64 needs about 15 MB: 64 bytes of code per vector instead of 6,144, so the compression ratio here is 96×, above the usual 8–32×, because it is 4d/m and grows with the dimension. Do not read recall off it: the vectors are pure Gaussian noise, on which every point is nearly equidistant from every other. Measured against exact search over 200 such queries, recall@5 is about 0.14 for the HNSW index and 0.02 for IVF-PQ. Vectors with real structure, like the embedding-shaped ones in the In code card at the end, do far better.</div>
 <div class="g2" style="margin-top:10px">
 <div>
 <pre class="formula">import faiss, numpy as np
@@ -130,7 +131,7 @@ index2.nprobe = 32   # probe 32 of 1024 clusters</pre>
 <strong style="font-size:12px;color:var(--text)">Index factory cheat sheet</strong>
 <table class="tbl" style="margin-top:6px">
 <tr><th>String</th><th>Meaning</th><th>Use when</th></tr>
-<tr><td><code>Flat</code></td><td>Exact brute-force</td><td>&lt;500K vectors, need 100% recall</td></tr>
+<tr><td><code>Flat</code></td><td>Exact brute-force</td><td>Up to about 1M vectors, or when you need 100% recall</td></tr>
 <tr><td><code>HNSWx</code></td><td>HNSW, M=x edges</td><td>General purpose; &lt;50M vectors on RAM</td></tr>
 <tr><td><code>IVFx,Flat</code></td><td>IVF, x clusters</td><td>GPU search; x ≈ 4√n</td></tr>
 <tr><td><code>IVFx,PQy</code></td><td>IVF + product quantisation</td><td>Billion-scale; 8–32× compression</td></tr>
@@ -283,7 +284,7 @@ index2.nprobe = 32   # probe 32 of 1024 clusters</pre>
 </svg></div>
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">Why exact search stops working, what HNSW trades away, and the recall/latency measurement you must run before trusting an index. The vectors are synthetic but shaped like real embeddings — 32 underlying directions plus noise — because on pure Gaussian noise every point is nearly equidistant from every other and no index can find a neighbourhood. Over 200 queries recall@10 comes out at about 0.35, 0.77 and 0.98 for ef = 10, 50 and 200 — the curve in the figure above — while time per query grows roughly ten-fold. (The middle value moves by a point between runs: hnswlib builds the graph on several threads.)</div>
+<div class="card-body">Why exact search stops working, what HNSW trades away, and the recall/latency measurement you must run before trusting an index. The vectors are synthetic but shaped like real embeddings — 32 underlying directions plus noise — because on pure Gaussian noise every point is nearly equidistant from every other and no index can find a neighbourhood. Over 200 queries recall@10 comes out at about 0.36, 0.77 and 0.98 for ef = 10, 50 and 200 — the shape of the curve in the figure above — while time per query grows about seven-fold, from a few hundredths of a millisecond to a few tenths. Brute force over the 200,000 vectors costs about 1.6 ms per query even batched into one matrix multiply, and that cost grows linearly with N. Absolute timings depend on the machine (these are from an Apple M2 Pro); the ratios move much less. (The first two recall values move by a point between runs: hnswlib builds the graph on several threads.)</div>
 <pre class="language-python"><code class="language-python">import numpy as np, time
 
 rng = np.random.default_rng(0)

@@ -41,7 +41,7 @@
 <tr><th>k</th><th>1</th><th>2</th><th>5</th><th>10</th><th>50</th><th>∞</th></tr>
 <tr><td><strong>Variance</strong></td><td>1.000</td><td>0.750</td><td>0.600</td><td>0.550</td><td>0.510</td><td><strong>0.500</strong></td></tr>
 </table>
-<div class="card-body" style="margin-top:10px">Going from one model to two buys <strong>0.250</strong>. Going from five to ten buys <strong>0.050</strong>. The floor is ρ itself and you are most of the way there by five. That is the arithmetic behind the folk rule that five to seven diverse models is where it flattens — and the reason a leaderboard entry with forty models is buying almost nothing per model while paying full price for each.</div></div>
+<div class="card-body" style="margin-top:10px">Going from one model to two buys <strong>0.250</strong>. Going from five to ten buys <strong>0.050</strong>. The floor is ρ itself and you are most of the way there by five. At ρ = 0.5, five members already take 80% of the reduction that any number could buy. That is the arithmetic behind the folk rule that the curve flattens at around five diverse models — and the reason a leaderboard entry with forty models is buying almost nothing per model while paying full price for each.</div></div>
 
 <div class="anim-wrap"><div class="anim-title">Bagging, boosting, stacking: what each one is betting on</div>
 <svg viewBox="0 0 560 268" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
@@ -135,7 +135,7 @@
 <li><strong>A complex meta-model.</strong> A handful of highly correlated columns, so a boosted meta-model will overfit them. Ridge, or non-negative least squares</li>
 <li><strong>Soft-voting uncalibrated members.</strong> An SVM margin, a forest's vote share and a boosted logit are not on one scale. Calibrate, or average ranks</li>
 <li><strong>Building the test-time meta-features differently from the training ones.</strong> If the meta-model trained on single-model OOF predictions but receives an average of k fold-models at inference, its inputs have a different variance than it was fitted for. Pick one convention and apply it in both places</li>
-<li><strong>Adding members past the flat part of the curve.</strong> Five to ten diverse models is where the returns stop. Beyond that you are paying linearly in latency, cost and on-call surface for a fourth decimal place</li>
+<li><strong>Adding members past the flat part of the curve.</strong> The curve flattens at around five diverse models: at ρ = 0.5, doubling five to ten trims the variance by only 0.05σ². Beyond that you are paying linearly in latency, cost and on-call surface for a fourth decimal place</li>
 <li><strong>Ensembling to rescue a leaking pipeline.</strong> Every member inherits the leak, so the ensemble validates the leak more convincingly. Fix the features first</li>
 <li><strong>Ignoring the operational cost.</strong> A five-model stack is five models to retrain, monitor, version and debug, plus a meta-model whose behaviour depends on all of them. For 0.3% AUC that is often the wrong trade, and saying so is the senior answer</li>
 </ul></div>

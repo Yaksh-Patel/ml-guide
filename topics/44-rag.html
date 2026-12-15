@@ -128,7 +128,7 @@
 </ul>
 <div class="card-body" style="margin-top:8px"><strong>The context budget is the constraint people forget.</strong> With an 8K window and roughly 1K reserved for prompt and answer, you can fit about <strong>14</strong> chunks of 512 tokens — so "retrieve top-20" is not available at that chunk size regardless of whether it would help. Chunk size and top-k are one decision.</div>
 <div class="card-body" style="margin-top:8px">The resolution used in practice is to stop coupling them: <strong>retrieve on small chunks and feed the model the larger passage around the hit.</strong> Small-to-big or parent-document retrieval buys the precision of a 128-token match and the completeness of a 512-token context, at the cost of storing the mapping. Usually a better first move than tuning a single chunk size.</div>
-<div class="box tip" style="margin-top:10px"><div class="bl">Practical guide</div><p>Start with recursive splitter at 512 tokens / 20% overlap. Measure recall@5 on 50 question-answer pairs from your actual corpus. Switch to semantic chunking if recall is low (document topics shift abruptly). Use parent-child chunking if answers keep spanning chunk boundaries. Whatever the strategy, overlap, and prefer structural boundaries over exact token counts: a hard cut at token 512 separates a claim from its qualifier.</p></div>
+<div class="box tip" style="margin-top:10px"><div class="bl">Practical guide</div><p>Start with recursive splitter at 512 tokens / 20% overlap. Measure recall@5 (is the chunk holding the answer among the five you would send the model?) on 50 question-answer pairs from your actual corpus; once a reranker picks those five, also measure the first stage's recall@50, as the Reranking section below explains. Switch to semantic chunking if recall is low (document topics shift abruptly). Use parent-child chunking if answers keep spanning chunk boundaries. Whatever the strategy, overlap, and prefer structural boundaries over exact token counts: a hard cut at token 512 separates a claim from its qualifier.</p></div>
 </div>
 
 <!-- Hybrid search -->
@@ -280,7 +280,7 @@
   <li><strong>RAG as a silver bullet for hallucination</strong> — RAG reduces hallucination but doesn't eliminate it. The LLM can still ignore retrieved context. Faithfulness evaluation is essential</li>
   <li><strong>Skipping reranking</strong> — bi-encoder retrieval has poor precision on hard queries. Cross-encoder reranking is cheap (runs on top-50 docs) and reliably improves quality 5–15%</li>
   <li><strong>Fixed chunk size for all document types</strong> — code, PDFs, tables, prose all have different optimal chunking strategies</li>
-  <li><strong>Not evaluating retrieval separately from generation</strong> — if RAGAS scores are low, measure recall@5 on retrieval first. Most RAG failures are retrieval failures, not LLM failures</li>
+  <li><strong>Not evaluating retrieval separately from generation</strong> — if RAGAS scores are low, measure retrieval recall first: recall@5 of the chunks that reach the model and, if you rerank, recall@50 of the first stage that feeds the reranker. Most RAG failures are retrieval failures, not LLM failures</li>
   <li><strong>k too large in the prompt</strong> — injecting 20 retrieved chunks fills the context window with noise. 3–5 reranked chunks is typically optimal</li>
 </ul></div>
 
@@ -301,7 +301,7 @@
 
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">The retrieval half done properly: chunking with overlap, hybrid dense plus BM25, then reciprocal-rank fusion and a reranker. Most RAG failures are retrieval failures. The dense encoder is a hashed character-trigram stand-in so the block runs without downloading a model; for the PSI question both retrievers rank the PSI document first (dense <code>[2, 0, 1, 3]</code>, sparse <code>[2, 0, 3, 1]</code>) and the fused order keeps it there.</div>
+<div class="card-body">The retrieval half: chunking with overlap, hybrid dense plus BM25, then reciprocal-rank fusion. Most RAG failures are retrieval failures. The dense encoder is a hashed character-trigram stand-in so the block runs without downloading a model, and the reranking step is left as a comment for the same reason (a cross-encoder is a model download). The four documents are single sentences shorter than one chunk, so <code>chunk()</code> is shown but not needed here. For the PSI question both retrievers rank the PSI document first (dense <code>[2, 0, 1, 3]</code>, sparse <code>[2, 0, 3, 1]</code>) and the fused order <code>[2, 0, 1, 3]</code> keeps it there.</div>
 <pre class="language-python"><code class="language-python">import numpy as np, zlib
 from rank_bm25 import BM25Okapi
 

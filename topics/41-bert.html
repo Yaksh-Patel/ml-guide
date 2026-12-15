@@ -133,7 +133,7 @@
 <tr><td><strong>Estimate</strong></td><td><strong>≈ 108M</strong></td><td><strong>≈ 333M</strong></td></tr>
 <tr><td>Usually quoted as</td><td>110M</td><td>340M</td></tr>
 </table>
-<div class="card-body" style="margin-top:10px">The estimate lands within 2% — the remainder is biases, LayerNorm parameters, the 512 × d positional table and the pooler. <strong>Note that the embedding matrix is 22% of BERT-base</strong>, which is why ALBERT's factorised embeddings were an effective size reduction and why vocabulary size is a real architectural decision rather than a detail.</div>
+<div class="card-body" style="margin-top:10px">The estimate lands within 2% — the remainder is biases, LayerNorm parameters, the 512 × d positional table and the pooler. <strong>Note that the embedding matrix is 21% of BERT-base</strong>, which is why ALBERT's factorised embeddings were an effective size reduction and why vocabulary size is a real architectural decision rather than a detail.</div>
 <div class="box warn"><div class="bl">the 512-token limit is a hard wall, not a soft one</div>
 <p>BERT uses a <em>learned absolute</em> positional embedding table with 512 rows. Position 512 has no vector — not a degraded one, none. So the limit is not a performance guideline, it is the edge of the model's domain, and this is exactly the contrast with rotary embeddings, whose angles can be interpolated to extend context.</p>
 <p style="margin-top:8px">Longer documents must be chunked with overlap, or handled by an architecture built for it (Longformer's sparse attention, or a model with relative positions). Silently truncating at 512 removes the end of every long document, and the resulting accuracy ceiling looks like a data problem. The 512 counts tokens after <code>[CLS]</code> and <code>[SEP]</code> are added, so 510 are left for text, and how many characters that is depends on the tokeniser and the text (<a href="#tokenization">Tokenization &amp; Embeddings</a>).</p></div></div>
@@ -220,7 +220,7 @@ def corrupt(ids, mask_id, vocab_size, p=0.15, gen=None):
 batch = tok([&quot;the model learns from context&quot;, &quot;encoders see both directions&quot;],
             return_tensors=&#x27;pt&#x27;, padding=True)
 out = model(**batch).last_hidden_state
-print(&quot;hidden&quot;, out.shape)                                # [2, T, 768]
+print(&quot;hidden&quot;, out.shape)   # [2, 8, 768]: &quot;encoders&quot; is 3 WordPieces, row 0 is padded
 
 # Sentence embedding: MEAN POOLING over real tokens beats [CLS] unless the
 # model was trained to use [CLS] as its sentence vector (BGE does; SBERT
