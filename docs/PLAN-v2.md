@@ -202,6 +202,33 @@ to see any chunk live sooner.
 - Within chunk 2 (wave 1) the split is: prose "topic N" references (one agent per group),
   style.css colours + group icons, README / CLAUDE.md / home counts + layout_check page list.
 
+### Wave 2 file ownership
+
+Lead groundwork (commit "v2 wave 2 groundwork"): stubs and `topics.js` entries for `abtest`,
+`explain`, `nnreg` and the four new maps (`kmeansflow`, `nnflow`, `transformerflow`, `ragflow`),
+new titles for the split / renamed topics (`calibration`, `xgb`, `attention`, `llm`, `bipartite`,
+`causal`), slugs renamed (`10-calibration`, `37-attention`, `42-llms`), then `renumber.py`:
+**58 topics + 6 maps**, numbers below are the post-groundwork ones.
+
+A topic's figure modules (`tools/figures/f_<id>_<n>.py`) belong to that topic's owner; a figure
+that moves to another topic is re-targeted (rename the module) by the destination's owner, after
+the source's owner has said which one it is. Audit rows quote **old** numbers (see the table above).
+
+| Chunk | Owns (current file) | Notes |
+|---|---|---|
+| **3** maths, stats, eval | 01-linear-algebra, 02-probability, 03-statistics, 06-bias-variance, 08-eval-metrics, 09-confusion-roc, 10-calibration, **11-ab-testing** (new), 25-imbalanced, 51-causal-inference | §2 M1–M18 except the 04 / 05 / 07 / 54 parts; also C7's 01 part (01 is canonical for κ(XᵀX)) |
+| **4** classical, trees | 07-cross-validation, 12-linear-logistic, 13-regularization, 14-svm, 15-naive-bayes, 16-knn, 17-dimensionality-reduction, 18-clustering, 19-decision-trees, 20-random-forest, 21-gradient-boosting, 22-xgboost, 23-ensemble-methods, 24-feature-engineering, 26-hyperparameter-tuning, **27-explainability** (new) | §3 C1–C17; also M9 / C10 / C11's 07 parts and the destination side of M18 (10's SHAP / LIME / importance) and P6 (55's method rows) into Explainability |
+| **5** neural nets | 04-calculus, 28-mlp, 29-activations, 30-loss-functions, 31-backpropagation, 32-weight-init, 33-optimizers, **34-deep-net-regularization** (new), 35-cnns, 36-rnns-lstms, 37-attention, 38-transformers, 57-tf-keras-pytorch, 58-python-sql-dsa | §4 D1–D20; M16 (04 → 31 / 29); M5's 30 part; L13 / L14's transformers part; destination side of C16 (13's neural half) into nnreg; D13 / P17–P19 in 58 / 57 |
+| **6** language models | 39-transfer-distillation, 40-tokenization-embeddings, 41-bert, 42-llms, 43-vector-databases, 44-rag, 45-agentic-ai, 46-multimodal | §5 L1–L17; destination side of L6 (54's RRF framing) and C15 / L11 (16's ANN material) |
+| **7** domains, prod, ref | 05-ml-paradigms, 47-time-series, 48-credit-risk, 49-gnns, 50-bipartite-graphs, 52-data-engineering, 53-mlops, 54-system-design, 55-responsible-ai, 56-model-cheatsheet | §6 P1–P21; every row's old-54 (cheatsheet), old-45 (credit) and old-52 (system design) part: M1, M3, M4, M5, M14, M15, C3, C4, C14, D17, L6, L7 |
+| **11** maps | 59-kmeans-flow, 62-nn-training-flow | new files only |
+| **12** maps | 63-transformer-flow, 64-rag-flow | new files only |
+| **Lead** | `assets/js/topics.js`, `index.html`, `assets/style.css`, `assets/js/*`, `tools/*` (not figure modules), README, CLAUDE.md, STATUS, docs/, 00-home, 60-random-forest-flow, 61-xgboost-flow | reading times, titles, prereqs and counts after the merge; the "See it as a flowchart" links from topics to maps; CSS / JS an agent reports needing |
+
+A move is two edits: the destination's owner copies the content from the base commit (best
+copy wins), the source's owner trims it to a sentence plus a link. Both read the same base,
+so neither waits for the other.
+
 ---
 
 ## Decisions for the owner (defaults in bold; the chunks follow the default unless told otherwise)
