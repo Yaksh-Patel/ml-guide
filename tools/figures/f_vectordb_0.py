@@ -9,8 +9,9 @@ replaces the old two-column table whose long names ran into their notes.
 History: until v2 chunk 6 the code below indexed pure Gaussian noise and
 measured one query, printing recall@10 of 0.00 / 0.50 / 0.50 at ef 10 / 50 /
 200, which contradicted this curve. It now uses low-intrinsic-dimension
-vectors and 200 queries and prints about 0.35 / 0.77 / 0.98, matching the
-drawn recall() (0.39 at ef = k, ~0.95 by ef = 200).
+vectors and 200 queries. A run in wave 4 printed 0.36 / 0.77 / 0.98 (latency
+0.034 / 0.076 / 0.242 ms, about 7x and close to linear in ef); recall() is
+fitted through those three points.
 """
 import math
 from figkit import Fig, BLUE, GREEN, AMBER, RED, FAINT, MUTED, INK, BORD, LABEL, SMALL, TINY
@@ -21,7 +22,7 @@ EF_MAX = 250
 
 
 def recall(ef):
-    return 0.955 - 0.56 * math.exp(-(ef - K) / 30)
+    return 0.98 - 0.62 * math.exp(-(ef - K) / 37)   # 0.36 / 0.77 / 0.976 at ef 10 / 50 / 200
 
 
 def latency(ef):           # drawn on the same 0..1 frame, roughly linear in ef
