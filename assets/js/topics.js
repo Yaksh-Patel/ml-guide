@@ -190,6 +190,15 @@ export const GROUPS = [
         file: 'topics/55-tf-keras-pytorch.html', time: 14, prereqs: ['backprop'] },
     ],
   },
+  {
+    id: 'maps', icon: 'i-g-maps', label: 'Algorithm Maps',
+    topics: [
+      { id: 'xgbflow', num: '56', title: 'XGBoost, Step by Step', blurb: 'Flowchart: gradients, split gain, leaf weights, the boosting loop', short: 'XGBoost Map',
+        file: 'topics/56-xgboost-flow.html', time: 10, prereqs: ['xgb'] },
+      { id: 'rfflow', num: '57', title: 'Random Forest, Step by Step', blurb: 'Flowchart: bootstrap, random features, greedy splits, the vote', short: 'Random Forest Map',
+        file: 'topics/57-random-forest-flow.html', time: 8, prereqs: ['rf'] },
+    ],
+  },
 ];
 
 /* ---- Derived lookups: built once, never hand-maintained ---- */

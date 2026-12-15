@@ -2,11 +2,12 @@
 
 A field guide to machine learning and data science in 55 topics — maths foundations
 through classical ML, neural networks, deep learning, NLP, the LLM era, specialised
-domains, and production. Static site, no build step, hosted on GitHub Pages.
+domains, and production — plus **Algorithm Maps**: step-by-step flowcharts of single
+algorithms (56 XGBoost, 57 Random Forest). Static site, no build step, hosted on GitHub Pages.
 
-Reading order and numbering are defined by the order of `assets/js/topics.js`. The eleven
+Reading order and numbering are defined by the order of `assets/js/topics.js`. The twelve
 groups run foundations → thinking → algorithms → engineering → networks → architectures →
-NLP → LLM era → domains → production → reference, and file names carry the same number as
+NLP → LLM era → domains → production → reference → algorithm maps, and file names carry the same number as
 the topic's position.
 
 **Live:** https://yaksh-patel.github.io/ml-guide/
@@ -83,6 +84,7 @@ runtime that then installed numpy and scikit-learn through micropip. Now:
 | Prism | a topic containing `language-*` code is opened |
 | CodeMirror | a topic containing `.code-runner` is opened |
 | Pyodide | you press **Run** — never before |
+| `assets/js/flow.js` | a topic containing a `.flow` (Algorithm Maps) is opened |
 
 Python packages are loaded on demand too, from the runner's `data-packages` attribute
 (default `numpy`). Every run used to install **scikit-learn via micropip** — by far the
@@ -257,6 +259,33 @@ topic file**: CI runs `build.py --verify`, which fails when the two differ.
   the page and duplicate ids (37 topics once shared `#ah`) make arrowheads vanish.
 - **Phones:** a figure drawn below 85% of its design size gets an expand button that opens it
   full-screen, pannable and pinch-zoomable; the real SVG moves there and back.
+
+### Algorithm maps (flowcharts)
+
+The *Algorithm Maps* group holds one big flowchart per page. A map is **HTML, not an SVG
+figure**: every box is a real element (selectable text, KaTeX maths), and
+`assets/js/flow.js` draws all the arrows in one SVG layer from the boxes' measured
+positions. A ResizeObserver redraws whenever anything moves (resize, browser zoom, maths
+or fonts arriving), so an arrow cannot come loose from its box at any zoom.
+
+- **Zoom:** the bar above each map has −, %, +, Fit (whole chart on screen) and Full
+  screen (Esc leaves). The canvas is laid out at its natural width (at least 600px, or
+  `data-min` on the `.flow`) and scaled with a transform, so text is re-rendered, never
+  stretched. Narrower than that (phones), it starts fitted to the width. ⌘/Ctrl + wheel and
+  trackpad pinch zoom around the pointer; dragging the background pans with a mouse.
+- **Markup:** `.fl-stack` (vertical, arrows go in its gaps), `.fl-loop` + `.fl-loop-h`
+  (loop with side gutters for loop-back rails; loops nest), `.fl-zone` + `.fl-zone-h`
+  (a band that groups steps), `.fl-branches` (two columns under a gate), `.fl-row` of
+  `.fl-lane` / `.fl-lane-main` (parallel lanes). Boxes: `.fl-node`, `.fl-node.fl-term`
+  (start/end), `.fl-node.fl-mini`, `.fl-gate` (decision hexagon), `.fl-note`; inside them
+  `.fl-k` kicker, `.fl-t` title, `.fl-b` body, `.fl-f` formula, `.fl-ex` worked numbers,
+  `.fl-tag` pill. `data-tone` = blue / green / amber / purple / red / cyan on any of them.
+- **Edges** are declared, never drawn: `<div class="fl-edges" hidden><i data-e="from to"
+  data-route="v|side|rail" data-rail="loop-id" data-side="l|r" data-label="Yes"
+  data-tone="amber" data-dash="1"></i></div>`. `v` goes bottom → top with an elbow (fan-outs
+  turn near the source, fan-ins near the target); `side` leaves a gate's point; `rail` runs
+  in a loop's gutter and enters the target's side (one rail per gutter per loop).
+  Ids are page-unique (prefix them: `xg-`, `rf-`).
 
 ### A note on diagram colours
 

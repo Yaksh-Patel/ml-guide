@@ -1143,6 +1143,149 @@ body.fig-open { overflow: hidden; }
 
 hr.div { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
 
+/* ── Algorithm maps: HTML flowcharts (flow.js) ───────────────────────
+   Nodes are HTML (real text, KaTeX maths); flow.js measures them and
+   draws every arrow in one SVG layer (.flow-edges), and scales the
+   canvas for zoom. Tones: data-tone on a node, loop, zone, lane or edge
+   sets --t / --t-bg / --t-bd. README → Algorithm maps. */
+.flow, .flow [data-tone], .flow-edges .fe { --t: var(--text3); --t-bg: var(--bg3); --t-bd: var(--border2); }
+.flow [data-tone="blue"],   .flow-edges [data-tone="blue"]   { --t: var(--blue);   --t-bg: var(--blue-bg);   --t-bd: var(--blue-bd); }
+.flow [data-tone="green"],  .flow-edges [data-tone="green"]  { --t: var(--green);  --t-bg: var(--green-bg);  --t-bd: var(--green-bd); }
+.flow [data-tone="amber"],  .flow-edges [data-tone="amber"]  { --t: var(--amber);  --t-bg: var(--amber-bg);  --t-bd: var(--amber-bd); }
+.flow [data-tone="purple"], .flow-edges [data-tone="purple"] { --t: var(--purple); --t-bg: var(--purple-bg); --t-bd: var(--purple-bd); }
+.flow [data-tone="red"],    .flow-edges [data-tone="red"]    { --t: var(--red);    --t-bg: var(--red-bg);    --t-bd: var(--red-bd); }
+.flow [data-tone="cyan"],   .flow-edges [data-tone="cyan"]   { --t: var(--cyan);   --t-bg: var(--cyan-bg);   --t-bd: var(--cyan-bd); }
+/* An untoned box is neutral rather than taking its loop's colour; gates default to cyan. */
+.flow :is(.fl-node, .fl-loop, .fl-zone, .fl-lane, .fl-note):not([data-tone]) { --t: var(--text3); --t-bg: var(--bg3); --t-bd: var(--border2); }
+.flow .fl-gate:not([data-tone]) { --t: var(--cyan); --t-bg: var(--cyan-bg); --t-bd: var(--cyan-bd); }
+
+#topic-container > .section:not(#sec-home) > .card > .flow { max-width: none; margin-block: 28px !important; }
+.flow {
+  position: relative; display: flex; flex-direction: column;
+  border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+  background: radial-gradient(var(--mesh) 1px, transparent 1.2px) 0 0 / 18px 18px, var(--bg2);
+  box-shadow: var(--panel-hi);
+}
+.flow-bar {
+  display: flex; align-items: center; gap: 4px; padding: 7px 10px;
+  border-bottom: 1px solid var(--border); background: var(--surface);
+}
+.flow-hint { margin-right: auto; font-family: var(--font-mono); font-size: var(--fs-label); color: var(--text3); }
+.flow-btn {
+  height: 30px; min-width: 30px; padding: 0 7px; display: grid; place-items: center;
+  border-radius: 7px; background: var(--bg3); border: 1px solid var(--border); color: var(--text2);
+  font-family: var(--font-mono); font-size: var(--fs-label);
+  transition: color .14s var(--ease), border-color .14s var(--ease), transform .14s var(--ease);
+}
+.flow-btn:hover { color: var(--text); border-color: var(--border2); }
+.flow-btn:active { transform: scale(.94); }
+.flow-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.flow-pct { min-width: 54px; font-variant-numeric: tabular-nums; }
+.flow-view { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; outline: none; }
+.flow-view:focus-visible { box-shadow: inset 0 0 0 2px var(--grp-bd); }
+.flow-view.flow-wide { cursor: grab; }
+.flow-view.flow-panning { cursor: grabbing; user-select: none; }
+.flow-sizer { position: relative; margin-inline: auto; }
+.flow-canvas {
+  position: absolute; top: 0; left: 0; transform-origin: 0 0;
+  padding: 28px 22px 34px; font-size: var(--fs-small); line-height: 1.5; color: var(--text);
+}
+.flow-edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; z-index: 1; }
+
+/* Full screen: the chart fills the window; Esc or the button leaves. */
+.flow.flow-max { position: fixed; inset: 0; z-index: 400; border: 0; border-radius: 0; margin: 0 !important; }
+.flow.flow-max .flow-view { flex: 1; overflow: auto; }
+body.flow-open { overflow: hidden; }
+
+/* Arrows */
+.fe-line { fill: none; stroke: var(--t); stroke-width: 1.6; }
+.fe .fe-head { fill: var(--t); }
+.fe:not([data-tone]) { --t: var(--text3); }
+.fe[data-tone] .fe-line { stroke-width: 2.2; }
+.fe-dash .fe-line { stroke-dasharray: 5 4; }
+.fe-label rect { fill: var(--surface); stroke: var(--t); stroke-width: 1; }
+.fe-label text { fill: var(--t); font-family: var(--font-mono); font-size: 11px; font-weight: 500; }
+
+/* Layout */
+.fl-stack { display: flex; flex-direction: column; align-items: center; gap: 40px; width: 100%; min-width: 0; }
+.fl-branches { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; width: 100%; align-items: start; }
+.fl-row { display: flex; gap: 12px; width: 100%; align-items: stretch; }
+.fl-loop, .fl-zone, .fl-lane { width: 100%; min-width: 0; }
+.fl-loop {
+  --gut: 44px;
+  border: 1.5px solid var(--t-bd); border-radius: 16px; padding: 0 var(--gut) 26px;
+  background: color-mix(in srgb, var(--t-bg) 70%, transparent);
+}
+.fl-loop .fl-loop { --gut: 40px; }
+/* Headers are pills over the arrow layer, so an arrow passing through a
+   container's top runs behind its name instead of across it. */
+.fl-loop-h, .fl-zone-h, .fl-lane-h {
+  position: relative; z-index: 2; width: fit-content; max-width: 100%; margin: 10px auto 14px;
+  padding: 2px 10px; border-radius: 999px; border: 1px solid var(--t-bd); background: var(--surface);
+  font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 600; letter-spacing: .05em;
+  text-transform: uppercase; color: var(--t); text-align: center;
+}
+.fl-zone { border: 1px dashed var(--t-bd); border-radius: 12px; padding: 0 14px 18px; background: var(--t-bg); }
+.fl-zone-h { margin: 8px auto 12px; }
+.fl-lane-h { margin: 8px auto 12px; padding-inline: 8px; }
+.fl-lane { flex: 1 1 0; border: 1px solid var(--t-bd); border-radius: 14px; padding: 0 8px 14px; background: var(--t-bg); }
+.fl-lane-main { flex: 6 1 0; padding-inline: 12px; }
+.fl-lane .fl-stack { gap: 30px; }
+/* A slim lane runs the whole height of the main one: its last step sits at
+   the bottom, level with the main lane's end, so the lanes read as parallel. */
+.fl-lane { display: flex; flex-direction: column; }
+.fl-lane > .fl-stack { flex: 1; }
+.fl-lane:not(.fl-lane-main) > .fl-stack > :last-child:not(:first-child) { margin-top: auto; }
+
+/* Nodes */
+.fl-node, .fl-gate, .fl-note { position: relative; z-index: 2; width: 100%; max-width: 460px; min-width: 0; }
+.fl-node {
+  background: var(--surface); border: 1px solid var(--border2); border-left: 3px solid var(--t);
+  border-radius: 10px; padding: 11px 15px 12px; box-shadow: 0 1px 2px var(--shadow);
+}
+.fl-node.fl-term {
+  max-width: 380px; text-align: center; border-radius: 26px; padding: 12px 26px;
+  border: 1.5px solid var(--t); background: linear-gradient(var(--t-bg), var(--t-bg)), var(--surface);
+}
+.fl-node.fl-mini { padding: 8px 9px; border-left-width: 2px; font-size: var(--fs-meta); }
+.fl-mini .fl-t { font-size: var(--fs-caption); }
+.fl-gate { max-width: 440px; padding: 14px 42px; text-align: center; isolation: isolate; }
+.fl-gate::before, .fl-gate::after {
+  content: ''; position: absolute; z-index: -1;
+  clip-path: polygon(24px 0, calc(100% - 24px) 0, 100% 50%, calc(100% - 24px) 100%, 24px 100%, 0 50%);
+}
+.fl-gate::before { inset: 0; background: var(--t); }
+.fl-gate::after { inset: 1.5px; background: linear-gradient(var(--t-bg), var(--t-bg)), var(--surface);
+  clip-path: polygon(23.2px 0, calc(100% - 23.2px) 0, 100% 50%, calc(100% - 23.2px) 100%, 23.2px 100%, 0 50%); }
+.fl-note {
+  border: 1px dashed var(--border2); border-radius: 8px; padding: 8px 12px;
+  font-size: var(--fs-meta); color: var(--text2); background: var(--surface);
+}
+.fl-k {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 3px;
+  font-family: var(--font-mono); font-size: var(--fs-label); letter-spacing: .04em; text-transform: uppercase; color: var(--t);
+}
+.fl-term .fl-k, .fl-gate .fl-k { justify-content: center; }
+.fl-t { font-family: var(--font-display); font-weight: 600; font-size: 15px; line-height: 1.35; color: var(--text); }
+.fl-b { margin-top: 4px; font-size: var(--fs-caption); color: var(--text2); }
+.fl-f {
+  margin-top: 8px; padding: 7px 10px; border-radius: 6px; background: var(--bg3);
+  text-align: center; overflow-x: auto; overflow-y: hidden; font-size: var(--fs-small); color: var(--text);
+}
+.fl-f .katex-display { margin: 0; }
+.fl-ex { margin-top: 9px; padding-top: 7px; border-top: 1px dashed var(--border2); font-size: var(--fs-meta); color: var(--text2); }
+.fl-ex b { font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text3); margin-right: 5px; }
+.fl-tag {
+  display: inline-block; padding: 0 7px; border-radius: 999px; border: 1px solid var(--t-bd);
+  background: var(--t-bg); color: var(--t); font-family: var(--font-mono); font-size: var(--fs-label);
+  font-weight: 500; letter-spacing: 0; text-transform: none; line-height: 1.6; vertical-align: 1px;
+}
+@media (max-width: 560px) {
+  #topic-container > .section:not(#sec-home) > .card > .flow { margin-inline: -16px !important; border-inline: 0; border-radius: 0; }
+  .flow-hint { display: none; }
+  .flow-bar { justify-content: flex-end; }
+}
+
 /* ═══ 6. CODE RUNNERS ═════════════════════════════════════ */
 /* The single source of runner styles. prism-theme.css used to restyle these
    too, and because it loads lazily (after this file) runners looked different

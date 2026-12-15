@@ -1017,6 +1017,8 @@ function enhance(section, html) {
   scrollHints(section);
   requestAnimationFrame(() => markSmallFigures(section));
   if (section.querySelector('.code-runner')) initRunners(section);
+  // Algorithm maps: arrows and zoom for HTML flowcharts (flow.js, loaded only here)
+  if (section.querySelector('.flow')) import('./flow.js').then(m => m.initFlows(section)).catch(() => {});
 }
 
 /* Tables (UI critique items 2 and 10). Each .tbl goes into a .tbl-wrap that

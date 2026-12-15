@@ -51,7 +51,7 @@ const opt = (name, dflt) => {
 };
 const SHOTS = opt('shots', null);
 const EXPECT_FAIL = new Set((opt('expect-fail', '') || '').split(',').filter(Boolean));
-const PAGES = (opt('pages', 'home,linalg,biasvar,confusion,dtree,attention,rag,mlops')).split(',');
+const PAGES = (opt('pages', 'home,linalg,biasvar,confusion,dtree,attention,rag,mlops,xgbflow,rfflow')).split(',');
 const WIDTHS = (opt('widths', '390,768,1280,1440,1728,2560')).split(',').map(Number);
 const THEMES = ['light', 'dark'];
 const SIDEBAR = opt('sidebar', 'open');

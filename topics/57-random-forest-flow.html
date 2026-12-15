@@ -1,0 +1,250 @@
+<section class="section" id="sec-rfflow">
+<div class="sec-title">Random Forest, Step by Step</div>
+<div class="sec-desc">The whole training and prediction pipeline of a Random Forest classifier on one map: from the raw table, through B independent trees and the node-split loop inside each one, to the vote that produces a class. The theory of why it works lives in <a href="#rf">Random Forest</a>; the single split it repeats lives in <a href="#dtree">Decision Trees</a>.</div>
+
+<div class="card cb"><div class="card-title">How to read this map</div>
+<div class="card-body">Read top to bottom. The dataset fans out into side-by-side lanes, one per tree: Tree 1 is drawn in full, and the slim lanes beside it stand for Trees 2 to B, which repeat the same steps with their own random draws and never talk to each other. Inside Tree 1 the blue box is the node-split loop; the arrow running up its right edge is the loop-back to the next open node. Within the loop, the purple band holds the only random step (which features a node may look at) and the amber band holds the greedy search, which is fully deterministic once that draw is made. Green marks outputs. The dashed arrow carries out-of-bag rows to a side check. Each node's small print is a worked number you can verify by hand. Use the zoom controls, or Fit, to see the whole chart.</div></div>
+
+<div class="card ca"><div class="card-title">The map</div>
+<div class="flow" data-min="980" aria-label="Flowchart: Random Forest training and prediction, from bootstrap samples and the node-split loop to the forest vote">
+  <div class="fl-stack">
+
+    <div class="fl-node fl-term" id="rf-data">
+      <div class="fl-k">Start</div>
+      <div class="fl-t">Original dataset</div>
+      <div class="fl-b">$N$ rows, $p$ features, binary labels $y \in \{0, 1\}$.</div>
+      <div class="fl-b">Split into B independent trees. Trees 2 to B repeat Tree 1's steps in parallel, each with its own random draws.</div>
+      <div class="fl-ex"><b>Running example</b> $N = 1000$ rows, $p = 16$ features.</div>
+    </div>
+
+    <div class="fl-row">
+
+      <div class="fl-lane fl-lane-main" id="rf-lane1">
+        <div class="fl-lane-h">Tree 1 · full pipeline</div>
+        <div class="fl-stack">
+
+          <div class="fl-node" id="rf-boot" data-tone="blue">
+            <div class="fl-k">Step 1 · Bootstrap <span class="fl-tag" data-tone="purple">random</span></div>
+            <div class="fl-t">Draw N rows with replacement</div>
+            <div class="fl-b">Some rows appear twice or more; about 37% are never drawn. Those are Tree 1's out-of-bag (OOB) rows.</div>
+            <div class="fl-f">$P(\text{row never drawn}) = \left(1 - \frac{1}{N}\right)^{N} \to e^{-1}$</div>
+            <div class="fl-ex"><b>Example</b> $N = 1000$: $(1 - 1/1000)^{1000} = 0.3677$, close to the limit $e^{-1} = 0.3679$. About 368 rows are OOB and 632 distinct rows are in the bag.</div>
+          </div>
+
+          <div class="fl-node" id="rf-queue">
+            <div class="fl-k">Initialise</div>
+            <div class="fl-t">Open-node queue = { root }</div>
+            <div class="fl-b">The root holds all N bootstrap rows, duplicates included.</div>
+          </div>
+
+          <div class="fl-loop" id="rf-loop" data-tone="blue">
+            <div class="fl-loop-h">Node-split loop · per open node</div>
+            <div class="fl-stack">
+
+              <div class="fl-zone" data-tone="purple">
+                <div class="fl-zone-h">Random · feature filter</div>
+                <div class="fl-stack">
+                  <div class="fl-node" id="rf-feat" data-tone="purple">
+                    <div class="fl-k">Step 2 · Feature subsample <span class="fl-tag" data-tone="purple">random</span></div>
+                    <div class="fl-t">Pick k = √p candidate features</div>
+                    <div class="fl-b">Drawn without replacement. The other $p - k$ features are invisible at this node.</div>
+                    <div class="fl-f">$k = \sqrt{p}$</div>
+                    <div class="fl-ex"><b>Example</b> $p = 16$, so $k = \sqrt{16} = 4$. Any one feature is on offer at 25% of nodes (4 of 16).</div>
+                  </div>
+                  <div class="fl-note"><b>Fresh draw at every node, not once per tree.</b> Two sibling nodes almost never see the same 4 features: there are 1,820 possible subsets.</div>
+                </div>
+              </div>
+
+              <div class="fl-zone" data-tone="amber">
+                <div class="fl-zone-h">Greedy · deterministic search</div>
+                <div class="fl-stack">
+                  <div class="fl-node" id="rf-thr" data-tone="amber">
+                    <div class="fl-k">Step 3 · Thresholds <span class="fl-tag" data-tone="amber">greedy</span></div>
+                    <div class="fl-t">Midpoints between sorted unique values</div>
+                    <div class="fl-b">For each of the k features, sort this node's unique values; every midpoint is one candidate threshold.</div>
+                    <div class="fl-ex"><b>Example</b> values 2, 3, 3, 5, 8 give unique 2, 3, 5, 8 and thresholds 2.5, 4, 6.5.</div>
+                  </div>
+                  <div class="fl-node" id="rf-imp" data-tone="amber">
+                    <div class="fl-k">Step 4 · Impurity search <span class="fl-tag" data-tone="amber">greedy</span></div>
+                    <div class="fl-t">Score every (feature, threshold), keep the largest drop</div>
+                    <div class="fl-f">$G = 1 - \sum_c p_c^2$</div>
+                    <div class="fl-f">$$\Delta = G_{\text{parent}} - \frac{n_L}{n} G_L - \frac{n_R}{n} G_R$$</div>
+                    <div class="fl-b">Entropy can replace Gini; the search is the same.</div>
+                    <div class="fl-ex"><b>Example</b> parent 6 pos / 4 neg: $G = 1 - 0.6^2 - 0.4^2 = 0.48$. Left 5/1: $G_L = 0.278$. Right 1/3: $G_R = 0.375$. So $\Delta = 0.48 - 0.6(0.278) - 0.4(0.375) = 0.163$.</div>
+                  </div>
+                  <div class="fl-node" id="rf-split" data-tone="amber">
+                    <div class="fl-k">Step 5 · Execute split</div>
+                    <div class="fl-t">Partition the node's rows</div>
+                    <div class="fl-b">$x_j \le t$ goes to the left child, $x_j &gt; t$ to the right. Each child is checked at the gate.</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="fl-gate" id="rf-gate">
+                <div class="fl-t">Child pure, or max_depth reached?</div>
+                <div class="fl-b">Asked of each new child separately.</div>
+              </div>
+
+              <div class="fl-branches">
+                <div class="fl-stack">
+                  <div class="fl-node fl-mini" id="rf-yes" data-tone="green">
+                    <div class="fl-t">Close the child as a leaf</div>
+                    <div class="fl-b">The loop goes on while any open node remains.</div>
+                  </div>
+                </div>
+                <div class="fl-stack">
+                  <div class="fl-node fl-mini" id="rf-no" data-tone="blue">
+                    <div class="fl-t">Child joins the open-node queue</div>
+                    <div class="fl-b">Splittable rows and depth left.</div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <div class="fl-node" id="rf-leaf" data-tone="blue">
+            <div class="fl-k">Step 6 · Leaf assignment</div>
+            <div class="fl-t">Each leaf stores its vote and its proportion</div>
+            <div class="fl-b">Majority class of its training rows (0 or 1), and the share of class 1, $\hat p$. Duplicated bootstrap rows count once per copy.</div>
+            <div class="fl-ex"><b>Example</b> a leaf with 5 pos / 1 neg votes 1 with $\hat p = 5/6 = 0.83$.</div>
+          </div>
+
+        </div>
+      </div>
+
+      <div class="fl-lane" id="rf-lane2">
+        <div class="fl-lane-h">Tree 2</div>
+        <div class="fl-stack">
+          <div class="fl-node fl-mini" id="rf-t2a">Own bootstrap</div>
+          <div class="fl-node fl-mini" id="rf-t2b">Same loop, own feature draws</div>
+          <div class="fl-node fl-mini" id="rf-t2c">Its leaves</div>
+        </div>
+      </div>
+
+      <div class="fl-lane" id="rf-lane3">
+        <div class="fl-lane-h">Tree 3</div>
+        <div class="fl-stack">
+          <div class="fl-node fl-mini" id="rf-t3a">Own bootstrap</div>
+          <div class="fl-node fl-mini" id="rf-t3b">Same loop, own feature draws</div>
+          <div class="fl-node fl-mini" id="rf-t3c">Its leaves</div>
+        </div>
+      </div>
+
+      <div class="fl-lane" id="rf-lanedots">
+        <div class="fl-lane-h">⋯</div>
+        <div class="fl-stack">
+          <div class="fl-node fl-mini" id="rf-tdots">More trees, same steps</div>
+        </div>
+      </div>
+
+      <div class="fl-lane" id="rf-laneB">
+        <div class="fl-lane-h">Tree B</div>
+        <div class="fl-stack">
+          <div class="fl-node fl-mini" id="rf-tBa">Own bootstrap</div>
+          <div class="fl-node fl-mini" id="rf-tBb">Same loop, own feature draws</div>
+          <div class="fl-node fl-mini" id="rf-tBc">Its leaves</div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="fl-node" id="rf-agg" data-tone="blue">
+      <div class="fl-k">Step 7 · Merge</div>
+      <div class="fl-t">Forest = B trees + one combining rule</div>
+      <div class="fl-b">Soft vote: average the B leaf proportions. Hard vote: count the B leaf classes.</div>
+    </div>
+
+    <div class="fl-branches">
+      <div class="fl-stack">
+        <div class="fl-node" id="rf-px">
+          <div class="fl-k">Predict · new row</div>
+          <div class="fl-t">x drops down every tree</div>
+          <div class="fl-b">Each tree routes x to exactly one leaf and returns that leaf's class and $\hat p_b$.</div>
+        </div>
+        <div class="fl-node" id="rf-pvote" data-tone="blue">
+          <div class="fl-k">Predict · aggregate</div>
+          <div class="fl-t">Average the B proportions (or count votes)</div>
+          <div class="fl-f">$\bar p = \frac{1}{B} \sum_{b=1}^{B} \hat p_b$</div>
+          <div class="fl-ex"><b>Example</b> $B = 5$ trees return $\hat p_b$ = 0.9, 0.6, 0.4, 0.7, 0.3. Soft: mean 0.58, above 0.5, so class 1. Hard: 3 of 5 trees vote 1, so class 1.</div>
+        </div>
+        <div class="fl-node fl-term" id="rf-end" data-tone="green">
+          <div class="fl-k">End</div>
+          <div class="fl-t">Final Random Forest class prediction</div>
+          <div class="fl-b">$\hat y = 1$ if $\bar p &gt; 0.5$, else 0.</div>
+        </div>
+      </div>
+      <div class="fl-stack">
+        <div class="fl-node fl-mini" id="rf-oob">
+          <div class="fl-k">Side check · OOB score</div>
+          <div class="fl-t">Grade each training row on the trees that never saw it</div>
+          <div class="fl-b">About 37% of the B trees per row: a free held-out estimate, slightly pessimistic.</div>
+          <div class="fl-ex"><b>Example</b> $B = 500$: about $500 \times 0.368 \approx 184$ trees per row.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <div class="fl-edges" hidden>
+    <i data-e="rf-data rf-lane1"></i>
+    <i data-e="rf-data rf-lane2"></i>
+    <i data-e="rf-data rf-lane3"></i>
+    <i data-e="rf-data rf-lanedots"></i>
+    <i data-e="rf-data rf-laneB"></i>
+
+    <i data-e="rf-boot rf-queue"></i>
+    <i data-e="rf-queue rf-feat" data-label="take an open node"></i>
+    <i data-e="rf-feat rf-thr" data-label="k features"></i>
+    <i data-e="rf-thr rf-imp"></i>
+    <i data-e="rf-imp rf-split"></i>
+    <i data-e="rf-split rf-gate"></i>
+    <i data-e="rf-gate rf-yes" data-route="side" data-label="Yes"></i>
+    <i data-e="rf-gate rf-no" data-route="side" data-label="No"></i>
+    <i data-e="rf-no rf-feat" data-route="rail" data-rail="rf-loop" data-side="r" data-label="next open node" data-tone="blue"></i>
+    <i data-e="rf-yes rf-leaf" data-label="queue empty"></i>
+
+    <i data-e="rf-t2a rf-t2b"></i>
+    <i data-e="rf-t2b rf-t2c"></i>
+    <i data-e="rf-t3a rf-t3b"></i>
+    <i data-e="rf-t3b rf-t3c"></i>
+    <i data-e="rf-tBa rf-tBb"></i>
+    <i data-e="rf-tBb rf-tBc"></i>
+
+    <i data-e="rf-lane1 rf-agg"></i>
+    <i data-e="rf-lane2 rf-agg"></i>
+    <i data-e="rf-lane3 rf-agg"></i>
+    <i data-e="rf-lanedots rf-agg"></i>
+    <i data-e="rf-laneB rf-agg"></i>
+
+    <i data-e="rf-agg rf-px"></i>
+    <i data-e="rf-agg rf-oob" data-dash="1" data-label="OOB rows only"></i>
+    <i data-e="rf-px rf-pvote"></i>
+    <i data-e="rf-pvote rf-end"></i>
+  </div>
+</div></div>
+
+<div class="card cp"><div class="card-title">Two sources of randomness, one greedy search</div>
+<div class="card-body">Every step on the map is either a random draw or a deterministic choice made after the draw. Keeping the two apart is what makes the algorithm easy to reason about: the randomness decorrelates the trees, and the greedy part is an ordinary <a href="#dtree">decision tree</a> working inside whatever it was dealt.</div>
+<table class="tbl">
+<tr><th>Step</th><th>Random or greedy</th><th>How often</th><th>What it changes</th></tr>
+<tr><td><strong>Bootstrap rows</strong></td><td>random</td><td>once per tree</td><td>which rows, and how many copies of each, the tree trains on; fixes its OOB set</td></tr>
+<tr><td><strong>Feature subset</strong></td><td>random</td><td>at every node</td><td>which k of the p features the node may split on</td></tr>
+<tr><td><strong>Thresholds and impurity search</strong></td><td>greedy, deterministic given the two draws above</td><td>at every node</td><td>the single best (feature, threshold) among the candidates; never revisited</td></tr>
+<tr><td><strong>Leaf assignment</strong></td><td>deterministic</td><td>once per leaf</td><td>the class and proportion the leaf returns</td></tr>
+<tr><td><strong>Aggregation</strong></td><td>deterministic</td><td>once per prediction</td><td>the average (or vote count) over all B trees</td></tr>
+</table>
+<div class="card-body">Fix the random seed and the whole forest is reproducible, because both draws come from it and everything else follows. Remove the feature draw (all p features at every node) and what remains is plain bagging: the trees keep seizing the same dominant feature, stay correlated, and the variance floor $\rho\sigma^2$ from <a href="#rf">Random Forest</a> stays high.</div></div>
+
+<div class="card cc"><div class="card-title">What scikit-learn actually does</div>
+<div class="card-body">The map follows the textbook algorithm. The reference implementation differs in a few places worth knowing before an interview or a debugging session.</div>
+<ul class="bul">
+<li><strong>Soft vote, not hard vote.</strong> <code>RandomForestClassifier.predict_proba</code> is the mean of the trees' predicted class probabilities, and <code>predict</code> takes the class with the highest mean. Breiman's 2001 paper instead had each tree cast one vote for a class. The two agree when leaves are pure, which is the usual case for fully grown trees ($\hat p_b$ is then 0 or 1), and can disagree when leaves are mixed: trees returning 0.55, 0.55, 0.55, 0, 0 give a hard vote of 3 to 2 for class 1 but a mean of 0.33, so sklearn predicts class 0</li>
+<li><strong>The stopping gate has more conditions.</strong> With the default <code>max_depth=None</code>, nodes are expanded until leaves are pure or hold fewer than <code>min_samples_split</code> rows (default 2). <code>min_samples_leaf</code> (default 1) also rejects any candidate split that would leave a child too small, and <code>min_impurity_decrease</code> and <code>max_leaf_nodes</code> can stop growth earlier</li>
+<li><strong>max_features defaults.</strong> The classifier's default is <code>'sqrt'</code>, the √p on the map. The regressor's default is <code>1.0</code>, every feature at every split, which makes it bagged regression trees unless you change it. The p/3 rule for regression comes from Breiman and Cutler's reference code (the R randomForest default); Breiman's 2001 paper itself experimented with very small subsets</li>
+<li><strong>The feature draw can stretch.</strong> If every one of the k drawn features is constant at a node, sklearn keeps drawing past k until it finds a feature with a valid split. The documented rule is that the search does not stop until at least one valid partition is found</li>
+<li><strong>Thresholds are exact midpoints.</strong> The default splitter sorts the node's values and tries the midpoint between each pair of consecutive distinct values, as on the map. Histogram-based models (<code>HistGradientBoostingClassifier</code>, LightGBM) bin features first and only try bin edges</li>
+<li><strong>Bootstrap as weights.</strong> sklearn does not copy duplicated rows. It counts how many times each row was drawn and uses the count as a sample weight, which gives the same impurities and leaf proportions as physical duplicates</li>
+</ul>
+<div class="box warn"><div class="bl">the gate is per child, the loop is per tree</div>
+<p>A common misreading of this algorithm is that a tree stops when one node turns pure. The gate is asked of each new child separately, so one branch can close as a leaf while its sibling keeps splitting for many more levels. A tree is finished only when the open-node queue is empty, and the forest is finished only when all B trees are.</p></div></div>
+</section>

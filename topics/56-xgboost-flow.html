@@ -1,0 +1,193 @@
+<section class="section" id="sec-xgbflow">
+<div class="sec-title">XGBoost, Step by Step</div>
+<div class="sec-desc">One XGBoost binary classifier, from raw rows to a 0/1 prediction, as a single flowchart. Two loops do the work: an outer loop that adds one tree at a time and refreshes every row's gradient after each, and an inner loop that grows each tree greedily, one node at a time. The derivations behind the formulas are in <a href="#xgb">XGBoost — Deep Dive</a> and <a href="#boosting">Gradient Boosting</a>.</div>
+
+<div class="card cb"><div class="card-title">How to read this map</div>
+<div class="card-body">Read top to bottom. The <strong>amber</strong> box is the outer boosting loop: it runs once per tree, and its loop-back arrow on the left is the feedback that makes boosting sequential (new probabilities, so new gradients and Hessians). The <strong>blue</strong> box nested inside it is the inner loop that builds one tree; its loop-back on the right returns to the next open node. Hexagons are decisions. The small grey footnotes are worked numbers you can check by hand: they follow one example through the whole map, with λ = 1, γ = 0 and η = 0.3. The green band at the bottom is prediction on a new row, after training has finished.</div></div>
+
+<div class="card ca"><div class="card-title">The map</div>
+<div class="flow" aria-label="Flowchart: XGBoost binary classifier, training loop and prediction">
+  <div class="fl-stack">
+
+    <div class="fl-node fl-term" id="xg-start">
+      <div class="fl-t">Original dataset</div>
+      <div class="fl-b">N rows, p features, binary labels $y_i \in \{0, 1\}$</div>
+    </div>
+
+    <div class="fl-node" id="xg-init">
+      <div class="fl-k">Step 1 · Initialise</div>
+      <div class="fl-t">Same starting score for every row</div>
+      <div class="fl-f">$$z_i^{(0)} = 0, \qquad p_i^{(0)} = \frac{1}{1 + e^{0}} = 0.5$$</div>
+      <div class="fl-b">z is the log-odds score, p its probability.</div>
+    </div>
+
+    <div class="fl-loop" id="xg-outer" data-tone="amber">
+      <div class="fl-loop-h">Outer boosting loop · t = 1 … T · sequential</div>
+      <div class="fl-stack">
+
+        <div class="fl-node" id="xg-grad" data-tone="amber">
+          <div class="fl-k">Step 2 · Loss derivatives</div>
+          <div class="fl-t">Gradient and Hessian for every row</div>
+          <div class="fl-f">$$g_i = p_i^{(t-1)} - y_i \qquad h_i = p_i^{(t-1)}\big(1 - p_i^{(t-1)}\big)$$</div>
+          <div class="fl-b">Derivatives of the log loss with respect to $z_i$, at the previous round's probabilities.</div>
+          <div class="fl-ex"><b>Example</b> at t = 1 every p = 0.5, so g = −0.5 for y = 1, g = +0.5 for y = 0, and h = 0.25 for every row.</div>
+        </div>
+
+        <div class="fl-node" id="xg-seed">
+          <div class="fl-k">Step 3 · New tree</div>
+          <div class="fl-t">Tree t starts as one root node</div>
+          <div class="fl-b">The root holds all N rows. Open-node queue = [root].</div>
+        </div>
+
+        <div class="fl-loop" id="xg-inner" data-tone="blue">
+          <div class="fl-loop-h">Inner loop · grow tree t · one open node at a time</div>
+          <div class="fl-stack">
+
+            <div class="fl-node" id="xg-stats" data-tone="blue">
+              <div class="fl-k">Step 4 · Node stats</div>
+              <div class="fl-t">Take the next open node, sum its rows</div>
+              <div class="fl-f">$$G = \sum_{i \in \text{node}} g_i \qquad H = \sum_{i \in \text{node}} h_i$$</div>
+            </div>
+
+            <div class="fl-node" id="xg-search" data-tone="blue">
+              <div class="fl-k">Step 5 · Threshold search <span class="fl-tag" data-tone="purple">sampled features</span></div>
+              <div class="fl-t">Score every candidate split</div>
+              <div class="fl-b">For each allowed feature, each candidate threshold (midpoint, or histogram bin edge) splits the node's rows into L and R:</div>
+              <div class="fl-f">$$\text{Gain} = \frac{1}{2}\left[\frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R + \lambda} - \frac{(G_L + G_R)^2}{H_L + H_R + \lambda}\right] - \gamma$$</div>
+              <div class="fl-ex"><b>Example</b> a root with 4 positives and 4 negatives at t = 1 has G = 0, H = 2. A split into 3+/1− and 1+/3− gives G<sub>L</sub> = −1, H<sub>L</sub> = 1, G<sub>R</sub> = +1, H<sub>R</sub> = 1, so Gain = ½[1/2 + 1/2 − 0/3] − 0 = 0.5. With γ = 1 the same split scores −0.5.</div>
+            </div>
+
+            <div class="fl-gate" id="xg-gate-split">
+              <div class="fl-t">Best Gain &gt; 0 and depth &lt; max_depth?</div>
+            </div>
+
+            <div class="fl-branches">
+              <div class="fl-stack">
+                <div class="fl-node" id="xg-leaf">
+                  <div class="fl-k">No</div>
+                  <div class="fl-t">Make this node a leaf</div>
+                  <div class="fl-b">It is never split again.</div>
+                </div>
+              </div>
+              <div class="fl-stack">
+                <div class="fl-node" id="xg-split" data-tone="blue">
+                  <div class="fl-k">Yes</div>
+                  <div class="fl-t">Split on the best (feature, threshold)</div>
+                  <div class="fl-b">Push the left and right children onto the open-node queue.</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="fl-gate" id="xg-gate-queue">
+              <div class="fl-t">Any open nodes left in the queue?</div>
+            </div>
+
+          </div>
+        </div>
+
+        <div class="fl-node" id="xg-leafw" data-tone="blue">
+          <div class="fl-k">Step 6 · Leaf weights</div>
+          <div class="fl-t">Optimal log-odds output for each leaf j</div>
+          <div class="fl-f">$$w_j^{*} = -\frac{\sum_{i \in j} g_i}{\sum_{i \in j} h_i + \lambda} = -\frac{G_j}{H_j + \lambda}$$</div>
+          <div class="fl-ex"><b>Example</b> the 3+/1− leaf: G = 3(−0.5) + 0.5 = −1.0, H = 4(0.25) = 1.0, w* = 1.0 / (1.0 + 1) = +0.5. The 1+/3− leaf gets w* = −0.5.</div>
+        </div>
+
+        <div class="fl-node" id="xg-update" data-tone="amber">
+          <div class="fl-k">Step 7 · Update every row</div>
+          <div class="fl-t">Add the shrunken tree to the running score</div>
+          <div class="fl-f">$$z_i^{(t)} = z_i^{(t-1)} + \eta\, f_t(x_i) \qquad p_i^{(t)} = \frac{1}{1 + e^{-z_i^{(t)}}}$$</div>
+          <div class="fl-b">$f_t(x_i)$ is the weight $w^{*}$ of the leaf row i lands in, so each row moves by its own leaf's weight.</div>
+          <div class="fl-ex"><b>Example</b> η = 0.3: rows in the +0.5 leaf go to z = 0.15, p = σ(0.15) ≈ 0.537; rows in the −0.5 leaf go to z = −0.15, p ≈ 0.463. At t = 2 a positive row in the first leaf has g ≈ −0.463, h ≈ 0.249.</div>
+        </div>
+
+        <div class="fl-gate" id="xg-gate-trees">
+          <div class="fl-t">Have all T trees been trained?</div>
+          <div class="fl-b">No: loop back with the new p. Yes: exit.</div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="fl-node" id="xg-model" data-tone="green">
+      <div class="fl-k">Trained model</div>
+      <div class="fl-t">Base score plus T trees with leaf weights</div>
+      <div class="fl-b">For a training row, $p_i^{(T)}$ is its final probability.</div>
+    </div>
+
+    <div class="fl-zone" data-tone="green">
+      <div class="fl-zone-h">Prediction for a new row x</div>
+      <div class="fl-stack">
+
+        <div class="fl-node" id="xg-route">
+          <div class="fl-t">Route x down all T trees</div>
+          <div class="fl-b">Each tree returns the weight of the leaf x lands in, $f_t(x)$.</div>
+        </div>
+
+        <div class="fl-node" id="xg-sum">
+          <div class="fl-t">Sum the scores, then squash</div>
+          <div class="fl-f">$$z(x) = z^{(0)} + \eta \sum_{t=1}^{T} f_t(x) \qquad p(x) = \frac{1}{1 + e^{-z(x)}}$$</div>
+          <div class="fl-ex"><b>Example</b> T = 3 trees return +0.5, +0.4, −0.2: z = 0 + 0.3 × 0.7 = 0.21, p ≈ 0.552.</div>
+        </div>
+
+        <div class="fl-node" id="xg-thr">
+          <div class="fl-t">Apply the 0.5 threshold</div>
+          <div class="fl-f">$$\hat y = \begin{cases} 1 & p(x) \geq 0.5 \\ 0 & \text{otherwise} \end{cases}$$</div>
+          <div class="fl-ex"><b>Example</b> p ≈ 0.552, so ŷ = 1.</div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="fl-node fl-term" id="xg-end" data-tone="green">
+      <div class="fl-t">Final XGBoost prediction</div>
+      <div class="fl-b">ŷ ∈ {0, 1}, with its probability p</div>
+    </div>
+
+  </div>
+  <div class="fl-edges" hidden>
+    <i data-e="xg-start xg-init"></i>
+    <i data-e="xg-init xg-grad"></i>
+    <i data-e="xg-grad xg-seed"></i>
+    <i data-e="xg-seed xg-stats"></i>
+    <i data-e="xg-stats xg-search"></i>
+    <i data-e="xg-search xg-gate-split"></i>
+    <i data-e="xg-gate-split xg-leaf" data-route="side" data-label="No"></i>
+    <i data-e="xg-gate-split xg-split" data-route="side" data-label="Yes"></i>
+    <i data-e="xg-leaf xg-gate-queue"></i>
+    <i data-e="xg-split xg-gate-queue"></i>
+    <i data-e="xg-gate-queue xg-stats" data-route="rail" data-rail="xg-inner" data-side="r" data-label="Yes · next open node" data-tone="blue"></i>
+    <i data-e="xg-gate-queue xg-leafw" data-label="No · tree t complete"></i>
+    <i data-e="xg-leafw xg-update"></i>
+    <i data-e="xg-update xg-gate-trees"></i>
+    <i data-e="xg-gate-trees xg-grad" data-route="rail" data-rail="xg-outer" data-side="l" data-label="t ← t + 1 · new g, h" data-tone="amber"></i>
+    <i data-e="xg-gate-trees xg-model" data-label="Yes"></i>
+    <i data-e="xg-model xg-route"></i>
+    <i data-e="xg-route xg-sum"></i>
+    <i data-e="xg-sum xg-thr"></i>
+    <i data-e="xg-thr xg-end"></i>
+  </div>
+</div></div>
+
+<div class="card cg"><div class="card-title">Two loops, two kinds of iteration</div>
+<div class="card-body">The two loops look alike on the map but do different jobs. Only the outer one is what makes boosting sequential: tree t + 1 cannot start until tree t has changed every row's probability, because its targets (g and h) are computed from those probabilities. The inner loop is ordinary greedy tree growing, the same shape as a CART tree with a different split score.</div>
+<table class="tbl">
+<tr><th></th><th>Outer loop (amber)</th><th>Inner loop (blue)</th></tr>
+<tr><td>Iterates over</td><td>Trees, t = 1 … T</td><td>Open nodes of the current tree</td></tr>
+<tr><td>One pass does</td><td>Fits a whole tree, then updates z and p for all N rows</td><td>Scores the splits of one node, then splits it or makes it a leaf</td></tr>
+<tr><td>Changes between passes</td><td>Every row's p, so every g and h</td><td>Which node is processed; g and h stay fixed for the whole tree</td></tr>
+<tr><td>Sequential?</td><td>Strictly: each tree needs the previous tree's output</td><td>Nodes are independent once created; the library parallelises the split search across features and threads</td></tr>
+<tr><td>Stops when</td><td>T trees are built (or early stopping on a validation set)</td><td>The queue is empty: every branch has reached a leaf</td></tr>
+</table>
+<div class="card-body">With the default <code>grow_policy="depthwise"</code> the queue is processed level by level; <code>"lossguide"</code> instead expands whichever open node has the highest Gain next, which is how <code>max_leaves</code> limits a tree.</div></div>
+
+<div class="card cr"><div class="card-title">Where the map simplifies the library</div>
+<div class="card-body">The map is the textbook algorithm. The library differs in a few places worth knowing:</div>
+<ul class="bul">
+<li><strong>The starting score.</strong> Before XGBoost 2.0, <code>base_score</code> defaulted to 0.5, which is z<sup>(0)</sup> = 0 as drawn. Since 2.0 it is estimated from the training labels by default (a probability on the label scale, converted to log-odds), so z<sup>(0)</sup> starts near the log-odds of the positive rate. Set <code>base_score=0.5</code> to get the map's behaviour.</li>
+<li><strong>When γ is applied.</strong> The default <code>hist</code> method applies the gate as drawn: a node is not split if its best split's Gain falls short of γ or the node is at <code>max_depth</code>. The <code>exact</code> method instead grows each split whose Gain before γ is positive, then a separate <code>prune</code> pass removes bottom-up the splits that do not pay γ. That is not the same as stopping at the first weak split: a weak split survives if a split below it is strong.</li>
+<li><strong>A third condition on splits.</strong> <code>min_child_weight</code> is the minimum H allowed in a child. Candidate splits that would leave either child below it are discarded during the search, before any Gain comparison. On classification H is a sum of p(1 − p), not a row count.</li>
+<li><strong>"Allowed features" and rows.</strong> <code>colsample_bytree</code>, <code>colsample_bylevel</code> and <code>colsample_bynode</code> sample the features a tree, a depth level or a node may use; <code>subsample</code> samples the rows each tree sees. All default to 1.0 (no sampling).</li>
+<li><strong>Candidate thresholds.</strong> <code>hist</code>, the default <code>tree_method</code> since 2.0, buckets each feature into at most <code>max_bin</code> (default 256) quantile bins and tests only the bin edges, using summed g and h per bin. Only <code>exact</code> tests every midpoint between sorted values.</li>
+</ul>
+<div class="box warn"><div class="bl">the 0.5 threshold is a choice</div><p>Nothing in training uses 0.5. It is the right cut only when the classes are balanced and both errors cost the same. On imbalanced data, pick the threshold on a validation set against the metric you care about (precision at a fixed recall, expected cost), and leave the training set out of it.</p></div></div>
+</section>
