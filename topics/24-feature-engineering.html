@@ -14,7 +14,7 @@
 <tr><td>100 rows, 10 defaulted</td><td>0.100</td><td><strong>0.092</strong></td><td>barely moved — the evidence is real</td></tr>
 </table>
 <div class="card-body" style="margin-top:10px">A single default nudges a thin category from 5% to 9.5% rather than to 100%. <strong>Regularisation is strongest exactly where evidence is thinnest</strong> — the same shape as λ dominating a small leaf's denominator in XGBoost.</div>
-<div class="card-body" style="margin-top:8px">Smoothing alone is not enough, though, because a row still contributes to the statistic that becomes its own feature. <strong>Out-of-fold encoding</strong> closes that: split into folds, and encode each fold using only the <em>other</em> folds' rows. A row never sees itself. This is what <code>TargetEncoder</code> in recent sklearn and CatBoost's ordered statistics both do, and it is the only version that belongs anywhere near production.</div></div>
+<div class="card-body" style="margin-top:8px">Smoothing alone is not enough, though, because a row still contributes to the statistic that becomes its own feature. <strong>Out-of-fold encoding</strong> closes that: split into folds, and encode each fold using only the <em>other</em> folds' rows. A row never sees itself. This is what <code>TargetEncoder</code> in recent sklearn does with internal cross-fitting, and CatBoost's ordered target statistics do the same job a different way, encoding each row from only the rows that came <em>earlier</em> in a random permutation. It is the only version that belongs anywhere near production. The encoder must also sit inside the CV pipeline: fitted once on the full data, even the out-of-fold version puts the validation rows' labels into the training rows' features.</div></div>
 
 <div class="anim-wrap"><div class="anim-title">The highest-leverage tabular feature, and its trap</div>
 <svg viewBox="0 0 560 252" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
@@ -69,12 +69,13 @@
 <table class="tbl" style="margin-top:10px">
 <tr><th>Kind</th><th>What happens</th><th>Example</th></tr>
 <tr><td><strong>Target leakage</strong></td><td>a feature encodes the outcome — it exists <em>because</em> the label happened</td><td><code>n_collection_calls</code> when predicting default; <code>discharge_code</code> when predicting readmission. Available in your warehouse, not available at decision time</td></tr>
-<tr><td><strong>Train–test contamination</strong></td><td>a statistic computed across the split</td><td>scaler, imputer, target encoder or <em>feature selector</em> fitted before splitting. The mechanism that makes <code>Pipeline</code> non-optional</td></tr>
+<tr><td><strong>Train–test contamination</strong></td><td>a statistic computed across the split</td><td>scaler, imputer, target encoder or <em>feature selector</em> fitted before splitting. The mechanism that makes <code>Pipeline</code> non-optional; <a href="#crossval">Cross-Validation</a> measures it</td></tr>
 <tr><td><strong>Temporal leakage</strong></td><td>an aggregate whose window includes the future</td><td><code>customer_lifetime_value</code> as a feature for a purchase in month 3. Also any shuffled CV on time-ordered rows</td></tr>
 </table>
 <div class="box warn"><div class="bl">the two-part test for every feature</div>
 <p>For each column ask: <strong>(1) at the moment of prediction, would this value exist?</strong> and <strong>(2) would it have <em>this</em> value?</strong> The first catches obviously unavailable fields. The second is the one that finds real bugs — <code>account_status</code> exists at scoring time, but the value in your training table is today's status, not the status as of the decision. Same column name, different number, and the difference is the leak.</p>
-<p style="margin-top:8px"><strong>Symptoms to act on:</strong> a depth-2 tree reaching 0.99 AUC; one feature holding most of the importance; validation far above anything the business thought possible; and the definitive one — CV at 0.95 and production at 0.62. A shallow tree is the cheapest leak detector available and it names the guilty column for you.</p></div></div>
+<p style="margin-top:8px"><strong>Symptoms to act on:</strong> one feature holding most of the importance; a plain linear model matching a boosted ensemble to three decimal places, when real tabular signal rarely lets it keep up; validation far above anything the business thought possible; and the definitive one — CV at 0.95 and production at 0.62.</p></div>
+<div class="card-body" style="margin-top:8px"><strong>A depth-2 tree is the cheapest leak detector there is.</strong> Fit one on the full feature set before any serious modelling; it takes seconds. A tree that deep makes at most three splits, so it cannot reach a high score by combining many weak signals. If it reaches <strong>0.99 AUC</strong>, it has almost always found a column that is a near-copy of the label, and it names that column for you: read the root split. A leaked feature makes every model look brilliant, including a linear one; the shallow tree is simply the fastest way to see which feature is doing it.</div></div>
 
 <div class="card cg"><div class="card-title">Features that repeatedly earn their place</div>
 <ul class="bul">
@@ -126,14 +127,13 @@
 <tr><td>RFE / Boruta</td><td>wrapper</td><td>accurate and expensive; refits the model repeatedly</td></tr>
 </table>
 <div class="box warn"><div class="bl">selection is model fitting, so it belongs inside the fold</div>
-<p>Pick the best 20 of 500 features on the full dataset, then cross-validate the model on those 20, and your CV score is contaminated — the selection already read every row, including the ones each fold is about to be validated on.</p>
-<p style="margin-top:8px"><strong>The demonstration is stark.</strong> Take 100 rows and 500 columns of pure noise with a random binary target. Keep the 10 columns most correlated with y, then cross-validate. You will get an accuracy comfortably above 0.5 from data containing no signal whatsoever, because the selection step found the columns that happened to correlate with the labels in <em>this</em> sample. Put the selector inside the <code>Pipeline</code> and the score returns to chance, which is the correct answer.</p></div>
+<p>Pick the best 20 of 500 features on the full dataset, then cross-validate the model on those 20, and your CV score is contaminated — the selection already read every row, including the ones each fold is about to be validated on. Done this way on 200 rows and 5,000 columns of pure noise, it scores 0.892 AUC against a true 0.50, and 0.557 with the selector inside the <code>Pipeline</code>; <a href="#crossval">Cross-Validation</a> has the run.</p></div>
 <div class="card-body" style="margin-top:8px">A practical order for 500 features: drop near-constant columns, prune correlations above 0.95, rank the rest by SHAP on one fitted model, then remove from the bottom while watching CV — and stop when it drops. Cheaper than RFE, faster than Boruta, and honest as long as every step sits inside the fold.</div></div>
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>Target encoding on the full dataset.</strong> The canonical leak. Singleton categories become copies of the label. Out-of-fold plus smoothing, always</li>
-<li><strong>Any transform fitted before the split.</strong> Scalers, imputers, encoders, selectors, PCA. All of them must refit inside each fold, which is what <code>Pipeline</code> is for and why hand-rolled preprocessing is where leaks live</li>
+<li><strong>Any transform fitted before the split.</strong> Scalers, imputers, encoders, selectors, PCA. All of them must refit inside each fold, which is what <code>Pipeline</code> is for and why hand-rolled preprocessing is where leaks live. The supervised ones (encoders, selectors) do the damage; <a href="#crossval">Cross-Validation</a> measures it</li>
 <li><strong>Aggregates over windows that include the event.</strong> "Average spend" computed over all history, used to predict a transaction inside that history. The window must close before the timestamp you are predicting — and it must close at the same offset it will have in production</li>
 <li><strong>One-hot encoding a 10,000-level column.</strong> Ten thousand near-empty columns. Target, frequency, hashing, or embeddings</li>
 <li><strong>Log-transforming without checking for zeros.</strong> log(0) is −∞ and will propagate NaN through your whole matrix. Use log1p, and remember to invert it correctly if you transformed the target</li>
@@ -155,32 +155,36 @@
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Lead with leakage, not with cleverness.</strong> Anyone can list encodings. Say that your first pass on any feature is the two-part test — would this value exist at prediction time, and would it have this value — and that you fit every transform inside the CV fold via a <code>Pipeline</code>. That answer is what distinguishes someone who has shipped a model from someone who has trained one.</p>
 <p style="margin-top:8px"><strong>Expect:</strong> "How do you encode a high-cardinality categorical?" — Target encoding, then immediately name the trap: a singleton category's encoding <em>is</em> its own label. Fix with smoothing toward the global mean, weighted by category count, and with out-of-fold computation so a row never contributes to its own feature. Quoting the smoothing formula and a number (5% prior, m = 20, one default → 0.095 not 1.0) settles the question.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "You have 500 features, what do you do?" — Variance filter, correlation prune above 0.95, SHAP rank, then trim from the bottom while watching CV. Then volunteer the part most candidates miss: <strong>selection is model fitting, so doing it outside the fold contaminates the score</strong> — 500 noise columns and 100 rows will beat chance if you select first and validate second.</p>
+<p style="margin-top:8px"><strong>Expect:</strong> "You have 500 features, what do you do?" — Variance filter, correlation prune above 0.95, SHAP rank, then trim from the bottom while watching CV. Then volunteer the part most candidates miss: <strong>selection is model fitting, so doing it outside the fold contaminates the score</strong> — select 20 of 5,000 pure-noise columns first and validate second, and CV reports 0.892 AUC on data with no signal.</p>
 <p style="margin-top:8px"><strong>Good things to volunteer:</strong> that a missingness indicator is often stronger than the imputed column; that cyclical features need sin/cos or midnight is 23 hours from 11pm; and that trees cannot extrapolate, so for trending targets you engineer differences rather than levels.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">Target encoding is the highest-leverage tabular feature and the easiest way to leak. The out-of-fold version is the only one that belongs in production.</div>
+<div class="card-body">Target encoding is the highest-leverage tabular feature and the easiest way to leak. On a label that is pure noise and 1,000 merchants of about five rows each, the in-sample encoding scores an AUC of 0.812 on its own; the out-of-fold version scores 0.528, which is what nothing looks like. Only the out-of-fold version belongs in production.</div>
 <pre class="language-python"><code class="language-python">import numpy as np, pandas as pd
 from sklearn.model_selection import KFold
+from sklearn.metrics import roc_auc_score
 
 rng = np.random.default_rng(0)
-df = pd.DataFrame({&#x27;city&#x27;: rng.choice(list(&#x27;ABCDEFGH&#x27;), 5000),
+# 1,000 merchants, ~5 rows each, and a label that is pure noise
+df = pd.DataFrame({&#x27;merchant&#x27;: rng.integers(0, 1000, 5000),
                    &#x27;y&#x27;: rng.random(5000) &lt; .2})
 
 # WRONG: the mean of a row&#x27;s own target leaks straight into its feature
-df[&#x27;te_leaky&#x27;] = df.groupby(&#x27;city&#x27;)[&#x27;y&#x27;].transform(&#x27;mean&#x27;)
+df[&#x27;te_leaky&#x27;] = df.groupby(&#x27;merchant&#x27;)[&#x27;y&#x27;].transform(&#x27;mean&#x27;)
 
 # RIGHT: out-of-fold, so a row&#x27;s encoding never sees its own label,
 # with smoothing toward the global mean for rare categories
 prior, k = df.y.mean(), 20
 df[&#x27;te&#x27;] = np.nan
 for tr, va in KFold(5, shuffle=True, random_state=0).split(df):
-    stats = df.iloc[tr].groupby(&#x27;city&#x27;)[&#x27;y&#x27;].agg([&#x27;mean&#x27;, &#x27;count&#x27;])
+    stats = df.iloc[tr].groupby(&#x27;merchant&#x27;)[&#x27;y&#x27;].agg([&#x27;mean&#x27;, &#x27;count&#x27;])
     smooth = (stats[&#x27;mean&#x27;] * stats[&#x27;count&#x27;] + prior * k) / (stats[&#x27;count&#x27;] + k)
-    df.loc[df.index[va], &#x27;te&#x27;] = df.iloc[va][&#x27;city&#x27;].map(smooth).fillna(prior)
+    df.loc[df.index[va], &#x27;te&#x27;] = df.iloc[va][&#x27;merchant&#x27;].map(smooth).fillna(prior)
 
-print(df.groupby(&#x27;city&#x27;)[[&#x27;te_leaky&#x27;, &#x27;te&#x27;]].mean().round(4))
+# There is no signal, so an honest feature scores about 0.5
+print(f&quot;AUC of te_leaky: {roc_auc_score(df.y, df.te_leaky):.3f}&quot;)
+print(f&quot;AUC of te (OOF): {roc_auc_score(df.y, df.te):.3f}&quot;)
 
 # Other staples: cyclical time, ratios, and winsorising instead of dropping
 t = pd.Series(rng.integers(0, 24, 5000))

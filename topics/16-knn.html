@@ -7,7 +7,7 @@
 <ol class="num" style="margin-top:8px"><li><strong>Store</strong> the training rows and their labels. This is the whole of "training"</li><li><strong>At query time</strong> compute the distance from the query point to all n training rows</li><li><strong>Take the k smallest</strong> and vote — majority label for classification, mean label for regression</li></ol>
 <div class="formula math-formula">$$d_{\text{euclid}}(a,b) = \sqrt{\sum_{i=1}^{d}(a_i-b_i)^2} \qquad d_{\text{manhattan}}(a,b) = \sum_{i=1}^{d}|a_i-b_i| \qquad d_{\text{cosine}}(a,b) = 1 - \frac{a\cdot b}{\|a\|\|b\|}$$</div>
 <div class="card-body" style="margin-top:8px"><strong>Put a number on step 2.</strong> One query against n = 1,000,000 rows with d = 100 features is 10⁸ arithmetic operations. Call it 0.1 s of real work — so a single core serves about <strong>10 predictions per second</strong>. A modest service needing 1,000 QPS would want a hundred machines to do what a logistic regression does on one. That arithmetic, not any statistical weakness, is why raw KNN does not ship.</div>
-<div class="card-body" style="margin-top:8px">Exact tree indexes — KD-tree, Ball-tree — help only up to roughly 20 dimensions. Above that they degrade to a full scan plus overhead, because their pruning rule needs a bound that high-dimensional geometry stops providing. Beyond that you give up exactness and go approximate, which is the section below.</div></div>
+<div class="card-body" style="margin-top:8px">Exact tree indexes — KD-tree, Ball-tree — help only up to roughly 20 dimensions. Above that they degrade to a full scan plus overhead, because their pruning rule needs a bound that high-dimensional geometry stops providing. Beyond that you give up exactness and go approximate (see <em>Where KNN actually runs</em> below).</div></div>
 
 <div class="card cg"><div class="card-title">k is the bias–variance dial, and it is the only knob</div>
 <div class="card-body">There are no weights to learn, so every modelling decision you have lives in k. It sets how much of the data speaks for each prediction, and it moves bias and variance in opposite directions with nothing else changing.</div>
@@ -173,13 +173,7 @@
 <div class="card-body" style="margin-top:10px">On L2-normalised vectors, cosine similarity and Euclidean distance produce the <em>same</em> neighbour ordering — which is why vector databases normalise on insert and then use whichever the hardware computes faster.</div></div>
 
 <div class="card cg"><div class="card-title">Where KNN actually runs: approximate search</div>
-<div class="card-body">Nobody scans a billion vectors. You accept an approximate answer and buy back four orders of magnitude of latency.</div>
-<ul class="bul" style="margin-top:6px">
-<li><strong>HNSW</strong> — a navigable small-world graph in layers. Start at a sparse top layer, greedily hop toward the query, descend and refine. Query cost is roughly logarithmic in n. The <code>ef_search</code> parameter is an explicit recall-for-latency dial you can turn at runtime</li>
-<li><strong>IVF</strong> — cluster the vectors, then search only the few nearest clusters. Cheap to build and memory-light; loses recall for points that fall near a cluster boundary</li>
-<li><strong>Product quantisation</strong> — compress each vector into a short code so the index fits in RAM. This is what makes billion-scale search affordable rather than merely possible</li>
-</ul>
-<div class="card-body" style="margin-top:8px">The trade is honest and worth quoting: HNSW typically returns <strong>~99% of the true neighbours in about a millisecond</strong>, against the 0.1 s exact scan above. You lose the guarantee that neighbour #7 is really #7, which for retrieval and recommendation is a rounding error, and for anything requiring a provable exact answer is not acceptable.</div></div>
+<div class="card-body">Nobody scans a billion vectors. Production KNN gives up exactness for an approximate nearest-neighbour (ANN) index such as HNSW, IVF or product quantisation, which returns most of the true neighbours in around a millisecond against the 0.1 s exact scan worked out above. What you lose is the guarantee that neighbour #7 is really #7, and how much you lose is a recall number you have to measure against a brute-force scan, because no index reports the neighbours it missed. How those indexes work, how to tune them and how to measure their recall is the subject of <a href="#vectordb">Vector Databases</a>.</div></div>
 </div>
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
@@ -190,7 +184,6 @@
 <li><strong>Feeding in hundreds of raw features and blaming the algorithm.</strong> KNN has no mechanism for ignoring an irrelevant feature — there is no coefficient to shrink toward zero. Every junk column adds its noise directly to the distance. Reduce dimensionality first, or select features, or use a model that can down-weight them itself</li>
 <li><strong>One-hot encoding high-cardinality categoricals for KNN.</strong> A 500-level column becomes 500 dimensions where any two distinct rows sit at the same Hamming distance apart. You have added 500 dimensions of curse and no signal</li>
 <li><strong>Ignoring class imbalance.</strong> At 1% positives, a neighbourhood of k = 50 is expected to hold half a positive, so majority vote predicts the negative class everywhere. Use <code>weights='distance'</code>, shrink k, or threshold the neighbour proportion rather than taking the vote</li>
-<li><strong>Assuming an ANN index gives exact answers.</strong> Recall is a tunable parameter with a default, and the default is not 1.0. If a downstream system assumes the true top-k, measure recall against a brute-force scan on a sample before trusting it</li>
 <li><strong>Calling KNN obsolete.</strong> Under a different name it is the most heavily deployed retrieval primitive in the industry</li>
 </ul></div>
 
@@ -206,7 +199,6 @@
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Do not describe it as an outdated toy.</strong> Frame it as the retrieval primitive it has become: "raw KNN is unshippable because prediction is O(nd) — a million rows at a hundred features is 10⁸ operations per query. But the idea is everywhere: embed into a dense space and query an ANN index. That is RAG, semantic search, and recommendation candidate generation." That answer tells the interviewer you know what the last five years did with this algorithm.</p>
 <p style="margin-top:8px"><strong>Expect:</strong> "Why does KNN break in high dimensions?" — Give the number, not the phrase. To capture 1% of the data in 10 dimensions your neighbourhood must span 63% of every feature's range; at 100 dimensions, 96%. There is no local neighbourhood left to average over. Then add the resolution: embeddings survive high dimensionality because their intrinsic dimension is low, so the fix is a better representation, not a bigger k.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Scale this to 100 million items." — HNSW or IVF-PQ, roughly 1 ms at ~99% recall, with <code>ef_search</code> as the explicit recall/latency dial. Say out loud that you would measure recall against a brute-force scan on a sample, because that is the part people forget.</p>
 <p style="margin-top:8px"><strong>Volunteer the two things that make or break it:</strong> scaling (or the distance is decided by your units) and that KNN cannot ignore an irrelevant feature, since there is no weight to shrink. Both are the sort of detail that only comes from having used it.</p>
 </div>
 

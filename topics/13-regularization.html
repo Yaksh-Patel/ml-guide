@@ -1,6 +1,6 @@
 <section class="section" id="sec-reg">
 <div class="sec-title">Regularization</div>
-<div class="sec-desc">Every regulariser makes the same bet: accept more training error in exchange for less test error. What separates them is the assumption each one encodes about which models are implausible before you have seen any data — and that assumption, not the formula, is what you are choosing when you pick L1 over L2 or dropout over weight decay.</div>
+<div class="sec-desc">Every regulariser makes the same bet: accept more training error in exchange for less test error. What separates them is the assumption each one encodes about which models are implausible before you have seen any data — and that assumption, not the formula, is what you are choosing when you pick L1 over L2. This topic covers the classical penalties (L1, L2, elastic net), the Bayesian-prior reading of them, and early stopping.</div>
 
 <div class="formula math-formula">$$\text{objective} = \underbrace{\text{data loss}}_{\text{fit the sample}} \;+\; \lambda \cdot \underbrace{\text{penalty}}_{\text{prefer simpler models}}$$</div>
 
@@ -79,69 +79,43 @@
 <div class="box warn"><div class="bl">the failure that gets lasso mistaken for a feature-importance tool</div>
 <p>Give lasso two strongly correlated features that are both genuinely predictive and it keeps one and zeroes the other — <em>because keeping one is enough to fit the data, and one coefficient costs less penalty than two.</em> Which one survives is decided by noise. Refit on a bootstrap sample and the other may win.</p>
 <p style="margin-top:8px">So a lasso path is not a statement about which features matter; it is one sparse solution among several that fit almost equally well. <strong>Elastic net exists precisely for this</strong> — the L1 term keeps the sparsity and the L2 term makes correlated features share, so a whole correlated group enters or leaves together. If you are using L1 to decide what to tell a stakeholder is important, check the stability across resamples first.</p></div>
-<div class="card-body" style="margin-top:8px"><strong>Scale first, always.</strong> The penalty charges per unit of coefficient, and a coefficient's magnitude is inversely proportional to its feature's scale. Express income in thousands instead of dollars and its coefficient multiplies by 1,000 — so under L2 its penalty contribution multiplies by <strong>10⁶</strong>. Regularising unstandardised features means your choice of units decided which features got selected, which is not a modelling decision anyone intended to make.</div>
+<div class="card-body" style="margin-top:8px"><strong>Scale first, always.</strong> The penalty charges per unit of coefficient, and a coefficient's magnitude is inversely proportional to its feature's scale. Express income in thousands instead of dollars and its coefficient multiplies by 1,000 — so under L2 its penalty contribution multiplies by <strong>10⁶</strong>. Regularising unstandardised features means your choice of units decided which features got selected, which is not a modelling decision anyone intended to make. Put the scaler and the model in one <code>Pipeline</code> so the scaler is refit inside every CV fold.</div>
 <div class="card-body" style="margin-top:8px"><strong>And do not penalise the intercept.</strong> It only shifts the output level, so shrinking it biases predictions toward zero for no benefit — a model on data with mean 50 cannot fit if its intercept is being pulled to 0. sklearn excludes it automatically; hand-rolled implementations frequently do not.</div></div>
 
-<div class="card ca"><div class="card-title">Dropout: an ensemble you never enumerate</div>
-<div class="card-body">During training, zero each unit independently with probability p. Every minibatch therefore trains a different subnetwork, and since a layer of n droppable units has 2<sup>n</sup> possible masks, the network is an implicit ensemble over an astronomically large family sharing one set of weights. At n = 1,000 that is 2¹⁰⁰⁰ subnetworks — the point being that it is an ensemble you get for free, never by enumeration.</div>
-<div class="card-body" style="margin-top:8px">The mechanism that matters: <strong>no unit can rely on any particular other unit being present</strong>, so the network cannot build brittle chains where one feature detector depends on one upstream neighbour. It is forced into redundant, distributed representations.</div>
-<div class="formula math-formula">$$\text{train:}\quad a' = a \cdot \frac{\text{Bernoulli}(1-p)}{1-p} \qquad\qquad \text{inference:}\quad a' = a$$</div>
-<div class="card-body" style="margin-top:8px"><strong>That 1/(1−p) factor is the detail worth knowing.</strong> At p = 0.5 the surviving activations are scaled by 2, so the expected activation entering the next layer is the same during training as at inference — which is why inference needs no adjustment at all. This is "inverted dropout", and it is why <code>model.eval()</code> is sufficient rather than requiring a manual rescale. Forget it and every activation at inference is roughly double what the next layer was trained to expect.</div>
-<div class="card-body" style="margin-top:8px"><strong>Modern rates are much lower than the famous 0.5.</strong> That number comes from very wide fully-connected layers in 2012, and repeating it in a transformer is a mistake — transformers typically use 0.1, sometimes 0.0 at large scale where the data itself is the regulariser. Dropout also largely left convnets when batch normalisation arrived: BN's minibatch noise is itself regularising, and the two interact badly, since the activation statistics BN estimated during training do not match the undropped statistics at inference.</div></div>
-
-<div class="card cr"><div class="card-title">Weight decay is not L2 once you use Adam</div>
-<div class="card-body">These are treated as synonyms and they are only equivalent under plain SGD. The distinction is the entire content of the AdamW paper and the reason every transformer is trained with AdamW rather than Adam.</div>
-<div class="card-body" style="margin-top:8px"><strong>Under SGD they coincide.</strong> Adding λ‖w‖² to the loss contributes 2λw to the gradient, and subtracting η·2λw from the weight is the same thing as decaying the weight directly. Two descriptions, one update.</div>
-<div class="card-body" style="margin-top:8px"><strong>Under Adam they diverge.</strong> Adam divides each parameter's update by an estimate of its gradient magnitude. If the penalty enters through the loss, <em>its</em> gradient gets divided too:</div>
-<div class="formula math-formula">$$\text{Adam (L2 in the loss):}\ \ w \leftarrow w - \eta\,\frac{\hat m_t + 2\lambda w}{\sqrt{\hat v_t} + \epsilon} \qquad\qquad \text{AdamW:}\ \ w \leftarrow w - \eta\,\frac{\hat m_t}{\sqrt{\hat v_t} + \epsilon} - \eta\lambda w$$</div>
-<div class="card-body" style="margin-top:8px">In the first form, a parameter with historically large gradients has a large √v̂, so its decay is divided down — <strong>the parameters carrying the most signal get the least regularisation</strong>, which is the opposite of the intent. The effective penalty strength ends up coupled to each parameter's gradient history, which is not a prior anyone would choose.</div>
-<div class="card-body" style="margin-top:8px">AdamW applies the decay directly to the weight, outside the adaptive rescaling, so it means the same thing for every parameter. In practice: <strong>use AdamW, and remember that its <code>weight_decay</code> is not comparable to a loss-based L2 λ</strong> — the two need separate tuning, and copying a value across is a common way to get accidentally unregularised training. Also exclude biases and normalisation parameters from decay, as every reference transformer implementation does.</div></div>
-
 <div class="g2">
-<div class="card cb"><div class="card-title">Early stopping and label smoothing</div>
+<div class="card cb"><div class="card-title">Early stopping</div>
 <div class="card-body"><strong>Early stopping is regularisation</strong>, and for a linear model trained by gradient descent from zero it is approximately equivalent to L2 with a λ that shrinks as steps accumulate — each step lets the weights grow a little further from the origin, so stopping early is a bound on weight norm imposed by the clock. That is why it composes with, rather than replaces, an explicit penalty.</div>
-<div class="card-body" style="margin-top:8px"><strong>Label smoothing</strong> replaces a hard target of 1 with 1 − ε, distributing ε over the other classes. At ε = 0.1 with 10 classes the true class is 0.9 and each other class is 0.1/9 = <strong>0.0111</strong>.</div>
-<div class="card-body" style="margin-top:8px">Its purpose is specific: a hard target of exactly 1 is only reachable by driving the correct logit infinitely far above the others, so cross-entropy keeps pushing the logit gap wider forever and the model becomes progressively more overconfident. A soft target has a finite optimum, so the gap stops growing. <strong>It is a calibration fix as much as a regulariser</strong>, and it is standard in transformer and image-classification training for that reason.</div></div>
+<div class="card-body" style="margin-top:8px">The same clock sets the tree count in boosting, where the number of rounds is read off a validation curve. That setting has its own trap, covered in <a href="#boosting">Gradient Boosting</a>: the set that chose the stopping round has been selected on, so its score is optimistic.</div></div>
 
 <div class="card cg"><div class="card-title">The rest of the toolbox</div>
 <table class="tbl">
 <tr><th>Technique</th><th>What it constrains</th></tr>
-<tr><td><strong>Data augmentation</strong></td><td>encodes the invariances you know are true — a rotated cat is a cat. Usually the highest-value regulariser in vision because it adds real information rather than restricting the model</td></tr>
-<tr><td><strong>Batch / layer norm</strong></td><td>normalises activations; regularises as a side effect via minibatch noise. LayerNorm is the transformer default because it is batch-size independent</td></tr>
 <tr><td><strong>Structural limits</strong></td><td><code>max_depth</code>, <code>min_samples_leaf</code>, <code>num_leaves</code>, γ — regularisation by restricting the hypothesis space rather than by penalising a parameter</td></tr>
 <tr><td><strong>Ensembling</strong></td><td>averaging reduces variance, which is what regularisation is for. A random forest is a regularised decision tree by a different mechanism</td></tr>
 <tr><td><strong>More data</strong></td><td>the only option that reduces variance without adding bias. Always the first thing to price up before tuning λ</td></tr>
 </table>
-<div class="card-body" style="margin-top:10px">These are complementary because they constrain different things. A transformer stack typically runs dropout, AdamW decay, LayerNorm, label smoothing and early stopping simultaneously, and removing any one measurably changes the result.</div></div>
+<div class="card-body" style="margin-top:10px">These are complementary because they constrain different things: a gradient-boosted model typically runs an L2 penalty on leaf weights, a depth or leaf limit, subsampling and early stopping together. Dropout, weight decay under Adam, label smoothing, augmentation and normalisation layers are the deep-net toolbox, covered in <a href="#nnreg">Normalization &amp; Regularization for Deep Nets</a>.</div></div>
 </div>
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
-<li><strong>Regularising unstandardised features.</strong> The penalty is denominated in coefficient units, so your choice of units picks the features. Scaler and model inside one <code>Pipeline</code></li>
 <li><strong>Guessing λ.</strong> The right value spans orders of magnitude and depends on n and on the feature scaling. Search log-spaced, and re-search when the dataset size changes materially</li>
 <li><strong>Tuning λ on the test set.</strong> λ is a hyperparameter like any other. Selecting it on the data you then report makes the report optimistic by an unknown margin</li>
-<li><strong>Using L2 in the loss with Adam and calling it weight decay.</strong> The penalty gets divided by the adaptive term, so well-signalled parameters end up least regularised. Use AdamW, and tune its <code>weight_decay</code> independently rather than reusing an L2 value</li>
 <li><strong>Reading a lasso path as feature importance.</strong> Among correlated features it keeps one arbitrarily. Check stability across bootstraps, or use elastic net so groups move together</li>
-<li><strong>dropout = 0.5 by default.</strong> Right for 2012's wide fully-connected layers, wrong for a transformer, which wants ~0.1. And avoid stacking dropout on batch norm — they fight over the activation statistics</li>
-<li><strong>Penalising the intercept or the norm parameters.</strong> The intercept only sets the output level; biases and LayerNorm gains should be excluded from decay, as reference implementations do</li>
 <li><strong>Adding regularisation to fix a bias problem.</strong> Regularisation trades variance for bias. If train and validation error are both high, the model is underfitting and more penalty makes it strictly worse — check the learning curve before reaching for λ</li>
-<li><strong>Forgetting dropout is active in training mode.</strong> Evaluating without <code>model.eval()</code> gives noisy, pessimistic numbers; training with it off silently removes the regulariser. Both are common and neither raises an error</li>
 </ul></div>
 
 <div class="card ca"><div class="card-title">How this shows up in real systems</div>
 <ul class="bul">
-<li><strong>Transformer training is a stack of regularisers.</strong> AdamW decay around 0.01–0.1 with biases and norms excluded, dropout 0.1, label smoothing 0.1, warmup plus decay on the learning rate. None is optional at moderate scale, and the recipe is stable enough across models that deviating from it is usually a bug rather than an innovation</li>
 <li><strong>Elastic net in genomics.</strong> Twenty thousand gene-expression features against a few hundred samples, with genes in strongly correlated pathways. Pure L1 would pick one gene per pathway at random and produce a different answer on every resample; the L2 component makes a pathway enter as a group, which is both more stable and more biologically meaningful</li>
 <li><strong>Embedding regularisation in recommenders.</strong> L2 on user and item vectors stops entities with two interactions from acquiring extreme embeddings — the cold-start case, where the data cannot support a confident representation and the prior has to carry it</li>
 <li><strong>Regulated linear models.</strong> Ridge on a logistic scorecard keeps any single coefficient from dominating, which is partly a stability requirement and partly a governance one: a score that swings on one feature is hard to defend and fragile under population shift</li>
-<li><strong>Augmentation as the dominant regulariser in vision.</strong> Crops, flips, colour jitter, mixup, cutmix. Worth separating from the others because it adds information — the knowledge that a label is invariant to a transform — rather than merely restricting the model. When it applies, it beats penalty tuning</li>
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Expect:</strong> "Why does L1 give sparsity and L2 not?" — Give the arithmetic rather than the diamond picture. With orthonormal features, lasso is soft-thresholding — subtract λ and clip at zero — while ridge multiplies by 1/(1+λ). Subtraction has a floor, multiplication does not, so anything below λ is eliminated exactly and nothing under ridge ever arrives at zero. If you want the gradient version: d|w|/dw = ±1 regardless of magnitude, while d(w²)/dw = 2w vanishes as w → 0.</p>
 <p style="margin-top:8px"><strong>Frame the choice as a prior.</strong> "L2 is a Gaussian prior on the weights, L1 a Laplace prior — so the question is whether I believe every feature contributes a little or that most contribute nothing." That reframing turns a memorised comparison into a modelling argument, and it explains why λ should be larger on small datasets.</p>
-<p style="margin-top:8px"><strong>The differentiator: know that weight decay ≠ L2 under Adam.</strong> If the penalty goes through the loss, Adam divides it by the per-parameter second-moment estimate, so parameters with the largest gradients get the least decay — the opposite of the intent. AdamW applies it outside the adaptive term. Very few candidates raise this, and it is the reason every modern transformer uses AdamW.</p>
-<p style="margin-top:8px"><strong>Do not say</strong> "dropout 0.5 because the paper said so" (that was wide FC layers in 2012; transformers use ~0.1), and do not propose regularisation for a model that is underfitting — check whether train error is already high first.</p>
+<p style="margin-top:8px"><strong>Do not</strong> propose regularisation for a model that is underfitting — check whether train error is already high first.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -160,12 +134,12 @@ for name, m in [(&#x27;ridge  L2&#x27;, Ridge(alpha=10)),
                 (&#x27;lasso  L1&#x27;, Lasso(alpha=.1)),
                 (&#x27;elastic  &#x27;, ElasticNet(alpha=.1, l1_ratio=.5))]:
     print(f&quot;{name}&quot;, m.fit(X, y).coef_.round(3))
-# ridge   -&gt; [1.5, 1.5, 0.0]  splits the weight across the correlated pair
-# lasso   -&gt; [3.0, 0.0, 0.0]  keeps one, zeroes the other; which one is arbitrary
-# elastic -&gt; between the two, which is why it is the safe default
+# ridge   -&gt; [1.50, 1.49, -0.01]  splits the weight across the correlated pair
+# lasso   -&gt; [2.90, 0.00, 0.00]   keeps one, zeroes the other; which one is arbitrary
+# elastic -&gt; [1.44, 1.44, 0.00]   shares the pair like ridge, zeroes the noise like lasso
 
-# Early stopping and dropout are regularisers too — same job, different mechanism
-print(&quot;\nlasso path (features surviving as alpha grows):&quot;)
-for a in (.01, .05, .1, .5, 1.0):
-    print(f&quot;  alpha={a:&lt;5} nonzero={np.count_nonzero(Lasso(alpha=a).fit(X, y).coef_)}&quot;)</code></pre></div>
+# The lasso path is soft-thresholding: the survivor is 3.0 - alpha, clipped at 0
+print(&quot;\nlasso path (coefficients as alpha grows):&quot;)
+for a in (.1, .5, 1.0, 2.0, 3.0):
+    print(f&quot;  alpha={a:&lt;4}&quot;, Lasso(alpha=a).fit(X, y).coef_.round(2))</code></pre></div>
 </section>

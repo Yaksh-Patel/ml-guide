@@ -86,7 +86,7 @@
 <div class="formula math-formula">$$\nabla_w \mathcal{L} = X^{T}\big(\underbrace{\sigma(Xw) - y}_{\text{prediction error}}\big)$$</div>
 <div class="card-body" style="margin-top:8px">The gradient has exactly the same shape as the linear case — features times error — but <em>w</em> is now trapped inside a sigmoid. Setting this to zero is a transcendental equation with no algebraic solution, so you iterate: lbfgs or Newton/IRLS, which converge in tens of iterations precisely because the problem is convex. <strong>"No closed form" is not the same as "hard to fit."</strong></div>
 <div class="box warn"><div class="bl">do not implement the normal equations</div>
-<p>Forming XᵀX squares the condition number: κ(XᵀX) = κ(X)². With mildly collinear features at κ(X) ≈ 10⁴ you get κ(XᵀX) ≈ 10⁸, and double precision carries about 16 digits — so you have thrown away half your significant figures before the solve begins. sklearn uses an SVD-based least-squares routine on <em>X</em> directly and never forms XᵀX. Same reason PCA is computed by SVD rather than by eigendecomposing the covariance matrix.</p></div></div>
+<p>Forming XᵀX squares the condition number, so sklearn solves least squares by SVD on <em>X</em> directly and never forms it; the numbers are in <a href="#linalg">Linear Algebra</a>.</p></div></div>
 
 <div class="card cr"><div class="card-title">The assumptions, and the symptom of each</div>
 <div class="card-body">Violating an assumption does not throw an exception. The model fits, prints coefficients, and quietly stops meaning what you think it means. What matters is knowing what you would <em>observe</em>.</div>
@@ -102,22 +102,22 @@
 <div class="card-body" style="margin-top:10px"><strong>Multicollinearity deserves a number.</strong> VIF<sub>j</sub> = 1/(1 − R²<sub>j</sub>), where R²<sub>j</sub> is from regressing feature j on all the others. At R² = 0.90 the VIF is 10 and the coefficient's standard error is inflated by √10 ≈ <strong>3.2×</strong>. At R² = 0.99, VIF = 100 and the inflation is 10×. That is the mechanism behind "the sign flipped when I added a feature" — the interval was always wide enough to straddle zero, and you were reading noise.</div></div>
 
 <div class="g2">
-<div class="card cb"><div class="card-title">Regularisation, and why L1 zeroes things</div>
+<div class="card cb"><div class="card-title">Regularisation in brief</div>
 <div class="card-body">Add a penalty on coefficient size and you trade a little bias for a large drop in variance. The <em>shape</em> of the penalty decides what kind of solution you get.</div>
 <ul class="bul" style="margin-top:6px">
-<li><strong>Ridge (L2), λΣwᵢ²:</strong> shrinks every coefficient toward zero, reaching it only in the limit. The constraint region is a sphere — smooth everywhere, so the optimum lands off-axis with all features retained but tamed. This is the right default when features are correlated: ridge splits credit between them instead of picking one arbitrarily</li>
-<li><strong>Lasso (L1), λΣ|wᵢ|:</strong> produces exact zeros — genuine feature selection. <strong>The reason is geometric: the L1 ball is a diamond with corners sitting on the axes</strong>, and a corner is where a coordinate equals zero. Loss contours expanding outward touch a pointy vertex long before they touch a flat face, so the solution is sparse by construction, not by thresholding</li>
+<li><strong>Ridge (L2), λΣwᵢ²:</strong> shrinks every coefficient toward zero, reaching it only in the limit. This is the right default when features are correlated: ridge splits credit between them instead of picking one arbitrarily</li>
+<li><strong>Lasso (L1), λΣ|wᵢ|:</strong> produces exact zeros — genuine feature selection. The L1 ball is a diamond with corners on the axes, and expanding loss contours touch a corner, where a coordinate is zero, before they touch a face</li>
 <li><strong>Elastic Net, λ₁Σ|wᵢ| + λ₂Σwᵢ²:</strong> corners for sparsity, curvature for stability. The standard fix when you have groups of correlated features and pure lasso keeps picking a different member of the group on every bootstrap</li>
 </ul>
-<div class="card-body" style="margin-top:8px"><strong>Standardise before you regularise.</strong> The penalty charges per unit of coefficient, and a coefficient's size depends on its feature's units — so an unscaled model penalises a feature measured in dollars far less than the same feature measured in thousands of dollars. Regularising unscaled features means the units chose your model.</div></div>
+<div class="card-body" style="margin-top:8px">Why L1 lands exactly on zero while L2 never does, worked as arithmetic, with the coefficient paths and the prior each penalty encodes, is in <a href="#reg">Regularization</a>.</div></div>
 
 <div class="card cg"><div class="card-title">sklearn details that cause real bugs</div>
 <ul class="bul">
-<li><strong><code>C</code> is the inverse penalty: C = 1/λ.</strong> Smaller C means <em>more</em> regularisation. C = 0.01 is heavy shrinkage, C = 100 is essentially none. The direction is backwards from every textbook and it is the single most common logistic-regression bug</li>
+<li><strong><code>C</code> is the inverse penalty: C = 1/λ.</strong> Smaller C means <em>more</em> regularisation. C = 0.01 is heavy shrinkage, C = 100 is essentially none. The direction is backwards from every textbook and it is the single most common logistic-regression bug: grid-searching C over [1, 10, 100] only ever tries almost no regularisation, so search log-spaced over both sides of 1. Where the inverse comes from is derived in <a href="#svm">Support Vector Machines</a></li>
 <li><strong><code>LogisticRegression</code> is regularised by default</strong> — L2 with C = 1.0. If you wanted plain maximum likelihood, or you are comparing against statsmodels output, you must ask for it explicitly. Silent shrinkage on an unscaled design matrix has ruined many coefficient tables</li>
 <li><strong><code>LinearRegression</code> has no penalty</strong> and will happily hand back enormous coefficients on collinear data. Use <code>Ridge</code> the moment features are correlated</li>
 <li><strong><code>penalty='l1'</code> needs a solver that supports it</strong> — <code>liblinear</code> or <code>saga</code>. The default <code>lbfgs</code> does not, and the error message is not obvious</li>
-<li><strong><code>class_weight='balanced'</code> deliberately changes the base rate</strong> the model believes in. Useful for ranking, and it destroys calibration — recalibrate afterwards if the probability is going to be multiplied by money</li>
+<li><strong><code>class_weight='balanced'</code> changes the base rate the model believes in</strong>, which keeps the ranking and breaks the probabilities; see <a href="#imbalanced">Imbalanced Datasets</a></li>
 </ul></div>
 </div>
 
@@ -125,7 +125,6 @@
 <ul class="bul">
 <li><strong>Ranking features by raw coefficient magnitude.</strong> Coefficients carry units. A β of 0.0001 on annual income in dollars is a bigger effect than a β of 2.0 on a 0/1 flag. Standardise first, or use permutation importance — and even standardised coefficients are unreliable under collinearity, because the split between two correlated features is arbitrary</li>
 <li><strong>Quoting a logistic coefficient as a probability change.</strong> It is a log-odds. Exponentiate it for an odds ratio, or state a marginal effect at a specific operating point. See the table above for why one number cannot answer the question</li>
-<li><strong>Getting <code>C</code> backwards.</strong> Grid-searching C over [1, 10, 100] and concluding "regularisation does not help" means you only ever tried almost none of it. Search log-spaced over both sides of 1</li>
 <li><strong>Regularising unscaled features.</strong> The penalty becomes a function of your units. Always put the scaler and the model in one <code>Pipeline</code>, so the scaler is refit inside every CV fold rather than on the full dataset</li>
 <li><strong>Assuming linear regression is unbiased about the mean when the target is skewed.</strong> Squared loss fits the conditional <em>mean</em>, which a long right tail drags upward. For revenue or claim sizes, model log(y) or use a Gamma/Tweedie GLM — and remember that exponentiating a prediction of log(y) gives back the median, not the mean</li>
 <li><strong>Reading p-values off a model fitted to engineered, selected features.</strong> Every threshold you tried and every feature you dropped after peeking is a hypothesis test you are not reporting. The intervals are narrower than reality by an unknown amount</li>
@@ -138,14 +137,13 @@
 <li><strong>It is the calibration layer on top of complex models.</strong> Google's ads stack ran logistic regression over billions of sparse features for years, and the pattern survived the move to deep learning: let the big model produce a score, then fit a one-dimensional logistic on held-out data to turn it into an honest probability. Platt scaling <em>is</em> logistic regression</li>
 <li><strong>Experiment analysis runs on linear models.</strong> A/B test lift, CUPED variance reduction, and difference-in-differences are all regressions. At experiment scale the CLT does the heavy lifting, and the interpretability of a coefficient is the entire point — you need to report an effect size with an interval, not a prediction</li>
 <li><strong>It is the baseline that decides whether the project is hard.</strong> Logistic regression on sensibly engineered features tells you the floor. If XGBoost beats it by 0.5% AUC, your problem is mostly linear and you should ship the simple model. If it beats it by 15%, there are real interactions worth chasing. Without the baseline you cannot tell those two worlds apart</li>
-<li><strong>The failure mode is the giveaway.</strong> When a linear model matches a boosted ensemble to three decimal places, check for leakage before celebrating: a single feature that encodes the future will let any model, including this one, look brilliant</li>
+<li><strong>A linear model that matches a boosted ensemble is a leak alarm.</strong> Look for a feature that encodes the future before celebrating; the cheap shallow-tree check is in <a href="#featureeng">Feature Engineering</a></li>
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Lead with the log-odds framing.</strong> "Logistic regression is a linear model — linear in the log-odds. The sigmoid is just the inverse link that maps that back to a probability, and cross-entropy is the maximum-likelihood loss for a Bernoulli outcome." That single answer covers "why is it called regression", "why the sigmoid", and "why that loss" before they are asked separately.</p>
 <p style="margin-top:8px"><strong>Expect:</strong> "Interpret a coefficient of 1.2." — Exponentiate: the odds multiply by 3.3. Then volunteer the subtlety, because it is what separates candidates: the change in <em>probability</em> depends on where you start — about +0.27 near p = 0.5, only +0.07 near p = 0.9 — since the sigmoid's slope is p(1−p). Mentioning the β/4 rule shows you have used this rather than read it.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why does lasso select features and ridge not?" — Answer with the geometry, not the formula: the L1 constraint region has corners on the axes and an expanding loss contour hits a corner first, so a coordinate goes exactly to zero. The L2 region is a smooth sphere with no corners, so coefficients shrink but never vanish.</p>
-<p style="margin-top:8px"><strong>Do not say</strong> "the feature with the largest coefficient is the most important" (units), "logistic regression can't handle non-linearity" (it handles anything you put in the design matrix — splines, interactions, WoE bins), or "it's outdated" in a room that ships scorecards. <strong>Do say</strong> that you check VIF, standardise inside a pipeline, and remember that sklearn's C is 1/λ.</p>
+<p style="margin-top:8px"><strong>Do not say</strong> "the feature with the largest coefficient is the most important" (units), "logistic regression can't handle non-linearity" (it handles anything you put in the design matrix — splines, interactions, WoE bins), or "it's outdated" in a room that ships scorecards. <strong>Do say</strong> that you check VIF before reading any coefficient.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>

@@ -1,6 +1,6 @@
 <section class="section" id="sec-xgb">
-<div class="sec-title">XGBoost — Deep Dive</div>
-<div class="sec-desc">Gradient boosting says "fit a tree to the gradient" and leaves open how the tree is grown and what its leaf values should be. XGBoost answers both by writing regularisation into the objective and solving it exactly — so the leaf value, the split score, and the pruning rule all fall out of one equation instead of being three separate heuristics. That derivation is the interview question, and it is short enough to do from memory.</div>
+<div class="sec-title">XGBoost, LightGBM &amp; CatBoost</div>
+<div class="sec-desc">Gradient boosting says "fit a tree to the gradient" and leaves open how the tree is grown and what its leaf values should be. XGBoost answers both by writing regularisation into the objective and expanding it to second order, so the leaf value, the split gain and the pruning rule all fall out of one equation; that derivation is the interview question, and it is short enough to do from memory. LightGBM and CatBoost boost the same way and differ in how they grow trees, sample rows and encode categoricals, which decides which one to pick.</div>
 
 <div class="card cb"><div class="card-title">The objective, with complexity priced in</div>
 <div class="card-body">Standard boosting minimises training loss and controls complexity from outside — via depth caps and a learning rate. XGBoost puts the cost of complexity <em>inside</em> the thing being minimised:</div>
@@ -99,40 +99,49 @@
 <li><strong>Column blocks, sorted once.</strong> Feature values are pre-sorted into compressed blocks and reused at every node, so the O(n log n) sort is paid once per training run rather than once per split</li>
 <li><strong>Cache-aware prefetching.</strong> Gradient statistics are gathered into contiguous buffers, because the naive access pattern is a random walk through memory and cache misses dominate the runtime</li>
 <li><strong>Out-of-core blocks.</strong> Compressed, shardable blocks let it train on data larger than RAM — which mattered a great deal in 2016 and still does on a single large machine</li>
-<li><strong>Level-wise growth.</strong> Expanding one whole depth at a time is implicitly conservative: every leaf gets the same budget. LightGBM's leaf-wise alternative always splits the highest-gain leaf anywhere, which fits faster and overfits more readily</li>
 </ul></div>
 </div>
+
+<div class="card cb"><div class="card-title">Three libraries, one objective</div>
+<div class="card-body">Everything above is XGBoost's formulation. LightGBM uses the same second-order leaf values and split gain; CatBoost scores splits a little differently but also takes Newton steps for its leaves. What separates the three in practice is how a tree is grown, which rows a split is computed on, and how categoricals are encoded.</div></div>
+
+<div class="g3">
+<div class="card cb"><div class="card-title">XGBoost</div>
+<ul class="bul"><li>The second-order objective, split gain and γ pruning derived above</li><li><strong>Level-wise</strong> growth: expands a whole depth at a time, so every leaf gets the same budget, which is implicitly conservative</li><li>Sparsity-aware missing-value directions, learned per split</li><li>The reference implementation, and the usual default in regulated credit work, where monotone constraints (below) matter</li></ul>
+<span class="tag tg">Gold standard</span></div>
+<div class="card cg"><div class="card-title">LightGBM</div>
+<ul class="bul"><li><strong>Leaf-wise</strong> growth: splits the single highest-gain leaf anywhere in the tree, so trees go deep and lopsided. More gain per tree, and easier to overfit — control with <code>num_leaves</code> and <code>min_data_in_leaf</code>, not <code>max_depth</code>. A <code>num_leaves=255</code> tree has no depth limit, so it can be far deeper than an XGBoost depth-8 tree with the same leaf budget</li><li>GOSS (opt in with <code>data_sample_strategy='goss'</code>) keeps the large-gradient rows and samples the rest, since small-gradient rows are already fitted</li><li>EFB bundles mutually exclusive sparse features into one column</li><li>Often 10× faster on large data at comparable accuracy — the usual pick above roughly half a million rows</li></ul>
+<span class="tag tb">Speed king</span></div>
+<div class="card ca"><div class="card-title">CatBoost</div>
+<ul class="bul"><li>Ordered target statistics: encodes a category using only rows that came <em>earlier</em> in a random permutation, so a row's own label never enters its own feature (the leak this prevents is in <a href="#featureeng">Feature Engineering</a>)</li><li>Ordered boosting applies the same trick to the gradients themselves</li><li>Symmetric trees: weaker per tree, very fast at inference</li><li>The right default when raw high-cardinality categoricals dominate</li></ul>
+<span class="tag ta">Best for cats</span></div>
+</div>
+
+<div class="card cg"><div class="card-title">Which one to reach for</div>
+<div class="card-body">Start with XGBoost, or whichever your platform already serves: on moderate-size, mostly numeric data the three usually land close together once tuned. <strong>LightGBM displaces it above roughly half a million rows</strong>, where leaf-wise growth (and GOSS, if you turn it on) gives most of the accuracy at a fraction of the training time. <strong>CatBoost displaces it when raw high-cardinality categoricals dominate</strong>, because its ordered target statistics prevent an encoding leak you would otherwise have to hand-build. Where use cases sit (ranking, fraud, credit) is in <a href="#boosting">Gradient Boosting</a>.</div></div>
 
 <div class="card cp"><div class="card-title">Monotone constraints: the feature that passed model risk review</div>
 <div class="card-body">A boosted ensemble is free to learn that default risk <em>falls</em> then <em>rises</em> with income, because some noisy region of the training data said so. That is indefensible in a regulated setting even when it improves validation AUC.</div>
 <div class="card-body" style="margin-top:8px">Setting <code>monotone_constraints</code> makes XGBoost reject any split that would violate the required direction, and clamp child leaf values so the ordering holds across the whole tree. <strong>The guarantee is structural, not statistical</strong> — it holds for every possible input, not merely on the data you tested. You can hand a validator a proof rather than a chart.</div>
-<div class="card-body" style="margin-top:8px">This, plus TreeSHAP for per-applicant adverse-action reasons, is the whole story of how a non-linear model became acceptable in credit decisioning where logistic scorecards were effectively mandatory. Expect to give up a little accuracy; the constraint is a real restriction. Expect that to be an acceptable trade, because a model that cannot be deployed has an accuracy of zero.</div></div>
+<div class="card-body" style="margin-top:8px">This, plus TreeSHAP for per-applicant adverse-action reasons, is the whole story of how a non-linear model became acceptable in credit decisioning where logistic scorecards were effectively mandatory. Expect to give up a little accuracy; the constraint is a real restriction. Expect that to be an acceptable trade, because a model that cannot be deployed has an accuracy of zero.</div>
+<div class="card-body" style="margin-top:8px">In credit and insurance teams the constraint set is a documented artefact, reviewed alongside the model, and retraining is scheduled with drift monitored between runs. LightGBM and CatBoost support monotone constraints too.</div></div>
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>Imputing before XGBoost.</strong> You are replacing information with a guess. Pass the NaNs through and let the split learn a direction — then verify that production missingness looks like training missingness</li>
 <li><strong>Reading <code>min_child_weight</code> as a row count.</strong> It is a Hessian sum. On classification, 1 is very permissive; on regression it is literally a row count. Two different meanings, one parameter name</li>
 <li><strong>Leaving γ at 0 and controlling complexity only with depth.</strong> γ is the one knob that prunes on the objective itself, which is strictly better-targeted than a blanket depth cap. It is underused</li>
-<li><strong>Assuming <code>max_depth</code> transfers to LightGBM.</strong> Leaf-wise growth means depth is the wrong handle — <code>num_leaves</code> and <code>min_data_in_leaf</code> are the controls, and a LightGBM model with <code>num_leaves=255</code> is far more complex than an XGBoost model at depth 8 despite looking comparable</li>
 <li><strong>Forgetting the seed</strong> with subsampling on. Two runs then differ, and you cannot distinguish a real gain from a reseed</li>
 <li><strong>Skipping <code>scale_pos_weight</code> on imbalanced data</strong> — or setting it and then quoting the probabilities. It multiplies positive gradients, so it deliberately shifts the implied base rate</li>
 <li><strong>Reaching for XGBoost on 500 rows.</strong> Its whole advantage is capacity plus regularisation at scale. Below a few thousand rows, a regularised linear model or an SVM usually generalises better and always explains itself better</li>
-<li><strong>Using it where extrapolation is required.</strong> The leaves are constants, so the ensemble is a staircase capped by the training range — the tree limitation, inherited whole</li>
-</ul></div>
-
-<div class="card ca"><div class="card-title">Where it runs, and what replaced it where</div>
-<ul class="bul">
-<li><strong>The default first model for tabular problems, still.</strong> Mixed types, missing values, non-linear interactions, hundreds of columns: it trains in minutes on a CPU and is very hard to beat. This is why it remains the baseline that any deep tabular architecture is measured against</li>
-<li><strong>Credit and insurance risk.</strong> Monotone constraints plus SHAP is the combination that satisfies validation and adverse-action requirements. Retraining is scheduled, drift is monitored, and constraint sets are documented artefacts reviewed alongside the model</li>
-<li><strong>Fraud and abuse.</strong> Fast enough to retrain daily on a rolling window, which matters because adversaries adapt. Time-based splitting is non-negotiable here — the failure mode is a leak, not a bad fit</li>
-<li><strong>Ranking and CTR.</strong> Pairwise and listwise ranking objectives are supported directly, since boosting only needs a gradient. Inference is a few hundred short traversals, so single-digit millisecond serving is routine</li>
-<li><strong>Displaced by LightGBM above roughly half a million rows</strong>, where leaf-wise growth and GOSS give most of the accuracy at a fraction of the training time; and by CatBoost when raw high-cardinality categoricals dominate and its ordered target statistics prevent an encoding leak you would otherwise have to hand-build</li>
+<li><strong>Using it where extrapolation is required.</strong> The leaves are constants, so predictions are capped by the training range (<a href="#dtree">Decision Trees</a>)</li>
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>"How does XGBoost differ from vanilla gradient boosting?" is the question, and the answer is the derivation.</strong> Take the loss to second order, and each leaf's contribution becomes a quadratic Gw + ½(H+λ)w². Minimise it: w* = −G/(H+λ), worth −½G²/(H+λ). Sum over leaves and the split gain is just the difference between structures, minus γ for the extra leaf. <strong>Leaf value, split score and pruning rule all come from one equation</strong> — that is the contribution, and being able to walk it through is the differentiator.</p>
 <p style="margin-top:8px"><strong>Expect:</strong> "Why does the second-order term help?" — Curvature gives a step size. First-order boosting knows the direction and takes whatever step the learning rate dictates; with the Hessian, the optimal leaf value is available in closed form — large steps where the loss is flat, small where it curves.</p>
 <p style="margin-top:8px"><strong>Expect:</strong> "How does it handle missing values?" — It tries both directions at each split and keeps the higher-gain one, storing that direction in the node. Then add the failure case, because it shows production experience: if nothing was missing in training, no direction was learned, and NaNs arriving later go left silently.</p>
+<p style="margin-top:8px"><strong>Expect:</strong> "XGBoost, LightGBM or CatBoost?" — Same algorithm, different engineering. LightGBM grows leaf-wise on aggressive histograms, so it wins on speed above roughly half a million rows but needs <code>num_leaves</code> held down; CatBoost's ordered target statistics make it the default when high-cardinality categoricals dominate; XGBoost's level-wise growth is the conservative reference.</p>
 <p style="margin-top:8px"><strong>Worth volunteering:</strong> that <code>min_child_weight</code> is a Hessian sum, so on classification a hundred confident rows can sum to less than 1 — it counts informative rows rather than rows. And that monotone constraints are why boosting is deployable in regulated credit at all. Both are things people who have only tuned XGBoost do not say.</p>
 </div>
 

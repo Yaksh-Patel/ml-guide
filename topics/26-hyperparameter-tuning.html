@@ -117,7 +117,7 @@
 <p style="margin-top:8px">Hyperband is the answer — it runs several halving brackets with different starting budgets, so some brackets give every configuration a longer look before cutting. If you know your configurations need a warmup, set the pruner's grace period past it rather than trusting the default.</p></div></div>
 
 <div class="card cr"><div class="card-title">The number you report is not the number you found</div>
-<div class="card-body">This is the part that matters most and gets the least attention. If you evaluate 100 configurations and keep the best validation score, that score is <strong>the maximum of 100 noisy measurements</strong> — and a maximum is biased upward even when every configuration is genuinely identical.</div>
+<div class="card-body">This is the part that matters most and gets the least attention. Keep the best of 100 validation scores and you report <strong>the maximum of 100 noisy measurements</strong>, which is biased upward even when every configuration is identical; <a href="#crossval">Cross-Validation</a> explains why, and how nested CV removes it. This card is about how big the bias is.</div>
 <div class="card-body" style="margin-top:8px">Simulate it. Give every configuration the same true score and give each CV estimate a standard deviation of 0.01. Take the best:</div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>Configurations tried</th><th>Expected overstatement</th><th>In σ units</th></tr>
@@ -125,10 +125,10 @@
 <tr><td>100</td><td><strong>+0.025</strong></td><td>2.5σ</td></tr>
 <tr><td>1,000</td><td>+0.032</td><td>3.2σ</td></tr>
 </table>
-<div class="card-body" style="margin-top:10px"><strong>A hundred-trial search inflates your reported score by about 0.025 out of nothing at all.</strong> That is the same multiple-comparisons mechanism that makes a tree's split search prefer high-cardinality features — take the max over many noisy candidates and the max is optimistic. It is also why a carefully tuned model so often lands a point or two below its CV score in production.</div>
+<div class="card-body" style="margin-top:10px"><strong>A hundred-trial search inflates your reported score by about 0.025 out of nothing at all.</strong> The overstatement grows with every configuration you try, slowly but without limit, and it is why a carefully tuned model so often lands a point or two below its CV score in production.</div>
 <div class="card-body" style="margin-top:8px">Two consequences worth acting on:</div>
 <ul class="bul" style="margin-top:6px">
-<li><strong>Use nested CV, or a third split.</strong> Tune in an inner loop, evaluate the whole tuning procedure in an outer loop. The outer score is honest because nothing was selected on it. The cost is real — an outer 5-fold around an inner search is five searches — which is why the cheap version is a single untouched test set, scored once</li>
+<li><strong>Use nested CV, or a third split.</strong> Report a score nothing was selected on. An outer 5-fold around an inner search costs five searches, which is why the cheap version is a single untouched test set, scored once; <a href="#crossval">Cross-Validation</a> sets out both</li>
 <li><strong>Compare differences against your noise.</strong> If fold-to-fold standard deviation is 0.01 and your best two configurations differ by 0.003, <strong>you have not learned which is better</strong> — you are ranking noise. Report the fold spread alongside the mean, use repeated stratified CV when it matters, and prefer the simpler configuration when the difference is inside the error bar</li>
 </ul></div>
 
@@ -147,14 +147,14 @@
 </table></div></div>
 
 <div class="card cb"><div class="card-title">What to tune, in order of how much it moves</div>
-<div class="card-body">Since only a few parameters matter, knowing which ones is worth more than any search algorithm.</div>
+<div class="card-body">Since only a few parameters matter, knowing which ones is worth more than any search algorithm. This is an index across models: the knobs that move each one most, with ranges and mechanism in the model's own topic.</div>
 <table class="tbl" style="margin-top:10px">
-<tr><th>Model</th><th>Tune first</th><th>Then</th><th>Do not bother</th></tr>
-<tr><td><strong>Gradient boosting</strong></td><td><code>learning_rate</code>, and capacity (<code>max_depth</code> / <code>num_leaves</code>)</td><td><code>min_child_weight</code>, <code>subsample</code>, <code>colsample_bytree</code>, then <code>reg_lambda</code> / <code>gamma</code></td><td><code>n_estimators</code> — set it high and early-stop</td></tr>
-<tr><td><strong>Random forest</strong></td><td><code>max_features</code> — the correlation knob</td><td><code>min_samples_leaf</code> if trees are memorising</td><td><code>max_depth</code> (leave at None), <code>n_estimators</code> (just go high)</td></tr>
-<tr><td><strong>Neural networks</strong></td><td><strong>learning rate</strong>, by a wide margin</td><td>batch size, weight decay, warmup/schedule, then width and depth</td><td>fine-grained architecture changes before the LR is right</td></tr>
-<tr><td><strong>SVM (RBF)</strong></td><td>C and γ <em>jointly</em> — they compensate for each other</td><td>kernel choice</td><td>anything else</td></tr>
-<tr><td><strong>Linear / logistic</strong></td><td>λ (or C), log-spaced</td><td>penalty type — L1 vs L2 vs elastic net</td><td>solver, unless it fails to converge</td></tr>
+<tr><th>Model</th><th>Tune first</th><th>Then</th><th>Do not bother</th><th>Detail</th></tr>
+<tr><td><strong>Gradient boosting</strong></td><td><code>learning_rate</code>, and capacity (<code>max_depth</code> / <code>num_leaves</code>)</td><td><code>min_child_weight</code>, <code>subsample</code>, <code>colsample_bytree</code></td><td><code>n_estimators</code> — set it high and early-stop</td><td><a href="#boosting">Gradient Boosting</a> (full order and ranges); <a href="#xgb">XGBoost, LightGBM &amp; CatBoost</a> (γ, <code>num_leaves</code>)</td></tr>
+<tr><td><strong>Random forest</strong></td><td><code>max_features</code> — the correlation knob</td><td><code>min_samples_leaf</code> if trees are memorising</td><td><code>max_depth</code> (leave at None), <code>n_estimators</code> (just go high)</td><td><a href="#rf">Random Forest</a></td></tr>
+<tr><td><strong>Neural networks</strong></td><td><strong>learning rate</strong>, by a wide margin</td><td>batch size, weight decay, warmup/schedule, then width and depth</td><td>fine-grained architecture changes before the LR is right</td><td><a href="#optim">Optimizers</a></td></tr>
+<tr><td><strong>SVM (RBF)</strong></td><td>C and γ <em>jointly</em> — they compensate for each other</td><td>kernel choice</td><td>anything else</td><td><a href="#svm">Support Vector Machines</a></td></tr>
+<tr><td><strong>Linear / logistic</strong></td><td>λ (or C), log-spaced</td><td>penalty type — L1 vs L2 vs elastic net</td><td>solver, unless it fails to converge</td><td><a href="#reg">Regularization</a></td></tr>
 </table>
 <div class="card-body" style="margin-top:10px">Two structural points. <strong>Never tune a parameter that early stopping already determines</strong> — grid-searching <code>n_estimators</code> alongside a learning rate is searching a space with one redundant axis. And <strong>tune coupled parameters together</strong>: C and γ, learning rate and batch size, <code>num_leaves</code> and <code>min_data_in_leaf</code>. Sweeping one at a fixed value of the other finds a point on a ridge and calls it a summit.</div></div>
 
@@ -166,7 +166,7 @@
 <li><strong>Chasing differences smaller than the fold noise.</strong> Always print the standard deviation across folds. If it exceeds the gap between your top configurations, the ranking is arbitrary and the honest move is to take the simpler model</li>
 <li><strong>Bayesian optimisation with 15 trials.</strong> Below the warm-up it is random search plus overhead. Either commit to 50+ trials or use random search</li>
 <li><strong>No pruning.</strong> Every trial trained to completion, including the ones that were clearly losing after two epochs. Turn on a pruner; it is often a 10× effective budget increase</li>
-<li><strong>Preprocessing outside the tuning loop.</strong> The scaler, imputer, encoder and selector must refit inside every fold of every trial. A search over model hyperparameters on leaked features optimises the wrong thing</li>
+<li><strong>Preprocessing outside the tuning loop.</strong> The scaler, imputer, encoder and selector must refit inside every fold of every trial. A search over model hyperparameters on leaked features optimises the wrong thing; <a href="#crossval">Cross-Validation</a> measures how wrong</li>
 <li><strong>Not fixing the seed.</strong> With subsampling on, two identical configurations score differently. Without a fixed seed you cannot tell a real improvement from a reseed, and you will tune the random number generator</li>
 <li><strong>Tuning to a metric nobody asked for.</strong> Optimising accuracy on an imbalanced problem, or F1 when the cost ratio is 100:1. Decide the metric before the search, because the search will faithfully deliver whatever you asked for</li>
 <li><strong>Re-using last quarter's hyperparameters after the dataset doubled.</strong> The optimal regularisation strength depends on n. More data usually wants less penalty and more capacity</li>

@@ -1,7 +1,116 @@
 <section class="section" id="sec-explain">
 <div class="sec-title">Explainability</div>
-<div class="sec-desc">Stub created for ML Atlas v2 wave 2; the chunk that owns this topic replaces it.</div>
+<div class="sec-desc">Two questions that sound alike: which features does the model lean on overall (global), and why did it score this one row the way it did (local). This topic covers the three kinds of feature importance and the trap in each, SHAP and its additivity guarantee, LIME, partial dependence and ICE curves, and the thing none of them can tell you: what causes the outcome.</div>
 
-<div class="card cb"><div class="card-title">Coming in this wave</div>
-<div class="card-body">Placeholder.</div></div>
+<div class="card cb"><div class="card-title">Global or local: name the question first</div>
+<div class="card-body">A global explanation describes the model as a whole: which features it relies on and what shape each effect takes. A local explanation describes one prediction: why this applicant scored 0.54 and not 0.30. Much of the confusion in this area comes from answering one question with a tool built for the other. An importance ranking says nothing about a given row, and one row's attributions say nothing about the population.</div>
+<table class="tbl">
+<tr><th>Method</th><th>Scope</th><th>How it works</th><th>Best for</th></tr>
+<tr><td><strong>SHAP</strong></td><td>Global + local</td><td>Shapley values from game theory — each feature's marginal contribution averaged over all orderings</td><td>Tabular models; feature importance audit; regulators</td></tr>
+<tr><td><strong>LIME</strong></td><td>Local</td><td>Fits a linear model on perturbed samples around the instance; local approximation</td><td>Text and image models; quick per-instance explanation</td></tr>
+<tr><td><strong>Integrated Gradients</strong></td><td>Local</td><td>Attributes prediction to input features by integrating gradients from baseline to input</td><td>Deep learning; image/text; more principled than LIME</td></tr>
+<tr><td><strong>Counterfactual explanations</strong></td><td>Local</td><td>"What's the smallest change to this input that flips the prediction?"</td><td>Individual recourse — "what would you need to do to get approved?"</td></tr>
+<tr><td><strong>Partial Dependence Plots</strong></td><td>Global</td><td>Average model output as a single feature varies, all others held constant</td><td>Understanding feature effects; non-linear relationships</td></tr>
+<tr><td><strong>Attention visualisation</strong></td><td>Local</td><td>Which tokens the transformer attended to most for a given prediction</td><td>NLP models — intuitive but not formally an explanation</td></tr>
+</table>
+<div class="card-body" style="margin-top:10px">Explainability is not fairness: SHAP will explain a discriminatory model with perfect clarity. Nor is an attribution recourse; only a counterfactual gives a declined applicant something to do. Both are treated in <a href="#responsibleai">Responsible AI &amp; Fairness</a>.</div></div>
+
+<div class="card cc"><div class="card-title">Feature importance: three kinds, and a trap in the safe one</div>
+<table class="tbl">
+<tr><th>Kind</th><th>Measures</th><th>Watch out</th></tr>
+<tr><td><strong>Impurity / gain</strong></td><td>training-time split contribution</td><td>biased toward high-cardinality and continuous features; computed on train, so it rewards overfitting</td></tr>
+<tr><td><strong>Permutation</strong></td><td>metric drop when a column is shuffled</td><td>splits credit unpredictably between correlated features; must be measured on held-out data</td></tr>
+<tr><td><strong>SHAP</strong></td><td>additive contribution per prediction</td><td>the only one that is both local and global; cost matters for non-tree models</td></tr>
+</table>
+<div class="card-body" style="margin-top:10px"><strong>Impurity / MDI</strong> is what <code>feature_importances_</code> returns: the mean impurity decrease a feature produced across all trees. It is free, and it inherits the cardinality bias in full: continuous and high-cardinality columns offer far more candidate thresholds, so they accumulate gain by opportunity (<a href="#dtree">Decision Trees</a> counts the thresholds and shows why a unique id can isolate any row). <strong>Permutation importance</strong> shuffles one column and measures the score drop on held-out or OOB data; it is model-agnostic and has no cardinality bias. <strong>SHAP</strong> has its own card below.</div>
+<div class="card-body" style="margin-top:8px"><strong>Default to permutation importance on validation data, or SHAP.</strong> The impurity importances printed by <code>feature_importances_</code> are the ones most often quoted and least often correct — a random unique-per-row id will rank near the top. In the code at the end of this topic it takes 0.353 of the impurity total, second of six and ahead of four features that really drive the label; held-out permutation scores it +0.006, last.</div>
+<div class="box warn"><div class="bl">the correlated-feature trap that catches permutation too</div>
+<p>Permutation importance fixes the cardinality bias but not correlation, and it fails in a direction people find surprising. Duplicate a genuinely important feature. Permute the first: the forest simply reads the copy, the score barely moves, and the first looks unimportant. Permute the second: the same thing. <strong>Both critical features report near-zero importance, and neither result is a bug.</strong></p>
+<p style="margin-top:8px">Permutation answers "could the model manage without this column, given the others" — which is not the question most people think they are asking. With correlated features, cluster them and permute each cluster as a unit, or read grouped SHAP values.</p>
+<p style="margin-top:8px">SHAP does not escape this either. <strong>Correlated features make attributions unstable</strong> — SHAP splits credit among collinear inputs in ways that shift with the background distribution you choose, so a proxy's importance can be masked by hiding behind its correlates rather than genuinely absent.</p></div>
+<div class="card-body" style="margin-top:8px">Whichever you use, importance is a statement about the model, not about the world. It says where this model leaned, not what causes the outcome.</div></div>
+
+<div class="card cp"><div class="card-title">SHAP: attribution with a guarantee</div>
+<div class="card-body">SHAP borrows a result from cooperative game theory. Treat each feature as a player and the prediction as the payout; a feature's SHAP value is its average marginal contribution across every possible ordering of the features.</div>
+<div class="formula math-formula">$$\hat{f}(x) = \phi_0 + \sum_{j=1}^{M} \phi_j$$</div>
+<div class="card-body" style="margin-top:8px">That equation is the property that matters and the reason SHAP won: <strong>the attributions sum exactly to the prediction.</strong> Start at the base rate φ₀, add each feature's contribution, arrive at the model's output. Nothing is unexplained and nothing is double-counted — which is precisely what you need when someone asks why <em>this</em> application was declined.</div>
+<ul class="bul" style="margin-top:8px">
+<li><strong>Local:</strong> one row's φ values are an adverse-action explanation you can put in a letter. Credit decisioning is legally required to explain: US adverse-action notices under ECOA/Reg B need the principal reasons for a decline, per applicant. SHAP's additivity is why it became the standard mechanism — the reasons provably account for the score</li>
+<li><strong>Global:</strong> mean |φ| per feature gives an importance ranking far less distorted by cardinality than impurity importance. Less is not none: SHAP attributes what the model actually uses, and a fully grown forest does split on a random id to memorise its training rows. In the code below the id gets a mean |φ| of 0.036 against 0.104–0.107 for the strongest features: ranked last, but not zero</li>
+<li><strong>TreeSHAP is exact and fast</strong> for tree ensembles. KernelSHAP is model-agnostic, approximate, and slow enough to matter</li>
+</ul>
+<div class="box warn"><div class="bl">the limit to state out loud</div>
+<p>SHAP explains <em>the model</em>, not the world. A large φ for income means the model leans on income — not that income causes default. Under correlated features the split between two collinear variables is somewhat arbitrary, and reading SHAP as causal is the most common misuse in production.</p></div></div>
+
+<div class="g2">
+<div class="card ca"><div class="card-title">LIME, and why SHAP mostly replaced it</div>
+<div class="card-body">Perturb the row, see how predictions move, fit a small interpretable model to that local neighbourhood, and read its coefficients.</div>
+<ul class="bul" style="margin-top:6px">
+<li><strong>Genuinely model-agnostic</strong> and intuitive to explain to a non-specialist</li>
+<li><strong>Unstable:</strong> re-run it and the explanation can change, because the perturbation sample is random</li>
+<li><strong>No additivity guarantee</strong> — the pieces need not sum to the prediction</li>
+<li><strong>Neighbourhood definition is a free parameter</strong> that materially changes the answer</li>
+</ul>
+<div class="card-body" style="margin-top:8px">Still useful for images and text where the perturbation is natural (mask a region, drop a word). For tabular models, TreeSHAP is exact and reproducible, which regulated settings require.</div></div>
+
+<div class="card cg"><div class="card-title">Partial dependence and ICE: the shape of an effect</div>
+<div class="card-body">Importance says how much a feature matters; partial dependence says how. Set the feature to one value in every row, leave the other columns as observed, average the predictions, and repeat across a grid of values. The curve is the model's average response to that feature.</div>
+<ul class="bul" style="margin-top:6px">
+<li><strong>ICE curves</strong> draw the same thing per row instead of averaging. The partial-dependence curve is the mean of the ICE curves, so a feature that pushes one subgroup up and another down can average to a flat line; the ICE lines fan out and show it</li>
+<li><strong>It assumes the feature is independent of the rest.</strong> Forcing every row to the same value creates combinations the model never saw, such as a 20-year-old with 30 years of tenure, and the curve averages over predictions made there. With strongly correlated features, accumulated local effects (ALE) plots, which vary a feature only within its observed neighbourhood, are the safer read</li>
+</ul>
+<div class="card-body" style="margin-top:8px">In sklearn, <code>PartialDependenceDisplay.from_estimator(model, X, [&quot;x&quot;], kind=&quot;both&quot;)</code> draws the average over its ICE curves.</div></div>
+</div>
+
+<div class="card cr"><div class="card-title">Mistakes that reach production</div>
+<ul class="bul">
+<li><strong>Reading SHAP as causal.</strong> "Reducing utilisation would lower this customer's risk" does not follow from a SHAP value. It is a statement about the model's mechanics</li>
+<li><strong>Quoting impurity importance.</strong> Cardinality bias makes it actively misleading; the classic demonstration is a random id ranking above real features. Use permutation on held-out data or SHAP — and when features are correlated, group them first</li>
+<li><strong>Computing permutation importance on training data.</strong> It then measures what the model memorised. Swap the held-out rows for the training rows in the code below and the random id jumps above all three real flags</li>
+<li><strong>Explaining a model that is wrong.</strong> A clean SHAP plot on a leaking model explains the leak beautifully. Explanations validate reasoning, not correctness</li>
+<li><strong>Averaging SHAP without absolute value.</strong> Positive and negative contributions cancel, and an important feature looks unimportant. Global importance uses mean |φ|</li>
+<li><strong>Reading a flat partial-dependence curve as "no effect".</strong> Opposite effects in two subgroups average to flat. Plot the ICE curves before concluding</li>
+</ul></div>
+
+<div class="box ideal"><div class="bl">In an interview</div>
+<p><strong>On SHAP:</strong> lead with additivity — contributions sum to the prediction — then state the limit unprompted: it explains the model, not causality. Volunteering the limitation is what distinguishes a practitioner from someone who has read the README.</p>
+<p style="margin-top:8px"><strong>Do not quote</strong> <code>feature_importances_</code> as evidence without noting its cardinality bias.</p>
+<p style="margin-top:8px"><strong>Expect:</strong> "Two features you know matter both show near-zero permutation importance." — They are probably correlated, so the model reads one while the other is shuffled. Permute them as a group, or read grouped SHAP values.</p>
+</div>
+
+<div class="card cc"><div class="card-title">In code</div>
+<div class="card-body">Five real features and a random row id. Impurity importance ranks the id second; held-out permutation and mean |SHAP| rank it last. The last line checks SHAP's additivity on one test row: 0.465 + 0.075 = 0.540, exactly what <code>predict_proba</code> returns.</div>
+<pre class="language-python"><code class="language-python">import numpy as np, shap
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.inspection import permutation_importance
+from sklearn.model_selection import train_test_split
+
+rng = np.random.default_rng(0)
+n = 4000
+X = np.c_[rng.integers(0, 2, (n, 3)),        # three real binary flags
+          rng.integers(0, 5, n),             # a real 5-level category
+          rng.normal(size=n),                # a real continuous feature
+          rng.permutation(n)]                # row_id: unique per row, pure noise
+names = [&quot;flag_a&quot;, &quot;flag_b&quot;, &quot;flag_c&quot;, &quot;cat5&quot;, &quot;x_cont&quot;, &quot;row_id&quot;]
+logit = 1.2*X[:, 0] - X[:, 1] + 0.8*X[:, 2] + 0.4*X[:, 3] + 0.6*X[:, 4] - 1.5
+y = rng.random(n) &lt; 1 / (1 + np.exp(-logit))
+Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=.3, random_state=0)
+rf = RandomForestClassifier(200, random_state=0, n_jobs=-1).fit(Xtr, ytr)
+
+imp = rf.feature_importances_                         # impurity, from training
+perm = permutation_importance(rf, Xte, yte, n_repeats=20,
+                              random_state=0).importances_mean   # held out
+ex = shap.TreeExplainer(rf)
+phi = ex.shap_values(Xte[:300])[:, :, 1]              # class-1 attributions
+print(f&quot;{&#x27;feature&#x27;:8} impurity  permutation  mean|SHAP|&quot;)
+for i in imp.argsort()[::-1]:
+    print(f&quot;{names[i]:8} {imp[i]:8.3f} {perm[i]:+12.3f} {np.abs(phi[:, i]).mean():11.3f}&quot;)
+
+# Additivity: base value + the row&#x27;s SHAP values = the model&#x27;s prediction
+base = ex.expected_value[1]
+print(f&quot;base {base:.3f} + sum(phi) {phi[0].sum():.3f} = {base + phi[0].sum():.3f}&quot;
+      f&quot;   predict_proba = {rf.predict_proba(Xte[:1])[0, 1]:.3f}&quot;)
+# row_id: impurity 0.353, second of six, above four real features.
+# Held-out permutation +0.006 and mean|SHAP| 0.036: last on both.
+</code></pre></div>
 </section>
