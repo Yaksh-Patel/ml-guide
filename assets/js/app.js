@@ -119,8 +119,52 @@ function confetti(from, groupId) {
   setTimeout(() => host.remove(), 1200);
 }
 
-function resetProgress() {
-  if (!confirm('Clear reading progress for all topics?')) return;
+/* Reset is two steps on the page, not a system dialog (critique H19): the
+   first press arms the Reset button ("Yes, clear 15 read marks", data-armed)
+   and puts a Cancel beside it; a second press clears. It disarms on Cancel,
+   Escape, focus leaving both, or after 8 s. The markup needs only one
+   button[data-act="reset"] (00-home.html); Cancel reuses its class.
+   The active reading path is kept: it is a choice of what to read next, not
+   progress, and with the marks gone the Continue tile simply starts that path
+   again from its first topic. */
+let resetTimer = 0;
+function resetProgress(btn = $('#sec-home [data-act="reset"]')) {
+  if (!btn) return;   // only from the button: nothing clears without the second press
+  const cancelOf = () => btn.nextElementSibling?.matches('[data-act="reset-cancel"]') ? btn.nextElementSibling : null;
+  const disarm = () => {
+    clearTimeout(resetTimer);
+    if (!btn.dataset.armed) return;
+    btn.textContent = btn.dataset.label || 'Reset progress';
+    delete btn.dataset.armed;
+    cancelOf()?.remove();
+  };
+  if (!btn.dataset.armed) {
+    const n = ORDER.filter(id => getProgress()[id]).length;
+    if (!n) { announce('Nothing to clear: no page is marked read'); return; }
+    const marks = `${n} read mark${n === 1 ? '' : 's'}`;
+    btn.dataset.label = btn.textContent.trim();
+    btn.dataset.armed = '1';
+    btn.textContent = `Yes, clear ${marks}`;
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = btn.className;
+    cancel.dataset.act = 'reset-cancel';
+    cancel.textContent = 'Cancel';
+    btn.after(cancel);
+    cancel.addEventListener('click', () => { disarm(); btn.focus(); });
+    if (!btn.dataset.wired) {   // once per button: Escape and focus leaving disarm
+      btn.dataset.wired = '1';
+      btn.addEventListener('keydown', e => { if (e.key === 'Escape' && btn.dataset.armed) { e.stopPropagation(); resetProgress.disarm?.(); } });
+      btn.addEventListener('focusout', e => { if (btn.dataset.armed && e.relatedTarget && e.relatedTarget !== cancelOf()) resetProgress.disarm?.(); });
+    }
+    cancel.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); disarm(); btn.focus(); } });
+    cancel.addEventListener('focusout', e => { if (e.relatedTarget && e.relatedTarget !== btn) disarm(); });
+    resetProgress.disarm = disarm;
+    resetTimer = setTimeout(disarm, 8000);
+    announce(`Clear ${marks}? Press again to confirm, or Cancel.`);
+    return;
+  }
+  disarm();
   store.set(PROGRESS_KEY, '{}');
   paintProgress();
   announce('Reading progress cleared');
@@ -1142,12 +1186,19 @@ function buildToc(section) {
     const k = fig ? -1 : cards.indexOf(host);
     return { id: host.id, fig, n: k >= 0 ? String(k + 1).padStart(2, '0') : '', label: tidyTitle(el.textContent.trim()) };
   });
+  // Related closes the list, unnumbered (owner decision 7): on a phone the
+  // menu is the only quick way down to it and the map link it carries.
+  const rel = $(':scope > aside.related', section);
+  if (rel) {
+    if (!rel.id) rel.id = 'x-' + section.id + '-rel';
+    tocEntries.push({ id: rel.id, fig: false, n: '', rel: true, label: tidyTitle($('.rel-h', rel)?.textContent.trim() || 'Related') });
+  }
 
   // One list of links, rendered twice: the rail and the top-bar dropdown.
   // CSS decides which one is visible.
   const linksHtml = tocEntries.map(e => {
-    const cls = e.fig ? 'toc-fig' : e.n ? 'toc-sec' : 'toc-sub';
-    const lead = e.fig ? ico('i-fig', 'toc-fig-ico') : e.n ? `<span class="toc-n">${e.n}</span>` : '';
+    const cls = e.rel ? 'toc-sec toc-rel' : e.fig ? 'toc-fig' : e.n ? 'toc-sec' : 'toc-sub';
+    const lead = e.fig ? ico('i-fig', 'toc-fig-ico') : e.n || e.rel ? `<span class="toc-n">${e.n}</span>` : '';
     return `<a class="${cls}" href="#${e.id}" data-toc="${e.id}">${lead}<span class="toc-t">${escapeHtml(e.label)}</span></a>`;
   }).join('');
 
@@ -1707,6 +1758,7 @@ async function go(id, { push = true, scroll = true, restore = false, at = null, 
   if (id.startsWith('home/')) { homeTab = id.slice(5) || null; id = 'home'; }
   const route = homeTab ? `home/${homeTab}` : id;
   const known = id === 'home' || !!BY_ID[id];
+  const from = current;
   if (current && current !== id) saveScroll(current);
   current = id;
   const seq = ++navSeq;
@@ -1733,7 +1785,7 @@ async function go(id, { push = true, scroll = true, restore = false, at = null, 
   // wait out the group's open transition (style.css §3) before measuring
   if (row) setTimeout(() => row.scrollIntoView({ block: 'nearest' }), MOTION ? 240 : 0);
 
-  paintTopbar(id);
+  paintTopbar(id, route);
   document.title = t ? `${t.title} · ML Atlas` : known ? HOME_TITLE : 'Not found · ML Atlas';
   if (section) { buildToc(section); if (known && !section.dataset.failed) paintPager(id, section); }
   watchTitle(section);
@@ -1746,9 +1798,13 @@ async function go(id, { push = true, scroll = true, restore = false, at = null, 
   if (dest) window.scrollTo({ top: Math.max(0, dest.getBoundingClientRect().top + window.scrollY - 72), behavior: 'instant' });
   else if (restore) restoreScroll(scrollMap()[id] || 0);
   else if (scroll) window.scrollTo({ top: 0, behavior: 'instant' });
-  // a link to a home tab (the breadcrumb's group, a typed #home/map) brings
-  // that view on screen and focuses its tab; plain #home starts at the top
-  const homeShown = id === 'home' && homeTab && !restore && showHomeView({ focus });
+  // A link to a home view brings it on screen and focuses its tab (critique
+  // H8): arriving from a topic (the breadcrumb's group, a pager Home row), or
+  // a deep link to a path card or a group on first load. Never for plain
+  // #home, a tab-only URL loaded fresh or reloaded (#home/map stays at the
+  // top, with the header and tiles), or a route that had to be corrected.
+  const hr = id === 'home' && homeTab ? parseHomeRoute(homeTab) : null;
+  const homeShown = !!hr && !hr.bad && !restore && (hr.sub || (from && from !== 'home')) && showHomeView({ focus });
 
   if (focus && section && !homeShown) {
     const h = target ? $(':scope > .card-title, :scope > .anim-title', target) : $('.sec-title, .home-hero-title', section);
@@ -1760,31 +1816,67 @@ async function go(id, { push = true, scroll = true, restore = false, at = null, 
   paintProgress();
   reveal(section);
   if (id === 'home') homeEntrance();
+  paintScroll();   // home has no reading line; a topic starts from its own scroll
 
-  // warm the next topic while the reader is busy with this one
-  const next = ORDER[ORDER.indexOf(id) + 1];
-  if (next) prefetch(BY_ID[next].file);
+  // warm the next topic while the reader is busy with this one (the active
+  // path's next when this topic is on it, as the end-of-topic button goes there)
+  const step = t ? pathStep(id) : null;
+  const next = step ? step.nextId : ORDER[ORDER.indexOf(id) + 1];
+  if (next && BY_ID[next]) prefetch(BY_ID[next].file);
 }
 
 /* "ML Atlas › Group › Topic · 10 min" at the top (PLAN-v2 decision 2): both
    crumbs are links, ML Atlas to home and the group to All topics filtered to
    it (#home/all/<group>). paintTopbarSection() swaps in the section once the
    title has scrolled away. Phones hide the crumbs (style.css §9); there the
-   end-of-topic block has a Home link. Home is also the logo and `h`. */
-function paintTopbar(id) {
+   pager ends in a Home row. Home is also the logo and `h`.
+   On home the bar names the open tab, "Home › Map" (owner decision 8), read
+   from the URL (#home/<tab>[/<sub>]) with parseHomeRoute, and drops the
+   counts the sidebar and hero already show. `hash` defaults to the URL; go()
+   passes the route because it paints before the URL changes. */
+const HOME_TAB_LABEL = { paths: 'Paths', map: 'Map', all: 'All topics', progress: 'Progress' };
+function homeBarTitle(hash) {
+  const r = parseHomeRoute(hash.startsWith('home/') ? hash.slice(5) : '');
+  const tab = $(`#sec-home [role="tab"][data-tab="${r.tab}"]`)?.textContent.trim() || HOME_TAB_LABEL[r.tab] || 'Paths';
+  const sub = r.tab === 'all' && r.sub ? GROUPS.find(g => g.id === r.sub)?.label
+            : r.tab === 'paths' && r.sub ? PATHS.find(p => p.id === r.sub)?.title : null;
+  return sub ? `${tab} · ${sub}` : tab;
+}
+function paintTopbar(id, hash = location.hash.slice(1)) {
   const t = BY_ID[id];
   $('.main')?.setAttribute('data-group', t ? t.group : 'home');   // drives --grp (style.css §1)
   const home = '<a class="tb-home" href="#home" title="Home (h)">ML Atlas</a>';
   $('#tb-crumb').innerHTML = t
     ? `${home}<span class="tb-crumb-sep" aria-hidden="true">›</span><a class="tb-grp" href="#home/all/${t.group}" title="All topics in ${escapeHtml(t.groupLabel)}">${ico(t.groupIcon)}<span class="tb-grp-l">${escapeHtml(t.groupLabel)}</span></a>`
-    : id === 'home' ? 'ML Atlas' : home;
-  $('#tb-title').textContent = t ? t.title : id === 'home' ? 'Home' : GROUPS.find(g => g.id === id)?.label || 'Not found';
-  $('#tb-time').textContent  = t ? `${t.time} min` : id === 'home' ? `${N_TOPICS} topics · ${N_MAPS} maps` : '';
+    : id === 'home' ? 'Home' : home;
+  $('#tb-title').textContent = t ? t.title : id === 'home' ? homeBarTitle(hash) : GROUPS.find(g => g.id === id)?.label || 'Not found';
+  $('#tb-time').textContent  = t ? `${t.time} min` : '';
+  if (id === 'home') watchHomeTabs();
+}
+/* A tab or chip switch inside home replaces the URL without a navigation, so
+   the bar follows the tabs' aria-selected and the chips' aria-pressed instead.
+   The observer's callback is a microtask: it runs after selectHomeRoute() has
+   replaced the URL, so the bar reads the new route. */
+let homeTabsMO = null;
+function watchHomeTabs() {
+  const sec = $('#sec-home');
+  if (homeTabsMO || !sec || !('MutationObserver' in window)) return;
+  homeTabsMO = new window.MutationObserver(() => {
+    if (current !== 'home') return;
+    const title = homeBarTitle(location.hash.slice(1)), el = $('#tb-title');
+    if (el && el.textContent !== title) el.textContent = title;
+  });
+  homeTabsMO.observe(sec, { subtree: true, attributes: true, attributeFilter: ['aria-selected', 'aria-pressed'] });
 }
 
 /* The end of a topic (item 4): where you are, a clear way to finish, then the
    pager. Home has neither. The end block is repainted by updateReadButton()
-   whenever read state changes. */
+   whenever read state changes.
+   The primary button follows the active reading path (paths.js, owner
+   decision 1): on the path it goes to the path's next topic and names the
+   path ("Next on Interview sprint: Random Forest"); at the path's last topic
+   it says so and links the path card (#home/paths/<id>). Off the path, and
+   always for the pager and j / k, the book order. */
 const TICK = '<svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1"/></svg>';
 function paintPager(id, section) {
   if (id === 'home' || !BY_ID[id]) {
@@ -1809,6 +1901,7 @@ function paintPager(id, section) {
   }
   paintTopicEnd(id, end);
 
+  const t = BY_ID[id];
   const i = ORDER.indexOf(id);
   const prev = i > 0 ? BY_ID[ORDER[i - 1]] : null;
   const next = i < ORDER.length - 1 ? BY_ID[ORDER[i + 1]] : null;
@@ -1818,37 +1911,70 @@ function paintPager(id, section) {
       <span class="pager-name">${escapeHtml(t.title)}</span>
       <span class="pager-meta">${ico(t.groupIcon)}<span class="pager-num">${t.num}</span> · ${t.time} min</span>
     </a>`;
-  pager.innerHTML = `${prev ? card(prev, 'prev') : '<span></span>'}${next ? card(next, 'next') : '<span></span>'}`;
+  // Phones hide the breadcrumb (style.css §9), so the pager ends in a quiet
+  // row with both of its links: Home, and All topics filtered to this group.
+  pager.innerHTML = `${prev ? card(prev, 'prev') : '<span></span>'}${next ? card(next, 'next') : '<span></span>'}
+    <div class="pager-home">
+      <a class="te-home" href="#home">${ico('i-home')}Home</a>
+      <a class="te-home te-home-grp" href="#home/all/${t.group}">${ico(t.groupIcon)}<span class="te-home-t">All topics in ${escapeHtml(t.groupLabel)}</span></a>
+    </div>`;
+}
+
+/* Where the primary button goes: { to, label, path, end }. `to` is a topic id,
+   or a home route at a path's end; null on the last page of the book. */
+function topicEndTarget(id) {
+  const step = pathStep(id);
+  if (step && step.nextId && BY_ID[step.nextId]) return { to: step.nextId, path: step.path, step };
+  if (step) return { to: 'home/paths/' + step.path.id, path: step.path, step, end: true };
+  const next = ORDER[ORDER.indexOf(id) + 1];
+  return { to: next || null };
 }
 
 function paintTopicEnd(id, end = $(`#sec-${id} > .topic-end`)) {
   const t = BY_ID[id];
   if (!end || !t) return;
-  const i = ORDER.indexOf(id);
-  const next = i < ORDER.length - 1 ? BY_ID[ORDER[i + 1]] : null;
   const g = GROUPS.find(x => x.id === t.group);
   const read = isRead(id);
   const refocus = end.contains(document.activeElement);
-  const nextName = next ? `<span class="te-next">${escapeHtml(next.title)}</span>` : '';
+  const tgt = topicEndTarget(id);
+  const next = tgt.to && !tgt.end ? BY_ID[tgt.to] : null;
   const arrow = '<svg class="te-arrow" aria-hidden="true"><use href="#i-chev-right"/></svg>';
+  // "Next: X", or "Next on <path>: X"; phones drop the path name (.te-via-p),
+  // the meta line above still names it
+  const via = tgt.path ? `<span class="te-via">Next<span class="te-via-p"> on ${escapeHtml(tgt.path.title)}</span>:</span> ` : '';
+  const nextName = next ? `<span class="te-next">${via}${escapeHtml(next.title)}</span>` : '';
+  let pathLine = '', pathDone = '';
+  if (tgt.path) {
+    const prog = getProgress();
+    const left = tgt.path.topics.filter(x => !prog[x]).length;   // read state only: this one is read
+    pathLine = `<span class="te-path">${ico('i-route')}${escapeHtml(tgt.path.title)} <span class="te-frac">${tgt.step.index + 1} / ${tgt.step.of}</span></span>`;
+    pathDone = left ? `End of ${escapeHtml(tgt.path.title)}<span class="te-via-p"> · ${left} unread</span>` : `${escapeHtml(tgt.path.title)} done`;
+  }
   end.dataset.group = t.group;
   end.classList.toggle('te-read', read);
+  let actions;
+  if (read) {
+    actions = `<span class="te-done">${TICK}Read</span>
+      ${next ? `<a class="te-primary" href="#${next.id}">${via ? '' : 'Next: '}${nextName}${arrow}</a>`
+        : tgt.end ? `<a class="te-primary" href="#${tgt.to}"><span class="te-next">${pathDone}</span>${arrow}</a>`
+        : `<a class="te-primary" href="#home/all">All topics${arrow}</a>`}
+      <button class="te-quiet" type="button" data-act="unread">Mark unread</button>`;
+  } else if (next || tgt.end) {
+    // with a path the verb is short: the label names the path instead
+    const verb = `<span class="te-verb">Mark read${tgt.path ? '' : '<span class="te-verb-x"> and continue</span>'}</span>`;
+    const what = next ? nextName : `<span class="te-next">Finish ${escapeHtml(tgt.path.title)}</span>`;
+    actions = `<button class="te-primary" type="button" data-act="read-next">${verb}<span class="sr-only">:</span> ${what}${arrow}</button>
+      <button class="te-quiet" type="button" data-act="read">Mark read</button>`;
+  } else {
+    actions = `<button class="te-primary" type="button" data-act="read">Mark read ${arrow}</button>`;
+  }
   end.innerHTML = `
     <div class="te-meta">
-      <a class="te-home" href="#home">${ico('i-home')}Home</a>
       <span class="te-pos">${t.num} of ${TOTAL}</span>
       <span class="te-grp">${ico(t.groupIcon)}${escapeHtml(t.groupLabel)} <span class="te-frac">${g.topics.findIndex(x => x.id === id) + 1} / ${g.topics.length}</span></span>
+      ${pathLine}
     </div>
-    <div class="te-actions">${read
-      ? `<span class="te-done">${TICK}Read</span>
-         ${next ? `<a class="te-primary" href="#${next.id}">Next: ${nextName}${arrow}</a>`
-                : `<a class="te-primary" href="#home/all">All topics${arrow}</a>`}
-         <button class="te-quiet" type="button" data-act="unread">Mark unread</button>`
-      : next
-        ? `<button class="te-primary" type="button" data-act="read-next">Mark read and continue<span class="sr-only">:</span> ${nextName}${arrow}</button>
-           <button class="te-quiet" type="button" data-act="read">Mark read</button>`
-        : `<button class="te-primary" type="button" data-act="read">Mark read ${arrow}</button>`}
-    </div>`;
+    <div class="te-actions">${actions}</div>`;
   if (refocus) $('.te-primary', end)?.focus({ preventScroll: true });
 }
 
@@ -1857,11 +1983,10 @@ function onTopicEnd(e) {
   if (!b || !current || !BY_ID[current]) return;
   const act = b.dataset.act, id = current;
   if (act === 'unread') return setRead(id, false);
+  // where to go is decided before the mark: reading this topic can finish its path
+  const to = act === 'read-next' ? topicEndTarget(id).to : null;
   setRead(id, true, b);
-  if (act === 'read-next') {
-    const next = ORDER[ORDER.indexOf(id) + 1];
-    if (next) go(next);
-  }
+  if (to) go(to);
 }
 
 function updateReadButton(id) {
@@ -2026,13 +2151,17 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('#sidebar')?.classList.contains('open')) closeDrawer();
 });
 
-/* Thin scroll-progress line under the topbar. */
+/* Thin scroll-progress line under the topbar. Topics only: on home scroll
+   depth says nothing (critique H15), so the line stays empty there; the
+   loading sweep (setLoading) still shows, it overrides the transform. */
+let paintScroll = () => {};
 function initScrollProgress() {
   const bar = $('#read-progress');
   if (!bar) return;
-  const paint = () => {
+  const paint = paintScroll = () => {
     const h = document.documentElement.scrollHeight - window.innerHeight;
-    bar.style.transform = `scaleX(${h > 0 ? Math.min(1, window.scrollY / h) : 0})`;
+    const on = current && current !== 'home' && h > 0;
+    bar.style.transform = `scaleX(${on ? Math.min(1, window.scrollY / h) : 0})`;
   };
   paint();
   window.addEventListener('scroll', paint, { passive: true });

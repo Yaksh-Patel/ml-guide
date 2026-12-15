@@ -76,6 +76,10 @@
   <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
     <path d="M4 10.5L12 4l8 6.5V20a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z"/>
   </symbol>
+  <!-- a reading path: two stops joined by a winding route (end-of-topic path line) -->
+  <symbol id="i-route" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="5" r="2.2"/><path d="M8.2 19H16a3.5 3.5 0 000-7H8a3.5 3.5 0 010-7h7.8"/>
+  </symbol>
   <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
     <path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".6" fill="currentColor"/><circle cx="4.5" cy="12" r=".6" fill="currentColor"/><circle cx="4.5" cy="18" r=".6" fill="currentColor"/>
   </symbol>
@@ -179,13 +183,13 @@
     <div class="topbar">
       <div class="tb-left">
         <button class="tb-btn tb-menu" id="tb-menu" aria-label="Open topic list" title="Topics" aria-controls="sidebar" aria-expanded="false"><svg><use href="#i-menu"/></svg></button>
-        <span class="tb-crumb" id="tb-crumb">Start here</span>
+        <span class="tb-crumb" id="tb-crumb">Home</span>
         <span class="tb-sep">›</span>
         <span class="tb-title" id="tb-title">Home</span>
         <!-- Once the page title scrolls away: "› 05 Section name" from the scroll-spy (paintTopbarSection).
              Hidden from screen readers so the changing text is not announced. -->
         <span class="tb-sec" id="tb-sec" aria-hidden="true"></span>
-        <span class="tb-time" id="tb-time">58 topics · 6 maps</span>
+        <span class="tb-time" id="tb-time"></span>
       </div>
       <div class="tb-right">
         <details class="toc-dropdown" id="toc-dd" hidden>

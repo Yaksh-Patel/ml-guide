@@ -104,12 +104,15 @@
   --accent-bd:     rgba(0, 120, 106, .24);
   --on-accent:     #ffffff;
 
-  --green:  #0f8f68; --green-bg:  rgba(15, 143, 104, .08); --green-bd:  rgba(15, 143, 104, .24);
-  --amber:  #a4670b; --amber-bg:  rgba(164, 103, 11, .08); --amber-bd:  rgba(164, 103, 11, .24);
+  /* Group colours carry 11-12px numerals (home map, index, path rows, pager):
+     each clears 4.6:1 on --bg and on its own -bg tint over white (wave 4, H14;
+     green, amber, blue and cyan were 3.8-4.4 on --bg). */
+  --green:  #0d7a58; --green-bg:  rgba(13, 122, 88, .08);  --green-bd:  rgba(13, 122, 88, .24);
+  --amber:  #975f0a; --amber-bg:  rgba(151, 95, 10, .08);  --amber-bd:  rgba(151, 95, 10, .24);
   --red:    #c8393c; --red-bg:    rgba(200, 57, 60, .08);  --red-bd:    rgba(200, 57, 60, .24);
-  --blue:   #1f6fd0; --blue-bg:   rgba(31, 111, 208, .08); --blue-bd:   rgba(31, 111, 208, .24);
+  --blue:   #1e6bc8; --blue-bg:   rgba(30, 107, 200, .08); --blue-bd:   rgba(30, 107, 200, .24);
   --purple: #7241c8; --purple-bg: rgba(114, 65, 200, .08); --purple-bd: rgba(114, 65, 200, .24);
-  --cyan:   #0d8598; --cyan-bg:   rgba(13, 133, 152, .08); --cyan-bd:   rgba(13, 133, 152, .24);
+  --cyan:   #0b7586; --cyan-bg:   rgba(11, 117, 134, .08); --cyan-bd:   rgba(11, 117, 134, .24);
 
   --shadow:        rgba(16, 30, 40, .10);
   --topbar-bg:     rgba(246, 248, 249, .85);
@@ -597,13 +600,16 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
   border-left: 2px solid transparent;
 }
 .toc-dd-panel a:is(.toc-fig, .toc-sub) { padding-left: 38px; font-size: var(--fs-meta, 12px); }
+/* Related (buildToc, critique v2 T16): unnumbered, set a little apart from the last section */
+:is(.toc-list, .toc-dd-panel) a.toc-rel { margin-top: 6px; }
 .toc-dd-panel a:hover { background: var(--bg3); color: var(--text); }
 .toc-dd-panel a.active { color: var(--grp); background: var(--grp-bg); border-left-color: var(--grp); }
 .toc-dd-panel a.active .toc-n { color: var(--grp); }
 
 /* ---- End of topic + prev / next (app.js paintPager / paintTopicEnd) ----
    Where you are, one clear way to finish (Mark read and continue, in the
-   group colour), then the pager. Home has neither. */
+   group colour), then the pager. Home has neither. On the active reading
+   path the button goes to the path's next topic and .te-path names the path. */
 .topic-end {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px 24px;
   margin-top: 56px; padding: 20px 22px; border-radius: var(--radius);
@@ -614,6 +620,9 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
 .te-grp { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--text2); }
 .te-grp .ico { width: 15px; height: 15px; color: var(--grp); }
 .te-frac { font-family: var(--font-mono); font-size: 12px; color: var(--grp); font-variant-numeric: tabular-nums; }
+.te-path { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--text2); }
+.te-path .ico { width: 15px; height: 15px; color: var(--accent); }
+.te-path .te-frac { color: var(--accent); }
 .te-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
 .te-primary {
   display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -622,12 +631,14 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
   font-family: var(--font-body); font-size: 14px; font-weight: 600; line-height: 1.3; text-align: left;
   transition: transform .16s var(--ease), box-shadow .16s var(--ease), filter .16s var(--ease);
 }
-/* Light: white on the green and cyan group colours is 4.1-4.4:1; a darker mix clears 4.5. */
+/* Light: a darker mix of the group colour, so white text keeps a margin over 4.5:1
+   (the light group tokens alone clear about 5.3:1 since wave 4). */
 [data-theme="light"] .te-primary,
 [data-theme="light"] .run-btn { background: color-mix(in srgb, var(--grp) 84%, #000); }
 .te-primary:hover { color: var(--on-accent); filter: brightness(1.06); transform: translateY(-1px); box-shadow: 0 6px 18px var(--grp-bd); }
 .te-primary:active { transform: translateY(0) scale(.98); }
 .te-next { font-weight: 600; }
+.te-via { font-weight: 500; }
 .te-primary[data-act="read-next"] .te-next { padding-left: 10px; border-left: 1px solid color-mix(in srgb, var(--on-accent) 30%, transparent); }
 .te-arrow { width: 15px; height: 15px; flex-shrink: 0; }
 .te-quiet {
@@ -657,11 +668,28 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
 .pager-link.next .pager-meta { justify-content: flex-end; }
 .pager-meta .ico { width: 13px; height: 13px; color: var(--grp); }
 .pager-num { font-family: var(--font-mono); color: var(--grp); }
-@media (max-width: 860px) { .pager-link.next .pager-meta { justify-content: flex-start; } }
+/* The Home row (phones only, where the breadcrumb is hidden; §7 has .te-home). */
+.pager-home { display: none; }
+@media (max-width: 768px) {
+  .pager-home {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: 4px 20px;
+    border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px;
+  }
+}
+/* Phones: the pager stays two-up (names wrap), and the primary button is one
+   line. Its label shortens: "Mark read · Gradient Boosting", "Next: Random
+   Forest" (the path's name is on the meta line above); a long title ellipsises. */
 @media (max-width: 560px) {
   .topic-end { padding: 16px; }
   .te-actions, .te-primary { width: 100%; }
-  .te-primary { justify-content: center; text-align: center; }
+  .te-primary { justify-content: center; text-align: center; flex-wrap: nowrap; font-size: 13.5px; padding-inline: 16px 14px; }
+  .te-primary .te-next { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .te-verb { flex-shrink: 0; white-space: nowrap; }
+  :is(.te-verb-x, .te-via-p) { display: none; }
+  .pager { gap: 10px; }
+  .pager-link { padding: 12px; }
+  .pager-name { font-size: 14px; line-height: 1.3; }
+  .pager-meta { flex-wrap: wrap; }
 }
 
 /* ---- Celebration (app.js celebrate(), owner default 4) ----
@@ -2292,29 +2320,50 @@ a.as-card:hover .as-name { color: var(--accent); }
 .tab-in .hprog-row { animation: rv-up .35s var(--ease) backwards; animation-delay: calc(40ms + var(--i, 0) * 30ms); }
 
 /* Top-bar breadcrumb, "ML Atlas › Group" (app.js paintTopbar): both are links.
-   The group truncates before the topic title does. */
+   The group truncates before the topic title does. Each link's hit area is
+   34px tall (padding, cancelled by a negative margin so the text does not
+   move); hover and keyboard focus underline it (critique H16). */
 @media (min-width: 769px) { .tb-crumb:has(a) { display: flex; align-items: baseline; min-width: 0; flex-shrink: 1; } }
-.tb-crumb a { color: var(--text3); transition: color .16s var(--ease); }
+.tb-crumb a {
+  color: var(--text3); padding: 8px 4px; margin: -8px -4px; border-radius: var(--radius-sm);
+  text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px;
+  transition: color .16s var(--ease), text-decoration-color .16s var(--ease);
+}
+.tb-crumb a:is(:hover, :focus-visible) { text-decoration-color: currentColor; }
 .tb-home { flex-shrink: 0; }
 .tb-home:hover { color: var(--accent); }
 .tb-grp { display: inline-flex; align-items: center; min-width: 0; }
 .tb-grp .ico { flex-shrink: 0; vertical-align: 0; }
 .tb-grp-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tb-grp:hover { color: var(--grp); }
-/* Under 1200px the title needs the room: the group shows as its icon (the
-   name stays for screen readers and in the link's title). */
+/* Under 1200px the title needs the room: the group's name is capped and
+   ellipsised. Under 1024px it shows as its icon alone (the name stays for
+   screen readers and in the link's title), in a 30px square target. */
 @media (max-width: 1199.98px) {
-  .tb-grp-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .tb-grp .ico { margin-right: 0; }
+  .tb-grp-l { max-width: 14ch; }
   .tb-crumb:has(a) { flex-shrink: 0; }
 }
+@media (max-width: 1023.98px) {
+  .tb-grp-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tb-crumb a.tb-grp { justify-content: center; min-width: 30px; min-height: 30px; padding: 0; margin: -8px 0; }
+  .tb-grp .ico { margin-right: 0; }
+}
 .tb-crumb-sep { margin: 0 9px; color: var(--border2); flex-shrink: 0; }
-/* End of a topic, phones only (the crumbs are hidden there, §9): a way home. */
+/* End of a topic, phones only (the crumbs are hidden there, §9): the pager's
+   last row holds Home and All topics in this group, 44px tall (T3, H17). */
 .te-home { display: none; }
 @media (max-width: 768px) {
-  .te-home { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin-bottom: 4px; font-size: var(--fs-caption); font-weight: 500; color: var(--text2); }
-  .te-home .ico { width: 14px; height: 14px; }
-  .te-home:hover { color: var(--accent); }
+  .te-home {
+    display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 8px 0 0; min-width: 0;
+    font-size: var(--fs-caption); font-weight: 500; color: var(--text2);
+    text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px;
+    transition: color .16s var(--ease), text-decoration-color .16s var(--ease);
+  }
+  .te-home .ico { width: 16px; height: 16px; flex-shrink: 0; }
+  .te-home.te-home-grp .ico { color: var(--grp); }
+  .te-home:is(:hover, :focus-visible) { color: var(--text); text-decoration-color: currentColor; }
+  .te-home-grp { flex: 1; justify-content: flex-end; padding: 0 0 0 8px; }
+  .te-home-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /* ═══ 8. LEGACY SVG COLOUR MAPPING ════════════════════════
@@ -2381,11 +2430,8 @@ svg [stroke="#b97cf8"] { stroke: var(--purple) !important; }
   body.sb-is-collapsed .toc-dropdown { display: none; }
 }
 
-/* .g2 / .g3 are sized by their container now (§5), not by this breakpoint. */
-@media (max-width: 860px) {
-  .pager { grid-template-columns: 1fr; }
-  .pager-link.next { text-align: left; }
-}
+/* .g2 / .g3 are sized by their container now (§5), not by this breakpoint.
+   The pager stays two-up at every width (§3; critique T7). */
 
 @media (max-width: 768px) {
   .sidebar { transform: translateX(-100%); box-shadow: 0 0 40px var(--shadow); }

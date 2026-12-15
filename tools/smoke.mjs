@@ -27,7 +27,7 @@ window.fetch = async (url) => {
 window.requestIdleCallback = undefined;   // don't kick off the all-topics index
 
 // hand-run the module graph: jsdom does not execute type="module"
-const { GROUPS, TOPICS, TOTAL, PATHS, BY_ID } = await import(path.join(ROOT, 'assets/js/topics.js'));
+const { GROUPS, TOPICS, TOTAL, PATHS, BY_ID, ORDER } = await import(path.join(ROOT, 'assets/js/topics.js'));
 globalThis.window = window;
 globalThis.document = window.document;
 globalThis.localStorage = window.localStorage;
@@ -103,16 +103,35 @@ home.keys.noPush = window.history.length === histLen;
 d.querySelector('#sec-home [role="tab"][data-tab="all"]').click();
 d.querySelector('#home-filter .hf-chip[data-filter="nn"]').click();
 home.chip = { tab: sel(), hash: window.location.hash, groups: visGroups(), pressed: pressed() };
-// Reset: confirmed, progress cleared, announced
+// the home top bar names the open tab and drops the counts (H15); a chip updates it
+// (through a MutationObserver: its callback is a microtask, so let it run)
+await new Promise(res => setTimeout(res, 0));
+home.bar = { title: txt('#tb-title'), crumb: txt('#tb-crumb'), time: txt('#tb-time') };
+// the sidebar percentage is the read share (H3: it was stuck at 0%)
+const pctOf = () => ({ pct: txt('#home-pct'), label: txt('#progress-label') });
+window.localStorage.setItem('ml-guide-progress-v2', JSON.stringify(Object.fromEntries(ORDER.slice(0, 13).map(id => [id, 1]))));
+window.updateProgressUI();
+home.pct13 = pctOf();
+// Reset (H19): two steps on the page, no system dialog. The first press arms
+// it (nothing cleared, a Cancel appears), Cancel disarms, press twice clears.
 window.localStorage.setItem('ml-guide-progress-v2', JSON.stringify({ linalg: 1, prob: 1 }));
 window.updateProgressUI();
 const beforeReset = d.querySelector('#home-progress-count')?.textContent;
-globalThis.confirm = () => true;
-d.querySelector('#sec-home [data-act="reset"]').click();
+const resetBtn = () => d.querySelector('#sec-home [data-act="reset"]');
+const cancelBtn = () => d.querySelector('#sec-home [data-act="reset-cancel"]');
+globalThis.confirm = () => { throw new Error('confirm() called'); };
+resetBtn().click();
+home.resetArmed = { label: resetBtn().textContent, cancel: !!cancelBtn(), stored: window.localStorage.getItem('ml-guide-progress-v2') };
+cancelBtn().click();
+home.resetCancel = { label: resetBtn().textContent, cancel: !!cancelBtn(), stored: window.localStorage.getItem('ml-guide-progress-v2') };
+resetBtn().click(); resetBtn().click();
 globalThis.confirm = () => false;
 await new Promise(res => setTimeout(res, 80));
 home.reset = { before: beforeReset, after: d.querySelector('#home-progress-count')?.textContent,
-  stored: window.localStorage.getItem('ml-guide-progress-v2'), said: d.querySelector('#live-status')?.textContent };
+  stored: window.localStorage.getItem('ml-guide-progress-v2'), said: d.querySelector('#live-status')?.textContent,
+  label: resetBtn().textContent, cancel: !!cancelBtn(), pct: pctOf() };
+await route('home/map');
+home.barMap = { title: txt('#tb-title'), crumb: txt('#tb-crumb'), time: txt('#tb-time') };
 await route('home');
 console.log('home tabs     :', JSON.stringify(home));
 
@@ -132,7 +151,10 @@ console.log('  hash           :', window.location.hash);
 const crumbHome = d.querySelector('#tb-crumb a.tb-home');
 const crumbGrp = d.querySelector('#tb-crumb a.tb-grp');
 console.log('  breadcrumb     :', crumbHome?.getAttribute('href'), '/', crumbGrp?.getAttribute('href'), JSON.stringify(crumbGrp?.textContent));
-console.log('  te-home        :', d.querySelector('#sec-attention .topic-end a.te-home')?.getAttribute('href'));
+const homeRow = [...d.querySelectorAll('#sec-attention .pager .pager-home a.te-home')].map(a => a.getAttribute('href'));
+console.log('  pager Home row :', homeRow.join(' '));
+const tocLast = [...d.querySelectorAll('#toc a[data-toc]')].pop();
+const ddLast = [...d.querySelectorAll('#toc-dd a[data-toc]')].pop();
 
 // snapshot NOW -- navigating away below deactivates this section
 const snap = {
@@ -142,7 +164,9 @@ const snap = {
   tocEntries:      q('#toc a[data-toc]'),
   crumbHome:       crumbHome?.getAttribute('href'),
   crumbGrp:        crumbGrp?.getAttribute('href'),
-  teHome:          d.querySelector('#sec-attention .topic-end a.te-home')?.getAttribute('href'),
+  homeRow,
+  tocRel:          { rail: tocLast?.textContent.trim(), railCls: tocLast?.className, dd: ddLast?.textContent.trim(),
+                     target: tocLast && d.getElementById(tocLast.dataset.toc)?.matches('#sec-attention > aside.related') },
 };
 
 // the breadcrumb's group opens All topics filtered to it (a pushed navigation)
@@ -202,10 +226,23 @@ check('tab strip keys: → End → (wraps) ← Home, focus follows, URL replaced
   && home.keys.first.tab === 'paths' && home.keys.right.hash === '#home/map' && home.keys.end.focus === 'progress'
   && home.keys.stillHome && home.keys.noPush, home.keys);
 check('filter chip switches the group in place', home.chip.tab === 'all' && home.chip.groups.join() === 'nn' && home.chip.hash === '#home/all/nn', home.chip);
-check('Reset clears progress and announces it',
-  /^2 of/.test(home.reset.before || '') && /^0 of/.test(home.reset.after || '') && home.reset.stored === '{}' && /cleared/i.test(home.reset.said || ''), home.reset);
-check('breadcrumb: ML Atlas -> #home, group -> #home/all/<group>; Home link at the end',
-  snap.crumbHome === '#home' && snap.crumbGrp === '#home/all/' + BY_ID.attention.group && snap.teHome === '#home', [snap.crumbHome, snap.crumbGrp, snap.teHome]);
+check('sidebar % === the read share (13 read)',
+  home.pct13.pct === Math.round(13 / TOTAL * 100) + '%' && home.pct13.label === `13 / ${TOTAL} read`, home.pct13);
+check('Reset: first press arms (nothing cleared, Cancel shown), Cancel disarms',
+  /clear 2 read marks/i.test(home.resetArmed.label) && home.resetArmed.cancel && JSON.parse(home.resetArmed.stored).prob
+  && /reset progress/i.test(home.resetCancel.label) && !home.resetCancel.cancel && JSON.parse(home.resetCancel.stored).prob,
+  [home.resetArmed, home.resetCancel]);
+check('Reset: second press clears progress, announces it, disarms; sidebar 0%',
+  /^2 of/.test(home.reset.before || '') && /^0 of/.test(home.reset.after || '') && home.reset.stored === '{}' && /cleared/i.test(home.reset.said || '')
+  && /reset progress/i.test(home.reset.label) && !home.reset.cancel && home.reset.pct.pct === '0%', home.reset);
+check('home top bar: "Home › <tab>", no counts, follows a chip and a route',
+  home.bar.crumb === 'Home' && home.bar.title === 'All topics · Neural Network Foundations' && home.bar.time === ''
+  && home.barMap.title === 'Map' && home.barMap.time === '', [home.bar, home.barMap]);
+check('breadcrumb: ML Atlas -> #home, group -> #home/all/<group>; pager ends in Home + All topics in the group',
+  snap.crumbHome === '#home' && snap.crumbGrp === '#home/all/' + BY_ID.attention.group
+  && snap.homeRow.join() === '#home,#home/all/' + BY_ID.attention.group, [snap.crumbHome, snap.crumbGrp, snap.homeRow]);
+check('On this page ends with Related (rail and menu), pointing at aside.related',
+  snap.tocRel.rail === 'Related' && snap.tocRel.dd === 'Related' && /toc-rel/.test(snap.tocRel.railCls || '') && snap.tocRel.target, snap.tocRel);
 check('breadcrumb group opens All topics filtered to it',
   snap.crumbClick.home && snap.crumbClick.tab === 'all' && snap.crumbClick.groups.join() === BY_ID.attention.group
   && snap.crumbClick.hash === '#home/all/' + BY_ID.attention.group, snap.crumbClick);
@@ -308,6 +345,48 @@ check('topics with no prereqs get no Read-first row', (await (async () => {
   await window.nav('linalg'); await new Promise(r => setTimeout(r, 300));
   return !d.querySelector('#sec-linalg .read-first');
 })()));
+
+// ---- the end-of-topic button follows the active reading path (H1, paths.js) ----
+// Pager and j / k keep the book order. Interview sprint: ... confusion, linlog ...
+{
+  const P = PATHS.find(p => p.id === 'interview');
+  const at = P.topics.indexOf('confusion'), pNext = P.topics[at + 1], bookNext = ORDER[ORDER.indexOf('confusion') + 1];
+  const endOf = id => { const b = d.querySelector(`#sec-${id} .te-primary`); return { text: (b?.textContent || '').replace(/\s+/g, ' ').trim(), href: b?.getAttribute('href'), act: b?.dataset.act }; };
+  window.localStorage.removeItem('ml-guide-progress-v2');
+  window.localStorage.removeItem('ml-guide-path');
+  await window.nav('confusion'); await new Promise(r => setTimeout(r, 300));
+  const off = endOf('confusion');
+  window.localStorage.setItem('ml-guide-path', 'interview');
+  await window.nav('home'); await new Promise(r => setTimeout(r, 100));
+  await window.nav('confusion'); await new Promise(r => setTimeout(r, 300));
+  const on = endOf('confusion');
+  const pagerNext = d.querySelector('#sec-confusion .pager-link.next')?.getAttribute('href');
+  const keyJ = async () => { d.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'j', bubbles: true, cancelable: true })); await new Promise(r => setTimeout(r, 300)); return window.location.hash; };
+  const jTo = await keyJ();
+  await window.nav('confusion'); await new Promise(r => setTimeout(r, 300));
+  d.querySelector('#sec-confusion .te-primary[data-act="read-next"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  await new Promise(r => setTimeout(r, 400));
+  const clicked = { hash: window.location.hash, read: !!JSON.parse(window.localStorage.getItem('ml-guide-progress-v2') || '{}').confusion };
+  const last = P.topics[P.topics.length - 1];
+  await window.nav(last); await new Promise(r => setTimeout(r, 300));
+  const lastUnread = endOf(last);
+  d.querySelector(`#sec-${last} .te-primary[data-act="read-next"]`)?.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  await new Promise(r => setTimeout(r, 400));
+  const lastClicked = window.location.hash;
+  await window.nav(last); await new Promise(r => setTimeout(r, 300));
+  const lastRead = endOf(last);
+  window.localStorage.removeItem('ml-guide-path');
+  window.localStorage.removeItem('ml-guide-progress-v2');
+  const got = { off, on, pagerNext, jTo, clicked, lastUnread, lastClicked, lastRead };
+  check('end-of-topic button: book order off the path',
+    off.act === 'read-next' && off.text.includes(BY_ID[bookNext].title) && !/Interview/.test(off.text), got.off);
+  check('end-of-topic button follows the active path and names it; pager and j keep book order',
+    on.act === 'read-next' && on.text.includes('Next on ' + P.title + ':') && on.text.includes(BY_ID[pNext].title)
+    && pagerNext === '#' + bookNext && jTo === '#' + bookNext && clicked.hash === '#' + pNext && clicked.read, got);
+  check("at the path's end the button says so and links the path card",
+    /Finish Interview sprint/.test(lastUnread.text) && lastClicked === '#home/paths/' + P.id
+    && lastRead.href === '#home/paths/' + P.id && /Interview sprint/.test(lastRead.text), [lastUnread, lastClicked, lastRead]);
+}
 
 // ---- the Power Explorer widget in A/B Testing (`abtest`) ----
 // Its <script> only runs because app.js re-creates injected scripts; if that
