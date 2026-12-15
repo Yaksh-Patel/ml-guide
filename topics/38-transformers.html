@@ -3,12 +3,12 @@
 <div class="sec-desc">Attention explains why the architecture works. This topic is about what it costs to build and serve one — because every design choice that distinguishes a 2017 transformer from a 2024 one is a response to an arithmetic problem: attention is quadratic in sequence length, the KV cache can exceed the model itself, and the naive implementation is bound by memory bandwidth rather than compute.</div>
 
 <div class="card cb"><div class="card-title">The block, and where its parameters go</div>
-<div class="card-body">A transformer layer is two sublayers, each wrapped in a residual connection and a normalisation. That is the whole architecture — the depth comes from stacking it.</div>
+<div class="card-body">A transformer layer is two sublayers, multi-head self-attention and then a position-wise feed-forward network (d → 4d → d, with a GELU between), each wrapped in a residual connection and a normalisation. The input is a T × d matrix, one row per token, and each sublayer returns the same shape, which is what lets the residual add work. That is the whole architecture — the depth comes from stacking it: 12 layers in BERT-base, 96 in GPT-3.</div>
 <div class="formula math-formula">$$\begin{aligned}
 x &\leftarrow x + \text{MHA}\big(\text{LN}(x)\big) \\
 x &\leftarrow x + \text{FFN}\big(\text{LN}(x)\big)
 \end{aligned}$$</div>
-<div class="card-body" style="margin-top:8px">Note the normalisation sits <em>inside</em> the residual branch — <strong>pre-norm</strong>, which is what every modern model uses. The original paper put it after the addition (post-norm), and that turned out to need careful warmup to train at depth, because the residual path no longer had a clean identity route. Pre-norm leaves the skip connection untouched, so the gradient path multiplies by exactly 1. It is a one-line change that made deep stacks trainable without heroics.</div>
+<div class="card-body" style="margin-top:8px">Note the normalisation sits <em>inside</em> the residual branch — <strong>pre-norm</strong>, which is what every modern model uses. The original paper put it after the addition (post-norm), and that turned out to need careful warmup to train at depth, because the residual path no longer had a clean identity route. Pre-norm leaves the skip connection untouched, so the gradient path multiplies by exactly 1. It is a one-line change that made deep stacks trainable without heroics. What LayerNorm itself does, and why sequence models normalise each token rather than the batch, is in <a href="#nnreg">Normalization &amp; Regularization for Deep Nets</a>.</div>
 <div class="card-body" style="margin-top:8px"><strong>Counting the parameters is worth doing once</strong>, because it tells you where a model's capacity actually lives. With model width d, attention holds four d × d projections (Q, K, V, and the output), and the feed-forward network expands to 4d and back:</div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>Component</th><th>Parameters</th><th>Share</th></tr>
@@ -16,7 +16,7 @@ x &\leftarrow x + \text{FFN}\big(\text{LN}(x)\big)
 <tr><td>Feed-forward — d → 4d → d</td><td>8d²</td><td><strong>2/3</strong></td></tr>
 <tr><td><strong>Per layer</strong></td><td><strong>12d²</strong></td><td></td></tr>
 </table>
-<div class="card-body" style="margin-top:10px"><strong>Two thirds of a transformer is the feed-forward network, not attention.</strong> That surprises people, and it explains why mixture-of-experts targets the FFN specifically — it is where the parameters are. At d = 4,096 that is 201M parameters per layer, so 32 layers gives 6.4B, which lands about where a "7B" model does once embeddings are included. Being able to do that estimate in your head is genuinely useful for judging whether a claimed configuration is plausible.</div></div>
+<div class="card-body" style="margin-top:10px"><strong>Two thirds of a transformer is the feed-forward network, not attention.</strong> That surprises people, and it explains why mixture-of-experts targets the FFN specifically — it is where the parameters are, and where much of what the model knows appears to be stored (the FFN layers behave like key-value memories; Geva et al., 2021). At d = 4,096 that is 201M parameters per layer, so 32 layers gives 6.4B, which lands about where a "7B" model does once embeddings are included. Being able to do that estimate in your head is genuinely useful for judging whether a claimed configuration is plausible.</div></div>
 
 <div class="anim-wrap" style="margin-top:10px"><div class="anim-title">Transformer Encoder-Decoder — encoder processes input, decoder generates output</div>
 <svg viewBox="0 0 560 320" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2" data-still="3.0">
@@ -93,7 +93,8 @@ x &\leftarrow x + \text{FFN}\big(\text{LN}(x)\big)
 </table>
 <div class="card-body" style="margin-top:10px">A single layer's attention scores for one sequence exceed a gigabyte. Multiply by batch size and it becomes the binding constraint — and note that this matrix is written to memory and then immediately read back by the softmax, so the operation is <strong>bound by memory bandwidth, not by arithmetic.</strong></div>
 <div class="card-body" style="margin-top:8px"><strong>That observation is what FlashAttention exploits.</strong> It never materialises the T × T matrix at all: it processes the scores in tiles that fit in on-chip SRAM, computing the softmax incrementally with a running maximum and normaliser. The FLOP count is unchanged — it is not a cheaper algorithm — but the memory traffic drops by an order of magnitude and memory is what the operation was waiting on. Attention memory goes from O(T²) to O(T), which is why long contexts became affordable without changing the maths at all.</div>
-<div class="card-body" style="margin-top:8px">The scaling is brutal and worth internalising: <strong>going from 2,048 to 8,192 tokens is 4× the context and 16× the attention work.</strong> Everything marketed as "long context" is a strategy for avoiding paying that in full — sparse or windowed patterns, linear approximations, or FlashAttention-style exact methods that fix the memory term while leaving the compute term quadratic.</div></div>
+<div class="card-body" style="margin-top:8px">The scaling is brutal and worth internalising: <strong>going from 2,048 to 8,192 tokens is 4× the context and 16× the attention work.</strong> Everything marketed as "long context" is a strategy for avoiding paying that in full — sparse or windowed patterns, linear approximations, or FlashAttention-style exact methods that fix the memory term while leaving the compute term quadratic.</div>
+<div class="card-body" style="margin-top:8px">At ordinary lengths, though, the quadratic is not where the FLOPs go. Per token and per layer, the weight matrices cost about 24d² FLOPs (twice the 12d² parameters) and the scores plus the weighted sum about 4Td, so attention's arithmetic only overtakes the rest once T passes about 6d: roughly 25,000 tokens at d = 4,096. Below that the feed-forward network and the projections do most of the arithmetic, and what attention costs you is memory.</div></div>
 
 <div class="card cp"><div class="card-title">The KV cache: why serving is a different problem from training</div>
 <div class="card-body">Generation is autoregressive, so producing token t requires attending over tokens 1…t−1. Recomputing their keys and values every step would be O(T²) work per sequence, so you cache them. That cache is the central object in inference engineering, and its size surprises people.</div>
@@ -107,6 +108,7 @@ x &\leftarrow x + \text{FFN}\big(\text{LN}(x)\big)
 <tr><td>Multi-query attention, 1 KV head</td><td><strong>67 MB</strong> — a 32× reduction</td></tr>
 </table>
 <div class="card-body" style="margin-top:10px"><strong>At batch 32 the cache is nearly five times the model.</strong> That single fact reshaped inference: throughput is limited by how many sequences fit in memory alongside their caches, not by arithmetic. It is why <strong>grouped-query attention</strong> is now standard — let several query heads share one key/value head, keeping most of the quality while cutting the cache proportionally. It is also why paged attention exists: the cache is managed like virtual memory, in fixed blocks, to avoid the fragmentation that comes from pre-allocating for the longest possible sequence.</div>
+<div class="card-body" style="margin-top:8px">The growing cache is also the one place recurrence still wins: an RNN carries a fixed-size state however long the context, which is why streaming and on-device models still use one. The full comparison is in <a href="#rnn">RNNs &amp; LSTMs</a>.</div>
 <div class="box warn"><div class="bl">the asymmetry that explains inference cost</div>
 <p><strong>Prefill</strong> — processing the prompt — handles all T tokens at once, so it is compute-bound and parallel, and it is what you pay for a long prompt. <strong>Decode</strong> — generating each subsequent token — processes exactly one token against the whole cache, so it is memory-bandwidth-bound and inherently serial.</p>
 <p style="margin-top:8px">These have completely different bottlenecks, which is why time-to-first-token and tokens-per-second are separate metrics that respond to different optimisations, and why batching helps decode enormously (it amortises the weight reads across sequences) while doing much less for prefill. If someone reports "latency" for a language model without saying which phase, the number means very little.</p></div></div>
@@ -114,7 +116,7 @@ x &\leftarrow x + \text{FFN}\big(\text{LN}(x)\big)
 <div class="card ca"><div class="card-title">Position: from sinusoids to rotation</div>
 <div class="card-body">Attention is a sum over positions, and sums do not care about order — permute the input and the output permutes identically. <strong>A transformer with no positional information cannot distinguish "dog bites man" from "man bites dog".</strong> Position has to be injected deliberately.</div>
 <div class="formula math-formula">$$PE_{(pos,\,2i)} = \sin\!\left(\frac{pos}{10000^{2i/d}}\right), \qquad PE_{(pos,\,2i+1)} = \cos\!\left(\frac{pos}{10000^{2i/d}}\right)$$</div>
-<div class="card-body" style="margin-top:8px">The original sinusoidal scheme adds a fixed pattern of many frequencies to the embeddings. Its appeal was that relative offsets are expressible as linear functions of the encoding, so the model can in principle learn "attend three positions back". Its weakness is that it is <em>added to the input</em>, so the information has to survive every layer.</div>
+<div class="card-body" style="margin-top:8px">The original sinusoidal scheme adds a fixed pattern of many frequencies to the embeddings: high-frequency dimensions change quickly between neighbouring positions and carry local order, low-frequency ones change slowly and carry where in the sequence a token sits. Its appeal was that relative offsets are expressible as linear functions of the encoding, so the model can in principle learn "attend three positions back". Its weakness is that it is <em>added to the input</em>, so the information has to survive every layer.</div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>Scheme</th><th>Mechanism</th><th>Trade-off</th></tr>
 <tr><td><strong>Sinusoidal</strong></td><td>fixed pattern added to embeddings</td><td>no parameters, no training limit — but weak extrapolation in practice</td></tr>
@@ -122,14 +124,15 @@ x &\leftarrow x + \text{FFN}\big(\text{LN}(x)\big)
 <tr><td><strong>RoPE</strong></td><td><em>rotates</em> Q and K by an angle proportional to position</td><td>the modern default — relative by construction, and the rotation can be interpolated to extend context</td></tr>
 <tr><td><strong>ALiBi</strong></td><td>adds a distance-proportional penalty to attention scores</td><td>extrapolates naturally to longer sequences than trained on</td></tr>
 </table>
-<div class="card-body" style="margin-top:10px"><strong>Rotary embeddings won for a structural reason.</strong> They act on the queries and keys inside every attention operation rather than on the input once, so position cannot be diluted with depth. And because position is encoded as a rotation angle, you can scale the angles down to stretch a model trained at 4K to a longer context — which is exactly what the "context extension" techniques do. That is not available to a learned absolute table, where position 8,192 simply has no vector.</div></div>
+<div class="card-body" style="margin-top:10px"><strong>Rotary embeddings won for a structural reason</strong> (LLaMA, GPT-NeoX and Mistral all use them). They act on the queries and keys inside every attention operation rather than on the input once, so position cannot be diluted with depth. And because position is encoded as a rotation angle, you can scale the angles down to stretch a model trained at 4K to a longer context — which is exactly what the "context extension" techniques do. That is not available to a learned absolute table, where position 8,192 simply has no vector.</div></div>
 
-<div class="card"><div class="card-title">Transformer Variants</div>
-<table class="tbl"><tr><th>Type</th><th>Architecture</th><th>Used For</th><th>Examples</th></tr>
-<tr><td>Encoder-only</td><td>Bidirectional self-attention</td><td>Classification, NER, embedding</td><td>BERT, RoBERTa, DistilBERT</td></tr>
-<tr><td>Decoder-only</td><td>Causal (masked) self-attention</td><td>Text generation, LLMs</td><td>GPT, Claude, Llama, Mistral</td></tr>
-<tr><td>Encoder-decoder</td><td>Cross-attention between encoder and decoder</td><td>Translation, summarization, T2T</td><td>T5, BART, MarianMT</td></tr>
-<tr><td>Vision Transformer</td><td>Patch embeddings + self-attention</td><td>Image classification, detection</td><td>ViT, DeiT, Swin</td></tr></table></div>
+<div class="card"><div class="card-title">Transformer variants</div>
+<div class="card-body">The block is the same in all of them. What differs is the attention mask, whether there is a second stack, and the pretraining objective.</div>
+<table class="tbl" style="margin-top:10px"><tr><th>Type</th><th>Attention</th><th>Pretraining task</th><th>Best for</th><th>Examples</th></tr>
+<tr><td><strong>Encoder-only</strong></td><td>Bidirectional self-attention (sees all tokens)</td><td>Masked Language Modelling (MLM)</td><td>Understanding tasks: classification, NER, QA, embeddings</td><td>BERT, RoBERTa, DistilBERT</td></tr>
+<tr><td><strong>Decoder-only</strong></td><td>Causal (masked) self-attention (left-to-right only)</td><td>Next-token prediction (CLM)</td><td>Generation: chatbots, code, summarisation, LLMs</td><td>GPT, Claude, Llama, Mistral</td></tr>
+<tr><td><strong>Encoder-Decoder</strong></td><td>Bidirectional encoder + cross-attention decoder</td><td>Span corruption (T5), denoising (BART) or translation</td><td>Seq2Seq: translation, summarisation, question generation</td><td>T5, BART, MarianMT</td></tr>
+<tr><td><strong>Vision Transformer</strong></td><td>Patch embeddings + self-attention</td><td>Supervised image classification; masked patches (MAE)</td><td>Image classification, detection</td><td>ViT, DeiT, Swin</td></tr></table></div>
 
 <div class="card cb"><div class="card-title">What changed since 2017</div>
 <div class="card-body">The 2017 block and a current one differ in half a dozen places, and every change has a reason worth knowing rather than a name to memorise.</div>
@@ -137,39 +140,30 @@ x &\leftarrow x + \text{FFN}\big(\text{LN}(x)\big)
 <tr><th>2017</th><th>Now</th><th>Why</th></tr>
 <tr><td>Post-norm</td><td><strong>Pre-norm</strong></td><td>keeps the residual path a clean identity, so deep stacks train without delicate warmup</td></tr>
 <tr><td>LayerNorm</td><td><strong>RMSNorm</strong></td><td>drops the mean-centring; nearly identical quality, measurably cheaper</td></tr>
-<tr><td>Learned absolute position</td><td><strong>RoPE</strong></td><td>relative by construction, and extensible beyond the trained length</td></tr>
-<tr><td>ReLU/GELU feed-forward</td><td><strong>SwiGLU</strong></td><td>gated activation; hidden width shrinks to 8d/3 to hold parameters constant</td></tr>
-<tr><td>Multi-head attention</td><td><strong>Grouped-query attention</strong></td><td>cuts the KV cache several-fold at little quality cost — a serving decision</td></tr>
+<tr><td>Learned absolute position</td><td><strong>RoPE</strong></td><td>relative by construction, and extensible beyond the trained length (LLaMA, GPT-NeoX)</td></tr>
+<tr><td>ReLU/GELU feed-forward</td><td><strong>SwiGLU</strong></td><td>gated activation, Swish(xW₁) ⊙ xW₂ (PaLM, LLaMA; see <a href="#activations">Activation Functions</a>); hidden width shrinks to 8d/3 to hold parameters constant</td></tr>
+<tr><td>Multi-head attention</td><td><strong>Grouped-query attention</strong></td><td>cuts the KV cache several-fold at little quality cost — a serving decision (Llama 3, Mistral)</td></tr>
 <tr><td>Dense feed-forward</td><td><strong>Mixture of experts</strong></td><td>route each token to a few of many FFNs, so parameters grow without proportional compute. Targets the FFN because that is 2/3 of the model</td></tr>
 <tr><td>Naive attention</td><td><strong>FlashAttention</strong></td><td>same maths, tiled to avoid materialising the T × T matrix. Memory, not FLOPs</td></tr>
 </table>
 <div class="card-body" style="margin-top:10px">Read the "why" column as a group and a pattern emerges: <strong>almost none of these improve the model's expressiveness.</strong> They make it trainable at depth, cheaper to serve, or able to handle longer sequences. The 2017 architecture was close to right; nearly everything since has been engineering around its costs.</div></div>
 
-<div class="card"><div class="card-title">Why Transformers Beat RNNs</div>
-<table class="tbl"><tr><th>Property</th><th>RNN/LSTM</th><th>Transformer</th></tr>
-<tr><td>Long-range dependencies</td><td>Struggle (vanishing gradient)</td><td>Direct attention — O(1) path length</td></tr>
-<tr><td>Parallelism during training</td><td>Sequential — can't parallelize</td><td>Fully parallel — all positions at once</td></tr>
-<tr><td>Context window</td><td>Effective ~200 tokens</td><td>Scales to 100K+ with tricks</td></tr>
-<tr><td>Memory</td><td>O(sequence length)</td><td>O(n²) attention matrix</td></tr>
-<tr><td>Streaming / online inference</td><td>Natural (stateful)</td><td>Requires full context or KV cache</td></tr></table></div>
-
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
-<li><strong>Forgetting the causal mask in a decoder.</strong> Every position attends to the future, so the model learns to read the answer off the input. Training loss collapses to near zero and generation is incoherent — one of the most memorable bugs in the field precisely because the loss curve looks spectacular</li>
-<li><strong>Forgetting the padding mask.</strong> Attention over pad tokens injects noise, and it is silent. Both masks are required and they are different things</li>
 <li><strong>Assuming a bidirectional encoder can generate.</strong> BERT-style models see the whole sequence, so they cannot produce tokens left to right. Encoder-only for understanding, decoder-only for generation — this is architectural, not a matter of tuning</li>
-<li><strong>Exceeding the positional limit.</strong> A learned absolute table has no vector for a position beyond training, so behaviour past the limit is undefined rather than merely degraded. Check what scheme the model uses before assuming a context window is soft</li>
 <li><strong>Reasoning about cost from parameter count alone.</strong> Inference is dominated by the KV cache and memory bandwidth, not by weight count — a batch of 32 at 4K context carries more cache than model</li>
 <li><strong>Quoting one latency number.</strong> Prefill is compute-bound and parallel; decode is bandwidth-bound and serial. They optimise differently and must be reported separately</li>
 <li><strong>Expecting attention weights to be an explanation.</strong> They show where the model looked, which is not why it decided. Attention maps are appealing and weak evidence — the literature on this is explicit</li>
 <li><strong>Fine-tuning without matching the pretraining format.</strong> Tokeniser, special tokens, prompt template. A mismatch degrades quality in ways that look like a data problem</li>
-<li><strong>Treating a long context window as usable throughout.</strong> Models attend unevenly across a long context and reliably degrade in the middle. The advertised window is a capacity, not a guarantee of uniform attention</li>
+<li><strong>Treating a long context window as usable throughout.</strong> The advertised window is a capacity, not a guarantee of uniform attention; how to work with it is in <a href="#llm">LLMs: Scaling, Alignment &amp; Use</a></li>
 </ul></div>
 
 <div class="card ca"><div class="card-title">How they are actually built and served</div>
 <ul class="bul">
 <li><strong>Decoder-only won by convergence, not by proof.</strong> One stack, one objective, and scaling that generalises — encoder-decoder survives where input and output are genuinely different modalities (translation, speech), and encoder-only survives for retrieval and classification where you want a representation rather than a continuation</li>
 <li><strong>Serving is a memory-management discipline.</strong> Continuous batching keeps the GPU fed by admitting new sequences as others finish; paged attention manages the KV cache in fixed blocks to avoid fragmentation; quantisation shrinks both weights and cache. None of this changes the model — it changes how many users one machine serves, which is the number that matters commercially</li>
+<li><strong>Meta (Llama 3): grouped-query attention at scale.</strong> The 70B model has 64 query heads but only 8 key/value heads, so its KV cache is 8× smaller than full multi-head attention would make it: 2 × 80 layers × 8 heads × 128 dims × 2 bytes ≈ 0.33 MB per token, about 43 GB for one 128K-token sequence instead of about 344 GB. Without GQA the 128K context would not be servable</li>
+<li><strong>Mistral AI: sliding-window attention.</strong> In Mistral 7B each layer attends only to the previous 4,096 tokens, so attention costs O(T·W) rather than O(T²) and the KV cache becomes a fixed-size rolling buffer. Information still travels further than the window, one window per layer: after 32 layers the reach is about 32 × 4,096 ≈ 131K positions</li>
 <li><strong>Mixture of experts is how parameter counts grew without proportional cost.</strong> Route each token to a small number of expert FFNs and total parameters rise while per-token compute stays roughly flat. The difficulty is engineering rather than modelling: load balancing across experts, and the fact that all experts must be resident in memory even though each token uses few</li>
 <li><strong>Long-context claims deserve reading closely.</strong> Extending a trained model's context by interpolating RoPE angles works, and quality across the window is uneven. The honest question about any long-context model is not whether it accepts the tokens but whether retrieval accuracy holds in the middle</li>
 <li><strong>The transferable lesson:</strong> the architecture stopped being the interesting variable around 2020. What changed since is data, scale, and the serving stack — which is why an engineer who understands the KV cache and batching is often more useful on a production LLM team than one who can recite the block diagram</li>

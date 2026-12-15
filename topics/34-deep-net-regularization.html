@@ -1,7 +1,228 @@
 <section class="section" id="sec-nnreg">
 <div class="sec-title">Normalization &amp; Regularization for Deep Nets</div>
-<div class="sec-desc">Stub created for ML Atlas v2 wave 2; the chunk that owns this topic replaces it.</div>
+<div class="sec-desc">The layers and training tricks that make a deep network both trainable and general: normalisation (BatchNorm, LayerNorm, RMSNorm), dropout, weight decay done properly with AdamW, and label smoothing. Each is a line of code, and each has one detail that decides whether it helps or silently does nothing — which slice a norm takes its statistics from, the 1/(1−p) in dropout, where the decay sits relative to Adam's denominator. The classical penalties these build on (L1, L2, early stopping) are in <a href="#reg">Regularization</a>.</div>
 
-<div class="card cb"><div class="card-title">Coming in this wave</div>
-<div class="card-body">Placeholder.</div></div>
+<div class="card cb"><div class="card-title">Normalisation, and a correction to the usual story</div>
+<div class="card-body">Batch normalisation standardises each activation across the batch, then applies a learned scale and shift so the network can undo it if that helps:</div>
+<div class="formula math-formula">$$\hat z = \frac{z - \mu_{\text{batch}}}{\sqrt{\sigma^2_{\text{batch}} + \epsilon}}, \qquad \text{out} = \gamma \hat z + \beta$$</div>
+<div class="card-body" style="margin-top:8px">It made deep networks dramatically easier to train — higher learning rates, faster convergence, less sensitivity to initialisation. <strong>The explanation in the original paper, "reducing internal covariate shift", is now believed to be wrong.</strong> Santurkar et al. showed you can inject covariate shift back in after normalising and keep the benefit; what BatchNorm actually does is smooth the loss landscape, making gradients more predictive so larger steps stay safe. Worth knowing, because the covariate-shift story is still repeated as fact and being able to correct it is a genuine signal.</div>
+<div class="card-body" style="margin-top:8px">Every normalisation layer runs that same formula. <strong>What separates them is only which numbers supply μ and σ</strong>, and that one choice decides where each can be used:</div>
+<div class="anim-wrap"><div class="anim-title">BatchNorm takes its statistics down a column, LayerNorm along a row</div>
+<svg viewBox="0 0 560 262" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
+<defs></defs>
+<rect x="67.0" y="59.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="95.0" y="59.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="123.0" y="59.0" width="26.0" height="20.0" rx="2" fill="#f5a623" stroke="#f5a623" stroke-width="1" opacity="0.55"/>
+<rect x="151.0" y="59.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="179.0" y="59.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="207.0" y="59.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="67.0" y="81.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="95.0" y="81.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="123.0" y="81.0" width="26.0" height="20.0" rx="2" fill="#f5a623" stroke="#f5a623" stroke-width="1" opacity="0.55"/>
+<rect x="151.0" y="81.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="179.0" y="81.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="207.0" y="81.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="67.0" y="103.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="95.0" y="103.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="123.0" y="103.0" width="26.0" height="20.0" rx="2" fill="#f5a623" stroke="#f5a623" stroke-width="1" opacity="0.55"/>
+<rect x="151.0" y="103.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="179.0" y="103.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="207.0" y="103.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="67.0" y="125.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="95.0" y="125.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="123.0" y="125.0" width="26.0" height="20.0" rx="2" fill="#f5a623" stroke="#f5a623" stroke-width="1" opacity="0.55"/>
+<rect x="151.0" y="125.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="179.0" y="125.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="207.0" y="125.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="121.0" y="55.0" width="30.0" height="94.0" rx="4" fill="none" stroke="#f5a623" stroke-width="2"/>
+<text x="150.0" y="24.0" fill="#f5a623" font-size="10" text-anchor="middle" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">BatchNorm</text>
+<text x="150.0" y="46.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">features →</text>
+<text x="58.0" y="105.0" fill="#4e5a7a" font-size="9" text-anchor="end" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">batch ↓</text>
+<text x="150.0" y="168.0" fill="#8e97b8" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">mean and variance of one feature,</text>
+<text x="150.0" y="181.0" fill="#8e97b8" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">taken down the batch</text>
+<text x="150.0" y="204.0" fill="#f06767" font-size="9" text-anchor="middle" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">needs the other rows: train ≠ eval,</text>
+<text x="150.0" y="217.0" fill="#f06767" font-size="9" text-anchor="middle" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">unusable at batch size 1</text>
+<rect x="347.0" y="59.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="375.0" y="59.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="403.0" y="59.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="431.0" y="59.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="459.0" y="59.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="487.0" y="59.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="347.0" y="81.0" width="26.0" height="20.0" rx="2" fill="#5ba4fb" stroke="#5ba4fb" stroke-width="1" opacity="0.55"/>
+<rect x="375.0" y="81.0" width="26.0" height="20.0" rx="2" fill="#5ba4fb" stroke="#5ba4fb" stroke-width="1" opacity="0.55"/>
+<rect x="403.0" y="81.0" width="26.0" height="20.0" rx="2" fill="#5ba4fb" stroke="#5ba4fb" stroke-width="1" opacity="0.55"/>
+<rect x="431.0" y="81.0" width="26.0" height="20.0" rx="2" fill="#5ba4fb" stroke="#5ba4fb" stroke-width="1" opacity="0.55"/>
+<rect x="459.0" y="81.0" width="26.0" height="20.0" rx="2" fill="#5ba4fb" stroke="#5ba4fb" stroke-width="1" opacity="0.55"/>
+<rect x="487.0" y="81.0" width="26.0" height="20.0" rx="2" fill="#5ba4fb" stroke="#5ba4fb" stroke-width="1" opacity="0.55"/>
+<rect x="347.0" y="103.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="375.0" y="103.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="403.0" y="103.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="431.0" y="103.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="459.0" y="103.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="487.0" y="103.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="347.0" y="125.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="375.0" y="125.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="403.0" y="125.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="431.0" y="125.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="459.0" y="125.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="487.0" y="125.0" width="26.0" height="20.0" rx="2" fill="#1a1f2e" stroke="#2e3a58" stroke-width="1"/>
+<rect x="343.0" y="79.0" width="174.0" height="24.0" rx="4" fill="none" stroke="#5ba4fb" stroke-width="2"/>
+<text x="430.0" y="24.0" fill="#5ba4fb" font-size="10" text-anchor="middle" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">LayerNorm</text>
+<text x="430.0" y="46.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">features →</text>
+<text x="338.0" y="105.0" fill="#4e5a7a" font-size="9" text-anchor="end" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">batch ↓</text>
+<text x="430.0" y="168.0" fill="#8e97b8" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">mean and variance of one sample,</text>
+<text x="430.0" y="181.0" fill="#8e97b8" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">taken across its features</text>
+<text x="430.0" y="204.0" fill="#22d3a0" font-size="9" text-anchor="middle" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">one row is enough: train = eval,</text>
+<text x="430.0" y="217.0" fill="#22d3a0" font-size="9" text-anchor="middle" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">any batch size, any length</text>
+<text x="280.0" y="250.0" fill="#e6e9f4" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Same formula, (x − μ) / σ, then γ and β: only the slice that supplies μ and σ differs.</text>
+</svg></div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>Layer</th><th>μ and σ computed over</th><th>Depends on the batch?</th><th>Where it is used</th></tr>
+<tr><td><strong>BatchNorm</strong></td><td>one feature (one channel in a convnet), across every sample in the batch</td><td>yes — train and eval differ</td><td>convnets at batch sizes of 16 and up</td></tr>
+<tr><td><strong>LayerNorm</strong></td><td>one sample, across all its features</td><td>no</td><td>every transformer; RNNs</td></tr>
+<tr><td><strong>RMSNorm</strong></td><td>like LayerNorm, but divides by the root-mean-square and skips subtracting the mean</td><td>no</td><td>LLaMA-family LLMs; cheaper, near-identical quality</td></tr>
+<tr><td><strong>GroupNorm</strong></td><td>one sample, across a group of channels</td><td>no</td><td>detection and segmentation, where batches are small</td></tr>
+</table>
+<div class="formula math-formula">$$\text{RMSNorm}(x) = \gamma \odot \frac{x}{\sqrt{\tfrac{1}{d}\sum_{i=1}^{d} x_i^2 + \epsilon}}$$</div>
+<div class="card-body" style="margin-top:8px"><strong>LayerNorm is the transformer default because it is batch-size independent.</strong> Sequences have different lengths, padding would pollute batch statistics, and at inference a request is often a batch of one, where BatchNorm has nothing to average. Where the norm sits inside the block (pre-norm versus the 2017 post-norm) is covered in <a href="#transformers">Transformers</a>.</div></div>
+
+<div class="card ca"><div class="card-title">BatchNorm in training and in inference</div>
+<div class="card-body">BatchNorm is the one layer whose output for a sample depends on the other samples beside it, and that has three practical consequences:</div>
+<ul class="bul" style="margin-top:6px">
+<li><strong>It behaves differently in training and inference.</strong> Training normalises with the current batch's statistics and updates running averages; inference uses those running averages. Forget <code>model.eval()</code> and inference uses whatever batch happens to be present, so <strong>a prediction depends on the other rows you scored alongside it</strong>. In the code below, the same row comes out as [0.83, 1.63, 1.90, 2.33] in one training-mode batch and [−1.00, 0.18, 0.65, 0.47] in another; in eval mode it is [0.45, 1.36, 1.98, 2.19] both times.</li>
+<li><strong>It breaks at small batch size.</strong> Batch statistics from four samples are noise. At a batch of one, <code>BatchNorm1d</code> in training mode refuses outright ("Expected more than 1 value per channel when training"). Below roughly 16, use GroupNorm or LayerNorm, or synchronise the statistics across GPUs</li>
+<li><strong>Its running averages are state that training overwrites.</strong> Fine-tune a pretrained convnet on batches of two with BatchNorm in training mode and the carefully estimated ImageNet statistics are replaced by noise. Detection libraries freeze BatchNorm for exactly this reason</li>
+</ul>
+<div class="card-body" style="margin-top:8px">LayerNorm has none of these problems: the same row gives [−1.34, −0.45, 0.45, 1.34] whatever batch it sits in, in training or in eval. The full list of train/eval switches and the other silent PyTorch bugs is in <a href="#frameworks">TF, Keras &amp; PyTorch</a>.</div></div>
+
+<div class="card cg"><div class="card-title">Dropout: an ensemble you never enumerate</div>
+<div class="card-body">During training, zero each unit independently with probability p. Every minibatch therefore trains a different subnetwork, and since a layer of n droppable units has 2<sup>n</sup> possible masks, the network is an implicit ensemble over an astronomically large family sharing one set of weights. At n = 1,000 that is 2¹⁰⁰⁰ subnetworks — the point being that it is an ensemble you get for free, never by enumeration.</div>
+<div class="card-body" style="margin-top:8px">The mechanism that matters: <strong>no unit can rely on any particular other unit being present</strong>, so the network cannot build brittle chains where one feature detector depends on one upstream neighbour. It is forced into redundant, distributed representations.</div>
+<div class="formula math-formula">$$\text{train:}\quad a' = a \cdot \frac{\text{Bernoulli}(1-p)}{1-p} \qquad\qquad \text{inference:}\quad a' = a$$</div>
+<div class="card-body" style="margin-top:8px"><strong>That 1/(1−p) factor is the detail worth knowing.</strong> At p = 0.1 the surviving activations are scaled by 1/0.9 = 1.1111, so the expected activation entering the next layer is the same in training as at inference (the code measures a mean of 0.999 against 1.000) — which is why inference needs no adjustment at all. This is "inverted dropout", and it is why <code>model.eval()</code> is sufficient rather than requiring a manual rescale.</div>
+<div class="card-body" style="margin-top:8px"><strong>Modern rates are much lower than the famous 0.5.</strong> That number comes from very wide fully-connected layers in 2012, and repeating it in a transformer is a mistake — transformers typically use 0.1, and large language models are usually pretrained with 0.0, because a single pass over a huge corpus rarely shows the model the same example twice and the data itself is the regulariser.</div>
+<div class="card-body" style="margin-top:8px"><strong>Dropout and BatchNorm interact badly.</strong> Dropout changes the variance of the activations between training and inference, and variance is exactly the statistic BatchNorm estimated during training — so at inference BatchNorm normalises with a variance that no longer matches what it receives. That is a large part of why dropout left convnets when BatchNorm arrived (BN's minibatch noise is itself mildly regularising). Modern architectures generally pick one; if you need both, put dropout after the last BatchNorm, typically just before the classifier.</div></div>
+
+<div class="card cr"><div class="card-title">Weight decay is not L2 once you use Adam</div>
+<div class="card-body">These are treated as synonyms and they are only equivalent under plain SGD. The distinction is the entire content of the AdamW paper and the reason every transformer is trained with AdamW rather than Adam.</div>
+<div class="card-body" style="margin-top:8px"><strong>Under SGD they coincide.</strong> Adding λ‖w‖² to the loss contributes 2λw to the gradient, and subtracting η·2λw from the weight is the same thing as decaying the weight directly. Two descriptions, one update.</div>
+<div class="card-body" style="margin-top:8px"><strong>Under Adam they diverge.</strong> Adam divides each parameter's update by an estimate of its gradient magnitude (see <a href="#optim">Optimizers</a>). If the penalty enters through the loss, <em>its</em> gradient gets divided too:</div>
+<div class="formula math-formula">$$\text{Adam (L2 in the loss):}\ \ w \leftarrow w - \eta\,\frac{\hat m_t + 2\lambda w}{\sqrt{\hat v_t} + \epsilon} \qquad\qquad \text{AdamW:}\ \ w \leftarrow w - \eta\,\frac{\hat m_t}{\sqrt{\hat v_t} + \epsilon} - \eta\lambda w$$</div>
+<div class="card-body" style="margin-top:8px">In the first form, a parameter with historically large gradients has a large √v̂, so its decay is divided down — <strong>the parameters carrying the most signal get the least regularisation</strong>, which is the opposite of the intent. The code below makes it concrete: two weights start at 1, one with gradient noise of size 10 and one of size 0.01, trained for 1,000 steps at η = 10⁻³ with λ = 0.01. Under Adam with L2 the decay removes <strong>0.00102</strong> from the loud weight and <strong>0.527</strong> from the quiet one, about 500× apart. Under AdamW it removes 0.00986 and 0.00982: the same for both, which is what a prior on the weights is supposed to mean.</div>
+<div class="card-body" style="margin-top:8px">In practice: <strong>use AdamW, and remember that its <code>weight_decay</code> is not comparable to a loss-based L2 λ</strong> — the two need separate tuning, and copying a value across is a common way to get accidentally unregularised training. Note that PyTorch's <code>torch.optim.Adam(weight_decay=…)</code> is the coupled, L2-in-the-gradient form; only <code>AdamW</code> decouples it. And exclude biases and normalisation gains from decay, as every reference transformer implementation does: decay pulls a LayerNorm γ toward zero, which shrinks the whole layer's output for no benefit.</div></div>
+
+<div class="card cb"><div class="card-title">Label smoothing</div>
+<div class="card-body">Label smoothing mixes the one-hot target with a uniform distribution over the K classes:</div>
+<div class="formula math-formula">$$q_k = (1-\varepsilon)\,\mathbb{1}[k = y] + \frac{\varepsilon}{K}$$</div>
+<div class="card-body" style="margin-top:8px">At ε = 0.1 with 10 classes the true class targets 0.91 and every other class 0.01. That is the original paper's form and what PyTorch's <code>label_smoothing=0.1</code> does; some write-ups spread ε over the K − 1 wrong classes only, giving 0.9 and 0.0111, which behaves the same in practice.</div>
+<div class="card-body" style="margin-top:8px">Its purpose is specific: a hard target of exactly 1 is only reachable by driving the correct logit infinitely far above the others, so cross-entropy keeps pushing the logit gap wider forever and the model becomes progressively more overconfident. A soft target has a finite optimum, where the softmax equals the target: the gap stops at log(0.91 / 0.01) = log 91 ≈ <strong>4.51</strong>. In the code, hard cross-entropy falls from 0.0944 at that gap to 0.0000 at a gap of 16 and keeps rewarding the push; the smoothed loss is lowest at 4.51 (0.5003) and rises to 1.4400 at 16. <strong>It is a calibration fix as much as a regulariser</strong> (see <a href="#calibration">Calibration</a>), and it is standard in image classification and was part of the original Transformer recipe. The loss-side view is in <a href="#loss">Loss Functions</a>.</div>
+<div class="card-body" style="margin-top:8px">One cost worth knowing: smoothing erases most of the information in the wrong-class probabilities (which wrong class is nearly right), so a teacher trained with it produces worse students under distillation — see <a href="#transfer">Transfer &amp; Distillation</a>.</div></div>
+
+<div class="card cg"><div class="card-title">Data augmentation: the regulariser that adds information</div>
+<div class="card-body">Every technique above restricts the model. Augmentation is different in kind: it <strong>encodes the invariances you know are true</strong> — a rotated cat is a cat — so it adds real information, the knowledge that a label does not change under a transform. That is why it is usually the highest-value regulariser in vision, and when it applies it beats penalty tuning.</div>
+<div class="card-body" style="margin-top:8px">The standard image set is crops, flips, colour jitter, mixup and cutmix. The one rule is that a transform must leave the label unchanged in your domain: a horizontal flip is free for photographs of animals and wrong for digits or text, and a crop that cuts the defect out of an inspection image changes the label it was meant to preserve.</div></div>
+
+<div class="card cp"><div class="card-title">Why initialisation matters less than it used to</div>
+<div class="card-body">Normalisation layers changed the stakes. BatchNorm and LayerNorm re-impose unit scale at every layer on every step, so a mis-scaled initialisation is corrected almost immediately rather than compounding. Residual connections removed the other half of the problem: a block computes y = F(x) + x, so the gradient through it is a factor of (1 + something) rather than something, and there is always a path that multiplies by exactly 1 (<a href="#cnn">CNNs</a> derives it; <a href="#backprop">Backpropagation &amp; Training Loop</a> has the product of per-layer factors both fixes are holding near 1). On a modern normalised, residual architecture you can be somewhat careless with the initial scale and still converge, which is a large part of why these two ideas were transformative.</div>
+<div class="card-body" style="margin-top:8px">The norm's own parameters are where the leverage moved. γ and β start at 1 and 0 deliberately, so the layer begins as a plain standardisation; a layer that feeds straight into a norm has its scale reset anyway, so fussing over its initial variance buys nothing. ResNet training recipes go one step further and set the last γ in each residual branch to <strong>0</strong>, so every block starts as the identity and the network begins as a shallow one that deepens as it learns (torchvision's <code>zero_init_residual</code>).</div>
+<div class="card-body" style="margin-top:8px"><strong>"So initialisation is irrelevant now" is still the wrong conclusion:</strong> a wild init can NaN on step one before normalisation stabilises anything, deep residual stacks need their branch outputs scaled down because variance adds up across blocks, and embeddings and output heads sit outside the norms altogether. Those cases are in <a href="#weightinit">Weight Initialization</a>.</div></div>
+
+<div class="card cg"><div class="card-title">The regulariser stack a transformer actually runs</div>
+<div class="card-body">These techniques are complementary because they constrain different things, and a transformer runs most of them at once. The recipe is stable enough across models that deviating from it is usually a bug rather than an innovation.</div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>Technique</th><th>Typical setting</th><th>What it constrains</th></tr>
+<tr><td><strong>AdamW weight decay</strong></td><td>0.1 for LLM pretraining, around 0.01 for fine-tuning; biases and norm gains excluded</td><td>weight norm, applied equally to every parameter</td></tr>
+<tr><td><strong>Dropout</strong></td><td>0.1 (original Transformer, BERT); 0.0 for most LLM pretraining</td><td>co-adaptation between units</td></tr>
+<tr><td><strong>Label smoothing</strong></td><td>0.1 in the original Transformer and image classification; usually off for LLM pretraining</td><td>the logit gap, and with it overconfidence</td></tr>
+<tr><td><strong>LayerNorm / RMSNorm</strong></td><td>one before each sub-layer (pre-norm)</td><td>activation scale at every layer; stabilises more than it regularises</td></tr>
+<tr><td><strong>Learning-rate warmup and decay</strong></td><td>linear warmup, then cosine decay to about 10% of peak</td><td>step size early and late (<a href="#optim">Optimizers</a>)</td></tr>
+<tr><td><strong>Gradient clipping</strong></td><td>global norm 1.0</td><td>the size of any single update (<a href="#backprop">Backpropagation &amp; Training Loop</a>)</td></tr>
+<tr><td><strong>Early stopping</strong></td><td>on validation loss, mostly when fine-tuning</td><td>how far the weights travel from their start (<a href="#reg">Regularization</a>)</td></tr>
+</table>
+<div class="card-body" style="margin-top:10px">Removing any one of them measurably changes the result, and the right amount of each shrinks as data grows: a model that sees each example once needs far less dropout and smoothing than one fine-tuned for ten epochs on ten thousand examples.</div></div>
+
+<div class="card cr"><div class="card-title">Mistakes that survive code review</div>
+<ul class="bul">
+<li><strong>dropout = 0.5 by default.</strong> Right for 2012's wide fully-connected layers, wrong for a transformer, which wants ~0.1, and often wrong for LLM pretraining, which uses none</li>
+<li><strong>Stacking dropout on batch norm.</strong> They fight over the activation statistics: dropout shifts the variance BatchNorm estimated. Pick one, or put dropout after the last norm</li>
+<li><strong>Using L2 in the loss with Adam and calling it weight decay.</strong> That includes <code>Adam(weight_decay=…)</code>. The penalty gets divided by the adaptive term, so well-signalled parameters end up least regularised. Use AdamW, and tune its <code>weight_decay</code> independently rather than reusing an L2 value</li>
+<li><strong>Decaying biases and norm gains.</strong> Pass two parameter groups, one with <code>weight_decay=0</code> for biases and every norm's γ and β, as reference implementations do</li>
+<li><strong>Forgetting the train/eval switch.</strong> Without <code>model.eval()</code> dropout stays on and BatchNorm uses batch statistics, giving noisy, batch-dependent predictions; forgetting <code>model.train()</code> after validation silently removes dropout for the rest of training. Neither raises an error</li>
+<li><strong>BatchNorm at small batch size.</strong> Detection and segmentation at high resolution often force a few images per GPU — use GroupNorm, synchronised BatchNorm, or frozen BatchNorm there, and never fine-tune a pretrained backbone with BN in training mode on batches of two</li>
+<li><strong>Assuming normalisation makes initialisation irrelevant.</strong> It buys robustness, not immunity, and it cannot save a run that NaNs on step one</li>
+</ul></div>
+
+<div class="card ca"><div class="card-title">How this shows up in real systems</div>
+<ul class="bul">
+<li><strong>LLM pretraining has quietly dropped most of the toolbox.</strong> GPT-3 and LLaMA both train with AdamW at weight decay 0.1 and gradient clipping at 1.0, and open recipes such as LLaMA's use no dropout: with one pass over trillions of tokens, overfitting is not the problem; stability is. Fine-tuning the same model on a small dataset brings dropout and early stopping back</li>
+<li><strong>RMSNorm replaced LayerNorm in most open LLMs.</strong> Dropping the mean removes one of the two statistics per call at no measurable quality cost, which adds up when the layer runs twice per block across 80 blocks</li>
+<li><strong>Convnets kept BatchNorm, and detection freezes it.</strong> Object detectors train on high-resolution images a couple at a time per GPU, so they use the ImageNet statistics frozen (<code>FrozenBatchNorm2d</code>) or synchronise statistics across GPUs (<code>SyncBatchNorm</code>) rather than trust two-image batches</li>
+<li><strong>The BatchNorm serving bug.</strong> A model exported without switching to eval mode scores a 1,024-row offline batch correctly and a single live request wrongly, because the live request is normalised by its own statistics. It passes every offline test</li>
+<li><strong>Standard ImageNet recipes stack label smoothing 0.1 with mixup and cutmix</strong> — augmentation adds information about which transforms leave the label unchanged, smoothing caps the confidence, and AdamW or SGD decay handles the weights</li>
+</ul></div>
+
+<div class="box ideal"><div class="bl">In an interview</div>
+<p><strong>The differentiator: know that weight decay ≠ L2 under Adam.</strong> If the penalty goes through the loss, Adam divides it by the per-parameter second-moment estimate, so parameters with the largest gradients get the least decay — the opposite of the intent. AdamW applies it outside the adaptive term. Very few candidates raise this, and it is the reason every modern transformer uses AdamW.</p>
+<p style="margin-top:8px"><strong>If BatchNorm comes up,</strong> note that "internal covariate shift" is the paper's explanation and is not well supported — the current understanding is that it smooths the loss landscape, since you can reintroduce covariate shift and keep the benefit. Then give the axis: BatchNorm normalises each feature across the batch, LayerNorm each sample across its features, which is why transformers use LayerNorm — sequence lengths vary and a batch of one has no batch statistics.</p>
+<p style="margin-top:8px"><strong>Explain dropout's 1/(1−p).</strong> Inverted dropout rescales the survivors during training so the expected activation already matches inference, and <code>model.eval()</code> just turns the mask off.</p>
+<p style="margin-top:8px"><strong>Do not say</strong> "dropout 0.5 because the paper said so", and do not put dropout straight in front of BatchNorm.</p>
+</div>
+
+<div class="card cc"><div class="card-title">In code</div>
+<div class="card-body">Four checks with real numbers: inverted dropout keeps the mean, BatchNorm's training-mode output depends on the rest of the batch while LayerNorm's does not, L2-through-Adam decays a quiet parameter 500× harder than a loud one while AdamW treats them alike, and label smoothing gives the logit gap a finite optimum.</div>
+<pre class="language-python"><code class="language-python">import torch, torch.nn as nn, torch.nn.functional as F
+torch.manual_seed(0)
+
+# 1. Inverted dropout: survivors are scaled by 1/(1-p), so the mean is kept
+drop, x = nn.Dropout(p=0.1), torch.ones(100_000)
+y = drop.train()(x)
+print(f&quot;train: zeroed {(y == 0).float().mean():.3f}, survivors {y.max():.4f}, mean {y.mean():.3f}&quot;)
+print(f&quot;eval:  mean {drop.eval()(x).mean():.3f}&quot;)
+# train: zeroed 0.101, survivors 1.1111, mean 0.999
+# eval:  mean 1.000                      &lt;- no rescale needed at inference
+
+# 2. BatchNorm in train mode: one row&#x27;s output depends on the rest of the batch
+bn, ln = nn.BatchNorm1d(4), nn.LayerNorm(4)
+row = torch.tensor([[1.0, 2.0, 3.0, 4.0]])
+batch_a = torch.cat([row, torch.randn(7, 4)])
+batch_b = torch.cat([row, torch.randn(7, 4) * 5 + 3])     # same row, other neighbours
+for mode in (&quot;train&quot;, &quot;eval&quot;):
+    getattr(bn, mode)()
+    print(f&quot;BN {mode:5}&quot;, bn(batch_a)[0].detach().numpy().round(2),
+          bn(batch_b)[0].detach().numpy().round(2))
+print(&quot;LN       &quot;, ln(batch_a)[0].detach().numpy().round(2),
+      ln(batch_b)[0].detach().numpy().round(2))
+try:
+    bn.train()(row)
+except ValueError as e:
+    print(&quot;BN train, batch of 1:&quot;, str(e).split(&quot;,&quot;)[0])
+# BN train [0.83 1.63 1.9  2.33] [-1.    0.18  0.65  0.47]   &lt;- same row, two answers
+# BN eval  [0.45 1.36 1.98 2.19] [0.45 1.36 1.98 2.19]       &lt;- running averages
+# LN        [-1.34 -0.45  0.45  1.34] [-1.34 -0.45  0.45  1.34]
+# BN train, batch of 1: Expected more than 1 value per channel when training
+
+# 3. L2 through Adam vs AdamW: a loud parameter (gradient noise 10) and a quiet one (0.01)
+noise = torch.randn(1000, 2) * torch.tensor([10.0, 0.01])
+def final_w(opt_cls, wd):
+    w = torch.ones(2, requires_grad=True)
+    opt = opt_cls([w], lr=1e-3, weight_decay=wd)
+    for g in noise:
+        opt.zero_grad(); (w * g).sum().backward(); opt.step()
+    return w.detach()
+for cls in (torch.optim.Adam, torch.optim.AdamW):
+    shrink = final_w(cls, 0.0) - final_w(cls, 0.01)    # what the decay alone removed
+    print(f&quot;{cls.__name__:5} decay removed: loud {shrink[0]:.5f}  quiet {shrink[1]:.5f}&quot;)
+# Adam  decay removed: loud 0.00102  quiet 0.52708   &lt;- ~500x apart
+# AdamW decay removed: loud 0.00986  quiet 0.00982   &lt;- the same for both
+
+# 4. Label smoothing gives the logit gap a finite optimum, at log(0.91/0.01) = 4.51
+target = torch.tensor([0])
+for gap in (2.0, 4.51, 8.0, 16.0):
+    z = torch.tensor([[gap] + [0.0] * 9])                 # 10 classes
+    print(f&quot;gap {gap:5}: hard CE {F.cross_entropy(z, target):.4f}&quot;
+          f&quot;  smoothed {F.cross_entropy(z, target, label_smoothing=0.1):.4f}&quot;)
+# gap   2.0: hard CE 0.7966  smoothed 0.9766
+# gap  4.51: hard CE 0.0944  smoothed 0.5003   &lt;- the minimum
+# gap   8.0: hard CE 0.0030  smoothed 0.7230
+# gap  16.0: hard CE 0.0000  smoothed 1.4400   &lt;- hard CE still rewards a wider gap</code></pre></div>
 </section>

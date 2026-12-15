@@ -5,6 +5,7 @@
 <div class="card cb"><div class="card-title">Momentum: an average with a memory you can measure</div>
 <div class="card-body">Plain SGD treats each minibatch gradient as the truth and steps along it, so in a narrow valley it bounces between the walls and creeps along the floor. Momentum accumulates an exponentially weighted average of past gradients and steps along <em>that</em>:</div>
 <div class="formula math-formula">$$v \leftarrow \beta v + (1-\beta)\nabla L, \qquad \theta \leftarrow \theta - \alpha v$$</div>
+<div class="card-body" style="margin-top:8px">Written this way v is an average, so a steady gradient g gives a step of αg. PyTorch and most code drop the (1 − β) and accumulate v ← βv + ∇L instead, so the same steady gradient gives αg/(1 − β): the same optimiser with α rescaled. The numbers below, and the code at the end, use that common form.</div>
 <div class="card-body" style="margin-top:8px">The useful fact is that β has a concrete interpretation: <strong>the average spans roughly 1/(1−β) recent gradients.</strong></div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>β</th><th>Effective averaging window</th><th>Amplification in a consistent direction</th></tr>
@@ -46,6 +47,7 @@
 <div class="formula math-formula">$$m \leftarrow \beta_1 m + (1-\beta_1)g, \qquad v \leftarrow \beta_2 v + (1-\beta_2)g^2, \qquad \theta \leftarrow \theta - \alpha\,\frac{\hat m}{\sqrt{\hat v} + \varepsilon}$$</div>
 <div class="card-body" style="margin-top:8px"><strong>Look at the units of that ratio.</strong> The numerator is a gradient; the denominator is the root-mean-square of a gradient. They cancel — so m̂/√v̂ is dimensionless, of order 1, <em>regardless of how large the gradients are</em>. The actual step taken is therefore about α, always.</div>
 <div class="card-body" style="margin-top:8px">That single property explains most of Adam's reputation. It means <strong>α transfers across architectures, layers and loss scales</strong>, where SGD's does not — a layer with tiny gradients still moves, and a layer with huge gradients does not explode. It is why 1e-3 is a usable default across wildly different models, and why Adam handles sparse gradients well: a rarely-seen embedding row has a small v, so its infrequent gradients are scaled up rather than lost.</div>
+<div class="card-body" style="margin-top:8px">Dividing by √v̂ gives every coordinate its own step size, which is why Adam is often called a cheap diagonal second-order method. Take that loosely: v̂ is a running mean of squared gradients, closer to the diagonal of the Fisher information than of the Hessian, and Adam divides by its square root rather than by a curvature. What it shares with a diagonal Newton step is the per-coordinate rescaling, for two extra vectors instead of a Hessian's n² entries (<a href="#calc">Calculus &amp; Optimization</a> has what n² means at 7 billion parameters).</div>
 <div class="card-body" style="margin-top:8px">It also explains the cost. Adam stores m and v per parameter, so training state is <strong>four times the model</strong>:</div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>7B-parameter model, fp32</th><th>Memory</th></tr>
@@ -75,10 +77,10 @@
 <div class="card ca"><div class="card-title">Choosing, and the settings that are not defaults</div>
 <div class="card-body">The honest summary is that optimiser choice is architecture-dependent and the differences are small next to the learning rate.</div>
 <ul class="bul" style="margin-top:8px">
-<li><strong>AdamW for transformers</strong>, and not plain Adam — routing L2 through the loss lets the adaptive denominator divide the penalty, so the best-signalled parameters get the least decay. Exclude biases and normalisation gains from decay, as every reference implementation does</li>
+<li><strong>AdamW for transformers</strong>, and not plain Adam: it uses <strong>decoupled weight decay</strong>, shrinking the weights directly rather than adding an L2 term to the loss for the adaptive denominator to divide; why that matters is in <a href="#nnreg">Normalization &amp; Regularization for Deep Nets</a>. Exclude biases and normalisation gains from decay, as every reference implementation does</li>
 <li><strong>SGD with momentum plus cosine annealing for convnets.</strong> Well-tuned, it usually matches or beats Adam on final vision accuracy while using less memory. Adam gets to a decent loss faster; SGD often finishes better, which matters when you care about the last half-percent rather than the first epoch</li>
 <li><strong>β₂ = 0.95, not 0.999, for large language models.</strong> This is the non-obvious one, from the GPT-3 recipe and now standard. The default 0.999 averages over ~1,000 steps, which is too slow to react when the gradient distribution shifts during a long run; 0.95 averages over ~20 and adapts faster. Knowing that the published default is <em>not</em> what large runs use is a real signal</li>
-<li><strong>Gradient clipping at global norm 1.0</strong> before the optimiser step. Standard in every large run, because one anomalous batch can otherwise corrupt the state of a model that has been training for days</li>
+<li><strong>Gradient clipping at global norm 1.0</strong> before the optimiser step, standard in every large run; how it works is in <a href="#backprop">Backpropagation &amp; Training Loop</a></li>
 <li><strong>Differential learning rates when fine-tuning</strong> — a small rate for pretrained layers, a larger one for a fresh head. A single global rate either fails to train the head or destroys the pretrained representation</li>
 </ul>
 <div class="card-body" style="margin-top:8px"><strong>On the generalisation gap:</strong> the frequently repeated claim is that Adam finds worse minima than SGD. Treat it carefully. The gap is real and reproducible on image classification, largely absent on transformers, and much of it closes when the two are tuned equally hard and given comparable weight decay — a significant part of the original gap was Adam's broken L2, which AdamW fixed. Say it is architecture-dependent rather than a law.</div></div>
@@ -89,12 +91,25 @@
 <tr><td><strong>SGD</strong></td><td>none</td><td>a baseline; convex problems</td><td>extremely sensitive to α; zigzags on ill-conditioned surfaces</td></tr>
 <tr><td><strong>SGD + momentum</strong></td><td>1 buffer</td><td>convnets with a cosine schedule — often the best final accuracy</td><td>α and β interact: effective step is α/(1−β)</td></tr>
 <tr><td><strong>RMSProp</strong></td><td>1 buffer</td><td>RNNs, non-stationary objectives</td><td>no momentum term, so it can stall</td></tr>
-<tr><td><strong>Adam</strong></td><td>2 buffers</td><td>a strong default almost everywhere</td><td>its <code>weight_decay</code> is not proper L2 — use AdamW</td></tr>
+<tr><td><strong>Adam</strong></td><td>2 buffers</td><td>a strong default almost everywhere</td><td>its <code>weight_decay</code> is L2 added to the gradient, not decoupled decay — use AdamW (<a href="#nnreg">Normalization &amp; Regularization for Deep Nets</a>)</td></tr>
 <tr><td><strong>AdamW</strong></td><td>2 buffers</td><td><strong>transformers — the standard</strong></td><td>decay must be tuned separately from an L2 λ</td></tr>
 <tr><td><strong>Adafactor / 8-bit Adam</strong></td><td>&lt; 2 buffers</td><td>very large models where 112 GB of state does not fit</td><td>small quality cost for a large memory saving</td></tr>
 </table></div>
 
-<div class="card"><div class="card-title">Learning Rate Scheduling</div>
+<div class="card cb"><div class="card-title">Step size and batch size</div>
+<div class="card-body">The learning rate is the most consequential hyperparameter in deep learning by a wide margin, and the optimiser does not change that. Too high and each step bounces out of the basin it was descending; too low and training creeps towards the nearest mediocre point, or runs out of budget first. An architecture search at the wrong learning rate measures the learning rate, so tune it before anything else. The symptoms, at Adam's usual scale:</div>
+<table class="tbl"><tr><th>LR Value</th><th>Effect</th><th>Symptom</th></tr>
+<tr><td>Too high (e.g. 0.1 for Adam)</td><td>Overshoots minimum; diverges</td><td>Loss oscillates or NaN</td></tr>
+<tr><td>Too low (e.g. 1e-6)</td><td>Glacially slow convergence</td><td>Loss barely moves</td></tr>
+<tr><td>Just right (1e-3 for Adam)</td><td>Smooth descent to a good minimum</td><td>Loss steadily decreasing</td></tr></table>
+<div class="card-body" style="margin-top:10px">Finding it is cheap. A <strong>learning-rate range test</strong> sweeps α upward over a few hundred steps and plots the loss: the usable maximum is just before the loss turns up. Minutes of compute, and far more reliable than guessing or inheriting someone else's number.</div>
+<div class="card-body" style="margin-top:10px"><strong>Batch size sets how noisy each gradient is</strong>, from one sample to the whole dataset:</div>
+<table class="tbl"><tr><th>Type</th><th>Batch Size</th><th>Gradient</th><th>Speed</th></tr>
+<tr><td>Full batch GD</td><td>All N samples</td><td>Exact</td><td>Slow; stable</td></tr>
+<tr><td>Stochastic GD</td><td>1 sample</td><td>Very noisy</td><td>Fast; noisy path</td></tr>
+<tr><td>Mini-batch SGD</td><td>32–512</td><td>Approximate</td><td>Best of both</td></tr></table>
+<div class="card-body" style="margin-top:10px">A bigger batch is not strictly better. It averages away gradient noise but gives fewer updates per epoch, and the noise of small batches is part of why SGD generalises. Change the batch size and the learning rate has to change with it. The usual starting point is the <strong>linear-scaling rule</strong>: multiply the batch by k, multiply α by k. Goyal et al. (2017) trained ResNet-50 on ImageNet at batch 8,192 instead of 256 this way, α from 0.1 to 3.2, and matched the small-batch accuracy, but only with a 5-epoch warmup, and past about 8k the rule stopped holding. For Adam, scaling α by √k is the more common starting point.</div>
+<div class="card-body" style="margin-top:10px"><strong>The rate also changes during a run.</strong> Early gradients are large and badly scaled, and Adam's v̂ is not yet trustworthy (the warning under bias correction above), so transformer runs <strong>warm up</strong>: α ramps from near zero over the first 1–5% of steps. Near a minimum small steps are what you want, so the rate then <strong>decays</strong>. The common schedules:</div>
 <table class="tbl"><tr><th>Schedule</th><th>Description</th><th>When to Use</th></tr>
 <tr><td>Constant</td><td>Fixed LR</td><td>Quick experiments; often suboptimal</td></tr>
 <tr><td>Step decay</td><td>Reduce by factor every N epochs</td><td>Simple; works reasonably well</td></tr>
@@ -105,15 +120,11 @@
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
-<li><strong>Not tuning the learning rate because the optimiser is adaptive.</strong> Adam makes α <em>transferable</em>, not irrelevant. It remains the most impactful hyperparameter by a wide margin</li>
-<li><strong>Using Adam's <code>weight_decay</code> and calling it L2.</strong> Use AdamW; the two are not equivalent and the difference grows with scale</li>
-<li><strong>No warmup on a transformer.</strong> Full-size steps while v̂ is estimated from a handful of gradients, on a randomly initialised model. Loss spikes or NaN in the first few hundred steps</li>
+<li><strong>Not tuning the learning rate because the optimiser is adaptive.</strong> Adam makes α <em>transferable</em>, not irrelevant</li>
 <li><strong>Raising momentum without lowering α.</strong> The effective step is α/(1−β), so 0.9 → 0.99 multiplies it by ten</li>
 <li><strong>Leaving β₂ at 0.999 for a long run.</strong> Adapts too slowly as the gradient distribution shifts. Large-model recipes use 0.95</li>
-<li><strong>No gradient clipping.</strong> One bad batch can destroy days of training. Clip by global norm so direction survives</li>
 <li><strong>Comparing optimisers at one learning rate each.</strong> Every optimiser has its own optimal α, often orders of magnitude apart. A fair comparison tunes α for each; otherwise you are measuring which default happened to suit your problem</li>
 <li><strong>Forgetting that the scheduler needs stepping</strong> — and at the right granularity. A per-step schedule stepped once per epoch decays hundreds of times too slowly, and nothing errors</li>
-<li><strong>Reusing an LR after changing the batch size.</strong> Larger batches give less noisy gradients and support larger steps; the linear-scaling rule is the usual starting point</li>
 </ul></div>
 
 <div class="card ca"><div class="card-title">What large runs actually use</div>
@@ -121,7 +132,6 @@
 <li><strong>The standard LLM recipe is remarkably fixed:</strong> AdamW, β₁ = 0.9, β₂ = 0.95, linear warmup over a small percentage of steps, then cosine decay to roughly 10% of peak, gradient clipping at 1.0, weight decay ~0.1 excluding biases and norms. It has held across model families, which makes deviating from it a decision to justify rather than a default</li>
 <li><strong>Optimiser state is a distributed-systems problem.</strong> ZeRO and FSDP shard m and v across devices precisely because they are twice the model. Choosing Adafactor or 8-bit Adam is a memory decision, not an optimisation one</li>
 <li><strong>Vision splits by architecture, not by fashion.</strong> Convnets still train well with SGD, momentum and cosine annealing; vision transformers want AdamW. That the same task has different best optimisers for different architectures is the clearest evidence there is no universal winner</li>
-<li><strong>Learning-rate range tests are standard practice.</strong> Sweep α upward over a few hundred steps and plot the loss: the usable maximum is just before it turns up. Minutes of compute, and far more reliable than guessing or inheriting someone else's number</li>
 <li><strong>Fine-tuning uses parameter groups.</strong> Backbone at a low rate, new head an order of magnitude higher, sometimes with layerwise decay across depth. The Trainer APIs expose this because a single global rate is usually wrong for both parts</li>
 </ul></div>
 
@@ -133,7 +143,7 @@
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">SGD, momentum, RMSProp and Adam implemented on the same loop, so the differences are three lines rather than three paragraphs.</div>
+<div class="card-body">SGD, momentum, RMSProp and Adam implemented on the same loop, so the differences are three lines rather than three paragraphs. Each runs twice on a valley 100× steeper one way than the other. At one shared learning rate, 0.01, RMSProp and Adam finish far behind (losses of 7.1 and 10.7, from a start of 50.5, against 0.15 for SGD and 0.047 for momentum). At each optimiser's own best rate from the same grid, both overtake SGD and momentum. That reversal is the "one learning rate each" mistake above, run as code; on a toy quadratic the final ranking itself means little.</div>
 <div class="code-runner" id="runner-optim" data-packages="numpy">
     <div class="code-runner-header">
       <span>Python · numpy</span>
@@ -144,13 +154,14 @@
     </div>
     <textarea class="code-input">import numpy as np
 
-# Ill-conditioned quadratic: steep in one direction, flat in the other.
-# This is where plain SGD zig-zags and momentum earns its keep.
-A = np.array([[20., 0.], [0., 1.]])
+# Ill-conditioned quadratic: 100x steeper in one direction than the other.
+# SGD&#x27;s rate must stay below 2/100 or the steep direction blows up, so it
+# crawls along the flat one. That is the gap the other three try to close.
+A = np.array([[100., 0.], [0., 1.]])
 loss = lambda w: .5 * w @ A @ w
 grad = lambda w: A @ w
 
-def run(update, steps=60, lr=.05):
+def run(update, steps=60, lr=.01):
     w, state = np.array([1., 1.]), {}
     for t in range(1, steps + 1):
         w = update(w, grad(w), state, t, lr)
@@ -174,8 +185,12 @@ def adam(w, g, s, t, lr, b1=.9, b2=.999, eps=1e-8):
     v_hat = s[&#x27;v&#x27;] / (1 - b2**t)
     return w - lr * m_hat / (np.sqrt(v_hat) + eps)
 
+# Starting loss is 50.5. First every optimiser at one shared learning rate,
+# then each at its own best rate from the same grid.
+grid = (.001, .002, .005, .01, .02, .05, .1, .2, .5)
 for f in (sgd, momentum, rmsprop, adam):
-    print(f&quot;{f.__name__:9} final loss {run(f):.6f}&quot;)</textarea>
+    best, lr = min((run(f, lr=lr), lr) for lr in grid)
+    print(f&quot;{f.__name__:9} at lr=0.01: {run(f):9.2e}   tuned: {best:9.2e} at lr={lr}&quot;)</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
 </section>

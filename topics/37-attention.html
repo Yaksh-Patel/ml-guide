@@ -1,31 +1,15 @@
 <section class="section" id="sec-attention">
-<div class="sec-title">Attention &amp; Transformer Architecture</div>
-<div class="sec-desc">Attention was not invented to build transformers — it was a patch for a specific failure: a sequence-to-sequence model had to squeeze an entire input sentence through one fixed-size vector, and long sentences broke. The patch turned out to be the whole model. This topic follows that lineage in order, because every component of a transformer exists to solve a problem the previous architecture had, and the design makes far more sense read forwards than reverse-engineered.</div>
+<div class="sec-title">Attention</div>
+<div class="sec-desc">Attention was not invented to build transformers — it was a patch for a specific failure: a sequence-to-sequence model had to squeeze an entire input sentence through one fixed-size vector, and long sentences broke. This topic follows the patch in order: Bahdanau's alignment weights, then scaled dot-product attention with queries, keys and values, why it divides by √dₖ, self-, cross- and masked attention, and multi-head attention. That one operation is what a transformer is built from; the block around it is the next topic.</div>
 
 <!-- ══════════════════════════════════════════════════════════════
      PART 1 — THE PROBLEM: SEQUENCE MODELLING BEFORE ATTENTION
      ══════════════════════════════════════════════════════════════ -->
 <div class="card-title">The problem: sequence modelling before attention</div>
 
-<div class="g2">
-<div class="card cr"><div class="card-title">Vanilla RNN — the goldfish</div>
-<div class="card-body">At each timestep: <code>hₜ = tanh(Wₓxₜ + Wₕhₜ₋₁ + b)</code>. The hidden state must encode everything seen so far in a fixed-size vector. Works for short sequences. Fails on long ones — gradients vanish over 10+ steps, early tokens are forgotten.</div>
-<ul class="bul" style="margin-top:8px">
-  <li><strong>Vanishing gradient:</strong> multiplying by Wₕ at every step → gradients shrink to zero</li>
-  <li><strong>Sequential:</strong> each step depends on the previous — cannot parallelise training</li>
-  <li><strong>Fixed memory:</strong> entire history must fit in hₜ — information bottleneck</li>
-</ul></div>
-<div class="card ca"><div class="card-title">LSTM — adding controlled memory</div>
-<div class="card-body">Introduced a cell state Cₜ — a "conveyor belt" running alongside hₜ. Three gates (forget, input, output) learn to selectively erase, write, and read from Cₜ. While the forget gate stays near 1, gradients flow along the cell state across many more timesteps than a vanilla RNN manages.</div>
-<ul class="bul" style="margin-top:8px">
-  <li><strong>Eases, does not solve:</strong> vanishing gradients. The decay along Cₜ is the product of the forget gates, so a gate at 0.9 fades as fast as a vanilla RNN (see <a href="#rnn">RNNs &amp; LSTMs</a>)</li>
-  <li><strong>Still sequential:</strong> cannot parallelise — slow to train on long documents</li>
-  <li><strong>Still bottlenecked:</strong> must compress source into one vector for translation</li>
-</ul></div>
-</div>
-
 <div class="card"><div class="card-title">The Seq2Seq bottleneck (Sutskever et al., 2014)</div>
-<div class="card-body">For machine translation, two LSTMs were chained: an encoder read the full source, producing a single context vector <strong>c = h_T</strong>, and a decoder generated the target from it. This worked — but a single vector had to summarise an entire sentence.</div>
+<div class="card-body">A recurrent network reads a sequence one step at a time and carries everything it has seen in one fixed-size hidden state; the LSTM's gated cell state makes that memory last longer, but it eases vanishing gradients rather than solving them, and training stays strictly sequential. Both, and why their gradients fade, are in <a href="#rnn">RNNs &amp; LSTMs</a>.</div>
+<div class="card-body" style="margin-top:8px">For machine translation, two LSTMs were chained: an encoder read the full source, producing a single context vector <strong>c = h_T</strong>, and a decoder generated the target from it. This worked — but a single vector had to summarise an entire sentence.</div>
 <div class="formula math-formula">$$\begin{aligned}
 \text{Encoder: } h_t &= \text{LSTM}(x_t, h_{t-1}) \quad\rightarrow\quad c = h_T \text{ (final hidden state only)} \\
 \text{Decoder: } s_t &= \text{LSTM}(y_{t-1},\, s_{t-1},\, c),\quad y_t = \text{softmax}(W s_t) \\
@@ -124,7 +108,7 @@ d_k &= \text{key/query dimension (scale factor prevents softmax saturation)}
 <ul class="bul">
   <li><strong>Self-Attention:</strong> Q, K, V all from the <em>same</em> sequence. Each token attends to all other tokens in the same sequence. Used in both Encoder and Decoder self-attention blocks.</li>
   <li><strong>Cross-Attention:</strong> Q from decoder, K and V from encoder. Decoder positions attend to relevant encoder positions — the "lookup" that connects encoder knowledge to decoder generation.</li>
-  <li><strong>Masked Self-Attention:</strong> causal mask prevents each position from attending to future tokens. Used in decoder-only models (GPT) at training time.</li>
+  <li><strong>Masked Self-Attention:</strong> causal mask prevents each position from attending to future tokens. Used in every decoder, in training and in generation: GPT-style models and the decoder half of an encoder-decoder.</li>
 </ul></div>
 </div>
 
@@ -172,129 +156,36 @@ d_k &= \text{key/query dimension (scale factor prevents softmax saturation)}
 </svg></div></div>
 
 <!-- ══════════════════════════════════════════════════════════════
-     PART 4 — THE TRANSFORMER ARCHITECTURE
+     PART 4 — FROM ATTENTION TO THE TRANSFORMER
      ══════════════════════════════════════════════════════════════ -->
-<div class="card-title">The Transformer architecture ("Attention Is All You Need", 2017)</div>
+<div class="card-title">From attention to the transformer</div>
 
-<div class="card"><div class="card-title">Why replace RNNs entirely?</div>
-<div class="card-body">Attention alone already allows any token to directly attend to any other token — O(1) path length between any two positions regardless of distance. RNNs have O(n) path length. The key insight of Vaswani et al. (2017): if attention already handles long-range dependencies, the recurrence is just adding sequential computation overhead. Remove it entirely.</div>
-<div class="g2" style="margin-top:12px">
-<div><ul class="bul">
-  <li><strong>No recurrence:</strong> all positions processed in parallel → 10–100× faster training on GPUs</li>
-  <li><strong>O(1) path length:</strong> any token can attend to any other in a single layer</li>
-</ul></div>
-<div><ul class="bul">
-  <li><strong>Position-invariant:</strong> must inject positional information explicitly via PE</li>
-  <li><strong>O(n²) memory:</strong> QKᵀ matrix is seq_len × seq_len — scales poorly to very long sequences</li>
-</ul></div>
-</div></div>
+<div class="card"><div class="card-title">Why drop recurrence</div>
+<div class="card-body">Once the decoder can attend to every encoder state, the recurrence is no longer what carries the information: attention links any two positions in one hop, where an RNN needs one step per position in between and cannot be parallelised over time. Vaswani et al. (2017) removed it, and the full comparison, including where RNNs still win, is in <a href="#rnn">RNNs &amp; LSTMs</a>.</div>
+<div class="card-body" style="margin-top:8px">Without recurrence, attention cannot see word order, so a transformer adds position explicitly (sinusoids in 2017, rotations of Q and K now). Each layer wraps multi-head attention and a feed-forward network in residual connections; the block, positions, variants and what it costs to serve are in <a href="#transformers">Transformers</a>.</div></div>
 
-<div class="card ca"><div class="card-title">Positional encoding — injecting order without recurrence</div>
-<div class="card-body">Self-attention is permutation-invariant — it produces the same output regardless of token order. Positional encodings are added to the token embeddings before the first layer to inject position information. The original paper used sinusoidal encodings; modern LLMs use learned or rotary (RoPE) encodings.</div>
-<div class="formula math-formula">$$\begin{aligned}
-PE(\text{pos}, 2i)   &= \sin\!\left(\frac{\text{pos}}{10000^{2i/d_{\text{model}}}}\right) \\
-PE(\text{pos}, 2i+1) &= \cos\!\left(\frac{\text{pos}}{10000^{2i/d_{\text{model}}}}\right) \\
-\text{Input to each layer} &= \text{token embedding} + \text{positional encoding}
-\end{aligned}$$</div>
-<div class="card-body" style="margin-top:8px">Different frequencies encode different scales: high-frequency dimensions change rapidly between adjacent positions (local info), low-frequency dimensions change slowly across the sequence (global position). <strong>RoPE</strong> (used in LLaMA, GPT-NeoX) rotates Q and K vectors instead of adding to embeddings — better extrapolation to unseen sequence lengths.</div></div>
-
-<div class="card cp"><div class="card-title">Transformer encoder block — complete forward pass</div>
-<div class="card-body">One Transformer encoder layer = two sub-layers (self-attention + FFN), each wrapped with a residual connection and Layer Norm. BERT uses 12 such layers; GPT-3 uses 96.</div>
-<div class="formula math-formula">$$\begin{aligned}
-&\text{Input: } x \in \mathbb{R}^{\text{seq\_len} \times d_{\text{model}}} \\[4pt]
-&\textbf{Sub-layer 1 — Multi-Head Self-Attention:} \\
-&x' = \text{LayerNorm}(x) \quad\text{[pre-norm variant]} \\
-&\text{att} = \text{MultiHeadSelfAttention}(x', x', x') \\
-&x = x + \text{att} \quad\text{(residual connection)} \\[4pt]
-&\textbf{Sub-layer 2 — Feed-Forward Network:} \\
-&x' = \text{LayerNorm}(x) \\
-&\text{ffn} = \text{Linear}_2(\text{GELU}(\text{Linear}_1(x'))) \quad\text{[}d \to 4d \to d\text{]} \\
-&x = x + \text{ffn} \quad\text{(residual connection)} \\[4pt]
-&\text{Repeat } N \text{ times (}N{=}12 \text{ for BERT-base, } N{=}96 \text{ for GPT-3)}
-\end{aligned}$$</div>
-<div class="g2" style="margin-top:10px">
-<div><ul class="bul">
-  <li><strong>Residual connections:</strong> enable gradient flow through 100+ layers without vanishing</li>
-  <li><strong>Layer Norm</strong> (not Batch Norm): position-independent, handles variable sequence lengths</li>
-</ul></div>
-<div><ul class="bul">
-  <li><strong>FFN = knowledge memory:</strong> 2/3 of parameters live here — stores factual associations</li>
-  <li><strong>4× expansion:</strong> dₘₒdₑₗ → 4dₘₒdₑₗ → dₘₒdₑₗ; GELU activates the "memory" selectively</li>
-</ul></div>
-</div></div>
-
-<!-- ══════════════════════════════════════════════════════════════
-     PART 5 — FROM TRANSFORMER TO GPT: THE EVOLUTION
-     ══════════════════════════════════════════════════════════════ -->
-<div class="card-title">From Transformer to GPT: the complete evolution</div>
-
-<div class="card"><div class="card-title">Architecture family tree — incremental improvements</div>
+<div class="card"><div class="card-title">From RNN to transformer, one fix at a time</div>
 <table class="tbl">
 <tr><th>Era</th><th>Architecture</th><th>Year</th><th>Key Innovation</th><th>Limitation It Solved</th><th>New Limitation</th></tr>
 <tr><td>Recurrent</td><td>Vanilla RNN</td><td>1986</td><td>Hidden state carries sequence context</td><td>Fixed-length I/O</td><td>Vanishing gradients, no parallelism</td></tr>
 <tr><td>Recurrent</td><td>LSTM / GRU</td><td>1997 / 2014</td><td>Cell state + gates for long memory</td><td>Vanishing gradients (eased, not solved)</td><td>Still sequential; bottleneck in seq2seq</td></tr>
 <tr><td>Attention+RNN</td><td>Seq2Seq + Attention</td><td>2015</td><td>Dynamic context vector per decoder step</td><td>Information bottleneck</td><td>Still uses RNN; still sequential</td></tr>
 <tr><td><strong>Transformer</strong></td><td><strong>Original Transformer</strong></td><td><strong>2017</strong></td><td><strong>Replace RNN entirely with self-attention</strong></td><td><strong>Sequential training</strong></td><td>O(n²) memory; no positional info by default</td></tr>
-<tr><td>Encoder-only</td><td>BERT</td><td>2018</td><td>Bidirectional attention + MLM pretraining</td><td>Left-context-only (GPT-1)</td><td>Cannot generate text autoregressively</td></tr>
-<tr><td>Encoder-Decoder</td><td>T5</td><td>2019</td><td>Unified text-to-text framework</td><td>Task-specific heads</td><td>Slower inference than decoder-only</td></tr>
-<tr><td>Decoder-only</td><td>GPT-2 / GPT-3</td><td>2019 / 2020</td><td>Autoregressive generation at massive scale</td><td>Task-specific fine-tuning</td><td>No instruction following; misaligned</td></tr>
-<tr><td>Decoder-only</td><td>InstructGPT / ChatGPT</td><td>2022</td><td>RLHF alignment — follows human intent</td><td>Misalignment, harmful outputs</td><td>High inference cost; hallucinations</td></tr>
-<tr><td>Decoder-only</td><td>LLaMA / Mistral / Gemma</td><td>2023+</td><td>Open weights + efficient architectures (GQA, SWA)</td><td>API-only access</td><td>Still O(n²) attention; context limits</td></tr>
-<tr><td>Decoder-only</td><td>GPT-4 / Claude / Gemini</td><td>2023+</td><td>Scale + RLHF + long context (128K+)</td><td>Short context, limited reasoning</td><td>Frontier: cost, latency, reasoning depth</td></tr>
 </table></div>
 
-<div class="card"><div class="card-title">Three transformer variants — when to use which</div>
-<table class="tbl">
-<tr><th>Variant</th><th>Attention Type</th><th>Pretraining Task</th><th>Best For</th><th>Examples</th></tr>
-<tr><td><strong>Encoder-only</strong></td><td>Bidirectional self-attention (sees all tokens)</td><td>Masked Language Modelling (MLM)</td><td>Understanding tasks: classification, NER, QA, embeddings</td><td>BERT, RoBERTa, DistilBERT</td></tr>
-<tr><td><strong>Decoder-only</strong></td><td>Causal (masked) self-attention (left-to-right only)</td><td>Next-token prediction (CLM)</td><td>Generation: chatbots, code, summarisation, LLMs</td><td>GPT-4, Claude, LLaMA, Mistral</td></tr>
-<tr><td><strong>Encoder-Decoder</strong></td><td>Bidirectional encoder + cross-attention decoder</td><td>Span corruption (T5) or translation</td><td>Seq2Seq: translation, summarisation, question generation</td><td>T5, BART, MarianMT</td></tr>
-</table></div>
-
-<div class="g2">
-<div class="card cb"><div class="card-title">Modern architecture improvements</div>
-<ul class="bul">
-  <li><strong>RoPE (Rotary Position Embedding):</strong> rotates Q and K vectors by position angle — better length generalisation than sinusoidal. Used in LLaMA, GPT-NeoX.</li>
-  <li><strong>GQA (Grouped Query Attention):</strong> fewer K/V heads than Q heads — reduces KV cache memory by 4–8× at inference with minimal quality loss. Used in Mistral, LLaMA-3.</li>
-  <li><strong>SwiGLU activation:</strong> replaces ReLU in FFN with <code>x · σ(W₁x) ⊗ W₂x</code> — better gradients. Used in LLaMA, PaLM.</li>
-  <li><strong>RMSNorm:</strong> simpler than LayerNorm — omits the mean-centring step. Faster and equally effective.</li>
-  <li><strong>Flash Attention:</strong> tiling trick — computes attention in SRAM instead of HBM, reducing memory from O(n²) to O(n) while maintaining exact results. 4× faster.</li>
-</ul></div>
-<div class="card cg"><div class="card-title">Transformer vs RNN — head to head</div>
-<table class="tbl">
-<tr><th>Property</th><th>RNN/LSTM</th><th>Transformer</th></tr>
-<tr><td>Long-range dependency path</td><td>O(n) — degrades over distance</td><td>O(1) — direct attention</td></tr>
-<tr><td>Training parallelism</td><td>Sequential — slow</td><td>Fully parallel — fast</td></tr>
-<tr><td>Memory per layer</td><td>O(n)</td><td>O(n²) attention matrix</td></tr>
-<tr><td>Context window</td><td>~200 tokens effective</td><td>4K–128K+ with tricks</td></tr>
-<tr><td>Streaming / online</td><td>Natural (stateful)</td><td>Needs full context or KV cache</td></tr>
-<tr><td>Parameter count (same capacity)</td><td>Fewer</td><td>More (larger FFN)</td></tr>
-</table></div>
-</div>
-
-<div class="box info"><div class="bl">the same three architectures, as reading strategies</div><p>An RNN reads page by page keeping one running summary, so by chapter 20 chapter 1 has been overwritten. An LSTM keeps a better summary it can choose what to write into — still one page at a time. A transformer has every page open simultaneously and draws a weighted line from each passage to every other, in parallel. <strong>That is why "it" in chapter 20 can resolve to a cat named in chapter 1: the distance between them is one attention hop rather than nineteen chapters of summarising.</strong> The feed-forward layers are then what turns those underlined passages into stored knowledge.</p></div>
+<div class="box info"><div class="bl">the same three architectures, as reading strategies</div><p>An RNN reads page by page keeping one running summary, so by chapter 20 chapter 1 has been overwritten. An LSTM keeps a better summary it can choose what to write into — still one page at a time. A transformer has every page open simultaneously and draws a weighted line from each passage to every other, in parallel. <strong>That is why "it" in chapter 20 can resolve to a cat named in chapter 1: the distance between them is one attention hop rather than nineteen chapters of summarising.</strong></p></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Tell it as a sequence of fixes, not a list of parts.</strong> "Seq2seq forced the whole input through one fixed vector, so long sentences failed. Attention removed that bottleneck by letting the decoder look at every encoder state and weight them per step. Once you have attention, the recurrence is no longer carrying the information — so you delete it, and you get parallel training plus an O(1) path between any two positions." That narrative answers "why transformers" and "why not RNNs" in one go.</p>
 <p style="margin-top:8px"><strong>Expect:</strong> "Why divide by √dₖ?" — Do not call it a trick. A dot product over dₖ unit-variance components has variance dₖ, so logits arrive with standard deviation √dₖ. At dₖ = 64 that is 8, and a logit gap of 8 puts <strong>0.9997</strong> of the softmax weight on one position with a gradient of 0.00034 — about <strong>587× smaller</strong> than the 0.197 you get after scaling. The softmax has become an argmax and stopped being teachable.</p>
 <p style="margin-top:8px"><strong>Expect:</strong> "What does multi-head buy?" — Each head attends in its own learned subspace, so one can track syntactic agreement while another tracks coreference, in parallel rather than as a compromise in a single attention distribution. Note the constraint that follows: heads split the model width, so dₖ = d_model/h, and past a point more heads means each is too narrow to represent anything — dₖ ≈ 64 is the usual floor.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "What is GQA and why?" — Standard attention gives every query head its own K and V head. GQA lets a group of query heads share one K/V pair, which cuts the KV cache proportionally at little quality cost. It exists because the KV cache, not the weights, is the memory bottleneck at inference. <strong>Also worth volunteering:</strong> LayerNorm rather than BatchNorm because sequence lengths vary and batch statistics are unusable at inference; and that FlashAttention is a memory-traffic optimisation, not a FLOP reduction — the maths is identical.</p>
 </div>
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
-  <li><strong>O(n²) is always a problem</strong> — at typical inference context lengths (512–8K tokens), O(n²) is fast. The bottleneck is usually the FFN layers (O(n·d_model·d_ff)) not the attention matrix. FlashAttention's value is primarily memory (avoids materialising the n×n matrix) not raw FLOPs</li>
-  <li><strong>Confusing encoder and decoder attention masking</strong> — encoder self-attention is bidirectional (each token attends to all others); decoder self-attention is causal (each token only attends to past tokens via a triangular mask). Mixing these up is a common implementation bug</li>
+  <li><strong>Forgetting the causal mask in a decoder, or putting one in an encoder.</strong> Encoder self-attention is bidirectional; decoder self-attention is causal, with a lower-triangular mask. Without it every position attends to the future, so the model learns to read the answer off the input. Training loss collapses to near zero and generation is incoherent — one of the most memorable bugs in the field precisely because the loss curve looks spectacular</li>
+  <li><strong>Forgetting the padding mask.</strong> Attention over pad tokens injects noise, and it is silent. Both masks are required and they are different things</li>
   <li><strong>"More heads = better"</strong> — attention heads with very small d_k (=d_model/n_heads) have limited expressivity per head. Standard practice: d_k = 64 (d_model=1024, 16 heads). Fewer but wider heads can outperform many tiny heads</li>
-  <li><strong>Not caching KV during autoregressive inference</strong> — without a KV cache, each new token requires recomputing K and V for the entire previous context: O(n²) per token. The KV cache stores past K/V, reducing each decode step to O(n) — critical for production serving latency</li>
-</ul></div>
-
-<div class="card" style="border-left:3px solid var(--amber,#f5a623)"><div class="card-title">How it's used at top companies</div>
-<ul class="bul">
-  <li><strong>All major LLM providers (OpenAI, Anthropic, Google):</strong> FlashAttention-2/3 is universal in training and inference — IO-aware attention avoids reading/writing the full n×n attention matrix to HBM, reducing memory bandwidth 3–10× and enabling longer contexts</li>
-  <li><strong>Meta (LLaMA 3):</strong> GQA with 8 KV heads for 70 heads of Q — KV cache is 8× smaller than MHA, enabling 128K context window serving on 80GB A100s that would otherwise OOM</li>
-  <li><strong>Google (Gemini / PaLM):</strong> Multi-query attention (MQA, extreme GQA with 1 KV head) in early versions for maximum inference throughput; GQA preferred in newer models for quality/efficiency balance</li>
-  <li><strong>Mistral AI:</strong> Sliding window attention (SWA) — each token attends only to a local window of W tokens; global attention via stacked layers. Reduces attention from O(n²) to O(n·W) with good long-context quality through layer stacking</li>
 </ul></div>
 
 <!-- ══════════════════════════════════════════════════════════════
@@ -302,15 +193,12 @@ PE(\text{pos}, 2i+1) &= \cos\!\left(\frac{\text{pos}}{10000^{2i/d_{\text{model}}
      ══════════════════════════════════════════════════════════════ -->
 <div class="card-title">Resources</div>
 
-<div class="card"><div class="card-title">Key papers &amp; further reading</div>
+<div class="card"><div class="card-title">Key papers</div>
 <table class="tbl">
 <tr><th>Paper</th><th>Authors</th><th>Year</th><th>Link</th></tr>
-<tr><td><strong>Attention Is All You Need</strong> — the original Transformer paper</td><td>Vaswani et al.</td><td>2017</td><td><a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener" style="color:var(--blue)">arxiv.org/abs/1706.03762</a></td></tr>
 <tr><td>Neural Machine Translation by Jointly Learning to Align and Translate — original attention</td><td>Bahdanau et al.</td><td>2015</td><td><a href="https://arxiv.org/abs/1409.0473" target="_blank" rel="noopener" style="color:var(--blue)">arxiv.org/abs/1409.0473</a></td></tr>
-<tr><td>BERT: Pre-training of Deep Bidirectional Transformers</td><td>Devlin et al.</td><td>2018</td><td><a href="https://arxiv.org/abs/1810.04805" target="_blank" rel="noopener" style="color:var(--blue)">arxiv.org/abs/1810.04805</a></td></tr>
-<tr><td>Language Models are Few-Shot Learners (GPT-3)</td><td>Brown et al.</td><td>2020</td><td><a href="https://arxiv.org/abs/2005.14165" target="_blank" rel="noopener" style="color:var(--blue)">arxiv.org/abs/2005.14165</a></td></tr>
-<tr><td>FlashAttention: Fast and Memory-Efficient Exact Attention</td><td>Dao et al.</td><td>2022</td><td><a href="https://arxiv.org/abs/2205.14135" target="_blank" rel="noopener" style="color:var(--blue)">arxiv.org/abs/2205.14135</a></td></tr>
-<tr><td>RoFormer: Enhanced Transformer with Rotary Position Embedding (RoPE)</td><td>Su et al.</td><td>2021</td><td><a href="https://arxiv.org/abs/2104.09864" target="_blank" rel="noopener" style="color:var(--blue)">arxiv.org/abs/2104.09864</a></td></tr>
+<tr><td>Effective Approaches to Attention-based Neural Machine Translation — dot-product (multiplicative) scores</td><td>Luong et al.</td><td>2015</td><td><a href="https://arxiv.org/abs/1508.04025" target="_blank" rel="noopener" style="color:var(--blue)">arxiv.org/abs/1508.04025</a></td></tr>
+<tr><td><strong>Attention Is All You Need</strong> — scaled dot-product and multi-head attention, and the original Transformer</td><td>Vaswani et al.</td><td>2017</td><td><a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener" style="color:var(--blue)">arxiv.org/abs/1706.03762</a></td></tr>
 </table></div>
 
 <!-- ── Interactive Attention Heatmap ── -->
@@ -388,7 +276,7 @@ PE(\text{pos}, 2i+1) &= \cos\!\left(\frac{\text{pos}}{10000^{2i/d_{\text{model}}
 <div class="fx-note" id="atx-note"></div>
 <script>
 (function(){
-  // Same frame as tools/figures/f34_2.py (keep in step): the module draws the
+  // Same frame as tools/figures/f_attention_2.py (keep in step): the module draws the
   // initial state; this recolours boxes and cells by id and redraws the arcs.
   var T=['The','cat','sat','on','the','mat','because','it','was','tired'];
   var X0=13, BW=48, GX=6, TY=112;

@@ -158,94 +158,73 @@ W^1 \leftarrow W^1 - \alpha \cdot \frac{\partial L}{\partial W^1}
 </table>
 <div class="card-body" style="margin-top:10px">A ±20% deviation per layer spans <strong>nearly nine orders of magnitude</strong> over 50 layers. So vanishing and exploding are not two separate problems with two separate fixes — they are the same instability, and every remedy in deep learning is an attempt to hold that per-layer factor near 1:</div>
 <ul class="bul" style="margin-top:8px">
-<li><strong>Initialisation</strong> sets the factor to ≈1 at step zero — that is precisely what He and Xavier scaling compute</li>
-<li><strong>Normalisation layers</strong> re-impose unit scale at every layer, every step, so drift cannot accumulate</li>
-<li><strong>Residual connections</strong> add an identity path, so the factor is (1 + something) rather than something — the gradient has a route that multiplies by exactly 1. This, more than depth itself, is what made 100-layer networks trainable</li>
+<li><strong>Initialisation</strong> sets the factor to ≈1 at step zero — that is precisely what He and Xavier scaling compute (<a href="#weightinit">Weight Initialization</a>)</li>
+<li><strong>Normalisation layers</strong> re-impose unit scale at every layer, every step, so drift cannot accumulate. How BatchNorm and LayerNorm do it, and why the usual "internal covariate shift" explanation is wrong, is in <a href="#nnreg">Normalization &amp; Regularization for Deep Nets</a></li>
+<li><strong>Residual connections</strong> add an identity path, so the factor is (1 + something) rather than something; why that made 100-layer networks trainable is in <a href="#cnn">CNNs</a></li>
 <li><strong>ReLU-family activations</strong> contribute a derivative of 1 rather than ≤ 0.25</li>
 <li><strong>Gradient clipping</strong> handles the exploding side directly: if ‖g‖ exceeds a threshold, rescale the whole gradient to that norm. At ‖g‖ = 100 with a threshold of 1, every component is multiplied by 0.01 — the <em>direction</em> is preserved and only the length is capped, which is why clipping by global norm is preferred over clipping element-wise</li>
 </ul>
 <div class="box warn"><div class="bl">what you would actually observe</div>
-<p><strong>Vanishing:</strong> log the gradient norm per layer. A healthy network shows norms within an order of magnitude of each other; a vanishing one shows the first layers orders of magnitude below the last. Symptom in training: the loss falls a little and then flattens, and freezing the early layers changes nothing because they were not learning anyway.</p>
-<p style="margin-top:8px"><strong>Exploding:</strong> loss spikes to a huge value or NaN, usually within the first few hundred steps, and often after one bad batch. Print the global gradient norm every step during early training — a norm that jumps by orders of magnitude tells you immediately that you need clipping or a lower learning rate, and distinguishes this from a data bug.</p></div></div>
-
-<div class="card ca"><div class="card-title">Normalisation, and a correction to the usual story</div>
-<div class="card-body">Batch normalisation standardises each activation across the batch, then applies a learned scale and shift so the network can undo it if that helps:</div>
-<div class="formula math-formula">$$\hat z = \frac{z - \mu_{\text{batch}}}{\sqrt{\sigma^2_{\text{batch}} + \epsilon}}, \qquad \text{out} = \gamma \hat z + \beta$$</div>
-<div class="card-body" style="margin-top:8px">It made deep networks dramatically easier to train — higher learning rates, faster convergence, less sensitivity to initialisation. <strong>The explanation in the original paper, "reducing internal covariate shift", is now believed to be wrong.</strong> Santurkar et al. showed you can inject covariate shift back in after normalising and keep the benefit; what BatchNorm actually does is smooth the loss landscape, making gradients more predictive so larger steps stay safe. Worth knowing, because the covariate-shift story is still repeated as fact and being able to correct it is a genuine signal.</div>
-<div class="card-body" style="margin-top:8px">The practical details matter more than the theory:</div>
-<ul class="bul" style="margin-top:6px">
-<li><strong>It behaves differently in training and inference.</strong> Training uses batch statistics; inference uses running averages accumulated during training. Forgetting <code>model.eval()</code> means inference uses whatever batch happens to be present — so predictions depend on what else is in the request. A genuinely nasty production bug, and a common one</li>
-<li><strong>It breaks at small batch size.</strong> Batch statistics from four samples are noise. Below roughly 16, use GroupNorm or LayerNorm instead</li>
-<li><strong>LayerNorm normalises across features within one sample</strong>, so it is batch-size independent and has no train/inference discrepancy. That is why every transformer uses it — with variable-length sequences and batch size 1 at inference, BatchNorm is simply unusable</li>
-<li><strong>It interacts badly with dropout.</strong> Dropout changes activation variance between training and inference, which is exactly the statistic BatchNorm estimated. Modern architectures generally pick one</li>
-</ul></div>
+<p>The gradient norm ‖∇L‖ is the most useful single number to log during training; most training failures have a recognisable shape in it.</p>
+<p style="margin-top:8px"><strong>Vanishing:</strong> log the gradient norm per layer. A healthy network shows norms within an order of magnitude of each other; a vanishing one shows the first layers orders of magnitude below the last. Symptom in training: the loss falls a little and then flattens, and freezing the early layers changes nothing because they were not learning anyway. A norm collapsing towards zero while the loss is still high can also mean dead ReLU units rather than depth.</p>
+<p style="margin-top:8px"><strong>Exploding:</strong> loss spikes to a huge value or NaN, usually within the first few hundred steps, and often after one bad batch. Print the global gradient norm every step during early training — a norm that jumps by orders of magnitude tells you immediately that you need clipping or a lower learning rate, and distinguishes this from a data bug.</p>
+<p style="margin-top:8px"><strong>Oscillating:</strong> a norm that swings up and down from step to step while the loss bounces, without a trend, usually means the learning rate is too high rather than anything about depth.</p></div></div>
 
 <div class="card"><div class="card-title">The complete training loop</div>
-<div class="formula-block"><div class="formula-lang-tag"><span>Python</span></div><pre class="language-python"><code class="language-python">for epoch in range(num_epochs):
-    for X_batch, y_batch in dataloader:        # Step 1: mini-batch
-        # --- FORWARD PASS ---
-        z1 = X_batch @ W1 + b1                 # Step 2a: linear transform
-        h1 = relu(z1)                           # Step 2b: non-linearity
-        z2 = h1 @ W2 + b2                       # Step 2c: output layer
-        y_hat = sigmoid(z2)                     # Step 2d: probability
+<div class="card-body">The two-layer network above, written the way PyTorch code is. Two things differ from the hand-derived version: the model outputs logits and the loss applies the sigmoid itself, which is the numerically safe pairing (<a href="#loss">Loss Functions</a>), and the optimiser owns the update rule, so the loop only asks it to step.</div>
+<div class="formula-block"><div class="formula-lang-tag"><span>Python</span></div><pre class="language-python"><code class="language-python">model = nn.Sequential(nn.Linear(2, 3), nn.ReLU(), nn.Linear(3, 1))   # the 2-layer net above
+loss_fn = nn.BCEWithLogitsLoss()               # sigmoid + BCE fused: the model outputs logits
+optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
 
-        # --- LOSS ---
-        loss = binary_cross_entropy(y_hat, y_batch)   # Step 3: scalar loss
+for epoch in range(num_epochs):
+    model.train()                              # dropout on, BatchNorm uses batch statistics
+    for X_batch, y_batch in train_loader:      # Step 1: a mini-batch
+        logits = model(X_batch)                # Step 2: forward pass, graph recorded
+        loss = loss_fn(logits, y_batch)        # Step 3: one scalar
 
-        # --- BACKWARD PASS ---
-        optimizer.zero_grad()                   # Step 4a: clear old gradients!
-        loss.backward()                         # Step 4b: compute all ∂L/∂W
+        optimizer.zero_grad()                  # Step 4a: clear last step's .grad
+        loss.backward()                        # Step 4b: every p.grad = ∂L/∂p
+        nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)  # Step 5: cap the global norm
+        optimizer.step()                       # Step 6: update every parameter
 
-        # --- CLIP (optional but critical for RNNs/Transformers) ---
-        clip_grad_norm_(model.parameters(), max_norm=1.0)  # Step 5
-
-        # --- UPDATE ---
-        optimizer.step()                        # Step 6: W ← W − α∇L
-
-    # --- VALIDATION ---
-    model.eval()
-    with torch.no_grad():                       # Step 7: no grad tracking
-        val_loss = evaluate(model, val_loader)
-    model.train()</code></pre></div></div>
-
-<div class="card cb"><div class="card-title">Mini-batch vs full-batch vs SGD</div>
-<table class="tbl"><tr><th>Type</th><th>Batch Size</th><th>Gradient</th><th>Speed</th></tr>
-<tr><td>Full batch GD</td><td>All N samples</td><td>Exact</td><td>Slow; stable</td></tr>
-<tr><td>Stochastic GD</td><td>1 sample</td><td>Very noisy</td><td>Fast; noisy path</td></tr>
-<tr><td>Mini-batch SGD</td><td>32–512</td><td>Approximate</td><td>Best of both ✅</td></tr></table></div>
-
-<div class="card"><div class="card-title">Learning rate — the most impactful hyperparameter</div>
-<table class="tbl"><tr><th>LR Value</th><th>Effect</th><th>Symptom</th></tr>
-<tr><td>Too high (e.g. 0.1 for Adam)</td><td>Overshoots minimum; diverges</td><td>Loss oscillates or NaN</td></tr>
-<tr><td>Too low (e.g. 1e-6)</td><td>Glacially slow convergence</td><td>Loss barely moves</td></tr>
-<tr><td>Just right (1e-3 for Adam)</td><td>Smooth descent to a good minimum</td><td>Loss steadily decreasing</td></tr>
-<tr><td>Warmup then decay</td><td>Stable start + convergence boost</td><td>Best final perf for Transformers</td></tr></table></div>
+    model.eval()                               # Step 7: dropout off, BatchNorm uses running statistics
+    with torch.no_grad():                      # no graph: validation stores no activations
+        val_loss = sum(loss_fn(model(X), y).item() for X, y in val_loader) / len(val_loader)
+    print(f"epoch {epoch}  val loss {val_loss:.4f}")</code></pre></div>
+<div class="card-body" style="margin-top:10px">Three things in that loop do nothing visible when they are right and raise no error when they are missing.</div>
+<div class="card-body" style="margin-top:10px"><strong><code>zero_grad()</code>: gradients accumulate.</strong> PyTorch adds each <code>backward()</code> into <code>.grad</code> rather than replacing it, because that is what makes gradient accumulation across micro-batches possible. Omit <code>zero_grad()</code> and the gradient at step <em>k</em> is the sum of all <em>k</em> batches:</div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>backward() calls without zero_grad()</th><th>1</th><th>2</th><th>3</th><th>4</th></tr>
+<tr><td>Gradient norm (single-batch norm = 1.005)</td><td>1.005</td><td>2.010</td><td>3.015</td><td><strong>4.020</strong></td></tr>
+</table>
+<div class="card-body" style="margin-top:10px">The optimiser then takes a step <em>k</em> times too large, so the symptom is a loss that oscillates or diverges after a few iterations while the code looks correct — and it is easily misdiagnosed as a learning rate that needs lowering, which partially masks it and wastes a day.</div>
+<div class="card-body" style="margin-top:10px"><strong><code>model.eval()</code> and <code>model.train()</code>: two layers change behaviour.</strong> Dropout stops zeroing activations and BatchNorm switches from batch statistics to its running estimates. Forget <code>eval()</code> and a prediction depends on whatever else was in the batch; forget <code>train()</code> after validating and the rest of training runs with dropout off and BatchNorm frozen. The BatchNorm side of this is in <a href="#nnreg">Normalization &amp; Regularization for Deep Nets</a>.</div>
+<div class="card-body" style="margin-top:10px"><strong><code>torch.no_grad()</code>: a memory fix, not a correctness one.</strong> Without it validation records a graph for a backward pass that never comes, so every activation is kept, and the cheap half of the loop is the half that runs out of memory.</div>
+<div class="card-body" style="margin-top:10px">How to pick the two numbers the loop hides in <code>train_loader</code> and <code>optimizer</code>, the batch size and the learning rate, is in <a href="#optim">Optimizers</a>.</div></div>
 
 <div class="card cb"><div class="card-title">What autograd does for you</div>
 <div class="card-body">In PyTorch, <code>loss.backward()</code> executes the entire chain automatically by traversing the computation graph in reverse. Each operation records its local gradient during the forward pass, then multiplies them in chain-rule order during backward.</div>
-<div class="formula-block"><div class="formula-lang-tag"><span>Python</span></div><pre class="language-python"><code class="language-python">x = torch.tensor([...], requires_grad=True)
-z1 = x @ W1 + b1          # records: ∂z1/∂W1 = x
+<div class="formula-block"><div class="formula-lang-tag"><span>Python</span></div><pre class="language-python"><code class="language-python">x = torch.tensor([[0.5, 0.8]]);  y = torch.tensor([[1.0]])
+W1 = torch.randn(2, 3, requires_grad=True);  b1 = torch.zeros(3, requires_grad=True)
+W2 = torch.randn(3, 1, requires_grad=True);  b2 = torch.zeros(1, requires_grad=True)
+
+z1 = x @ W1 + b1           # records: ∂z1/∂W1 = x
 h  = z1.clamp(min=0)       # records: ∂h/∂z1 = 1(z1&gt;0)
 z2 = h @ W2 + b2
-loss = F.binary_cross_entropy(z2.sigmoid(), y)
-loss.backward()            # traverses graph, accumulates grads
-print(W1.grad)             # ∂L/∂W1 is now populated</code></pre></div></div>
+loss = F.binary_cross_entropy_with_logits(z2, y)   # sigmoid applied inside the loss
+loss.backward()            # walks the graph in reverse, fills every .grad
+print(W1.grad)             # ∂L/∂W1: same shape as W1, populated</code></pre></div></div>
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
-<li><strong>Forgetting <code>optimizer.zero_grad()</code>.</strong> PyTorch <em>accumulates</em> gradients by default, so without it step k uses the sum of all gradients so far. Training appears to work and converges to nonsense. The single most common beginner bug, and it is silent</li>
-<li><strong>Forgetting <code>model.eval()</code>.</strong> Leaves dropout active and BatchNorm using batch statistics at inference, so predictions become noisy and batch-dependent. Its mirror image — forgetting <code>model.train()</code> after validating — silently disables your regularisation for the rest of training</li>
 <li><strong>Breaking the graph.</strong> An in-place edit, a stray <code>.detach()</code>, a round trip through NumPy. No error, wrong or absent gradients</li>
-<li><strong>Calling <code>.item()</code> or storing the loss tensor for logging.</strong> Keeping the tensor keeps the entire graph alive, so memory grows every step until it dies. Log <code>loss.item()</code>, not <code>loss</code></li>
+<li><strong>Storing the loss tensor for logging.</strong> Keeping the tensor keeps the entire graph alive, so memory grows every step until it dies. Log <code>loss.item()</code>, not <code>loss</code></li>
 <li><strong>No gradient clipping on recurrent or transformer training.</strong> Cheap insurance against a single bad batch taking down a long run. Clip by global norm so the direction survives</li>
-<li><strong>Tuning anything before the learning rate.</strong> It dominates every other hyperparameter. An architecture search at the wrong learning rate measures the learning rate</li>
-<li><strong>Not checking that the model can overfit ten samples.</strong> If it cannot drive the loss to near zero on a tiny batch, the problem is wiring — misaligned labels, a frozen layer, a detached graph — and no tuning will help</li>
-<li><strong>Reading the training loss as progress.</strong> It falls almost by construction. The validation curve carries the information</li>
-<li><strong>Assuming a bigger batch is strictly better.</strong> It gives a less noisy gradient estimate and fewer updates per epoch, and the gradient noise in small batches is part of why SGD generalises. Scaling batch size usually requires scaling the learning rate with it, and past some size the returns stop</li>
+<li><strong>Tuning before the wiring is proven.</strong> Overfitting ten samples first, and reading the validation curve rather than the training loss, are in <a href="#nn_basics">Perceptron &amp; MLP</a>; the learning rate, which dominates every other knob, is in <a href="#optim">Optimizers</a></li>
 </ul></div>
 
 <div class="card cc"><div class="card-title">▶ Run it: manual backprop</div>
-<div class="card-body">The two-layer gradient computation above, executable. Edit the weights or the input and watch which gradients change.</div>
+<div class="card-body">The two-layer gradient computation above, executable, in three parts. First one sample: forward, backward, one update, and the loss checked again. Between the backward pass and the update, a finite-difference check confirms every entry of ∂L/∂W₁ to about 10⁻¹⁰, the gradient-checking use of finite differences from the first card. Last, the same backward pass with one change, averaging over a batch, trains a 4 → 16 → 1 network on 500 points labelled by the sign of x₀x₁, which no straight line separates: accuracy goes from 0.53 to 0.99 in 2,000 full-batch steps. Edit the weights or the input and watch which gradients change.</div>
 <div class="code-runner" id="runner-backprop" data-packages="numpy">
     <div class="code-runner-header">
       <span>Python · numpy</span>
@@ -266,6 +245,11 @@ b1 = np.zeros((1, 3))
 W2 = np.random.randn(3, 1) * 0.1   # (3×1)
 b2 = np.zeros((1, 1))
 
+def bce(W1, b1, W2, b2):
+    h = np.maximum(0, X @ W1 + b1)
+    p = 1 / (1 + np.exp(-(h @ W2 + b2)))
+    return -(y * np.log(p) + (1-y) * np.log(1-p))[0, 0]
+
 # --- Forward pass ---
 z1    = X @ W1 + b1
 h     = np.maximum(0, z1)          # ReLU
@@ -281,24 +265,53 @@ dW2    = h.T @ delta2
 db2    = delta2
 
 dh     = delta2 @ W2.T
-dz1    = dh * (z1 > 0)             # ReLU gate
+dz1    = dh * (z1 &gt; 0)             # ReLU gate
 dW1    = X.T @ dz1
 db1    = dz1
+print(f"dW2 = {dW2.flatten().round(4)}   (unit 2 has z1 &lt; 0, so it gets exactly 0)")
+
+# --- Gradient check: two loss evaluations per entry of W1 ---
+eps, num = 1e-6, np.zeros_like(W1)
+for i in np.ndindex(W1.shape):
+    E = np.zeros_like(W1); E[i] = eps
+    num[i] = (bce(W1 + E, b1, W2, b2) - bce(W1 - E, b1, W2, b2)) / (2 * eps)
+print(f"dW1 analytic vs numeric: max gap {np.abs(dW1 - num).max():.1e}")
 
 # --- Weight update ---
 lr = 0.1
 W1 -= lr * dW1;  b1 -= lr * db1
 W2 -= lr * dW2;  b2 -= lr * db2
 
-# --- Verify loss decreased ---
-z1b   = X @ W1 + b1
-hb    = np.maximum(0, z1b)
-z2b   = hb @ W2 + b2
-y_hat2 = 1 / (1 + np.exp(-z2b))
-loss2  = -(y * np.log(y_hat2) + (1-y) * np.log(1-y_hat2))
-print(f"After 1 step: ŷ={y_hat2[0,0]:.4f}  loss={loss2[0,0]:.4f}  ✓ loss decreased")
-print(f"dW2 = {dW2.flatten().round(4)}")
-    </textarea>
+loss2 = bce(W1, b1, W2, b2)
+print(f"After 1 step: loss={loss2:.4f}  ({'down' if loss2 &lt; loss[0,0] else 'UP'} from {loss[0,0]:.4f})")
+
+# --- The same backward pass on a batch, trained to convergence ---
+# 500 points whose label is sign(x0 * x1): no straight line separates them.
+rng = np.random.default_rng(0)
+X = rng.normal(size=(500, 4))
+y = (X[:, 0] * X[:, 1] &gt; 0).astype(float)[:, None]
+
+# He initialisation for ReLU: variance 2/fan_in keeps activations alive
+W1 = rng.normal(0, np.sqrt(2/4), (4, 16)); b1 = np.zeros(16)
+W2 = rng.normal(0, np.sqrt(2/16), (16, 1)); b2 = np.zeros(1)
+lr = 0.05
+
+for epoch in range(2001):
+    z1 = X @ W1 + b1
+    a1 = np.maximum(0, z1)
+    p = 1 / (1 + np.exp(-(a1 @ W2 + b2)))
+    loss = -np.mean(y*np.log(p+1e-9) + (1-y)*np.log(1-p+1e-9))
+
+    dz2 = (p - y) / len(X)                 # averaging over the batch: the only change
+    dW2, db2 = a1.T @ dz2, dz2.sum(0)
+    dz1 = (dz2 @ W2.T) * (z1 &gt; 0)
+    dW1, db1 = X.T @ dz1, dz1.sum(0)
+
+    for p_, g in ((W1, dW1), (b1, db1), (W2, dW2), (b2, db2)):
+        p_ -= lr * g
+
+    if epoch % 500 == 0:
+        print(f"epoch {epoch:4d}  loss {loss:.4f}  acc {((p&gt;.5)==y).mean():.3f}")</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div>
 </div>
@@ -470,9 +483,8 @@ print(f"dW2 = {dW2.flatten().round(4)}")
 
 <div class="card ca"><div class="card-title">What this looks like at scale</div>
 <ul class="bul">
-<li><strong>Residual connections are the reason modern depth works.</strong> ResNet's contribution was not depth but a gradient path that multiplies by 1. Every transformer block is a residual block for the same reason, and it is the clearest example of an architectural change made specifically to fix the product-of-factors problem above</li>
 <li><strong>Gradient checkpointing is standard for large models.</strong> Since backprop's memory cost is the stored activations, dropping most of them and recomputing during the backward pass trades roughly 30% extra compute for a large memory saving. It is what allows a model to train on hardware that cannot hold its activation stack</li>
-<li><strong>Mixed precision needs loss scaling, and the reason is this topic.</strong> fp16 has a narrow dynamic range, so small gradients underflow to zero. Multiplying the loss by a large constant before the backward pass shifts every gradient into representable range, and the optimiser divides it back out. Automatic loss scaling adjusts that constant when it detects overflow</li>
+<li><strong>Mixed precision needs loss scaling, and the reason is this topic.</strong> fp16 has a narrow dynamic range, so small gradients underflow to zero. Multiplying the loss by a large constant before the backward pass shifts every gradient into representable range; differentiation is linear, so every gradient is scaled by exactly that constant and dividing it back out before the optimiser step is exact. Automatic loss scaling adjusts that constant when it detects overflow</li>
 <li><strong>Gradient-norm monitoring is routine instrumentation.</strong> Large training runs log per-layer gradient norms continuously, because a norm spike is the earliest warning of divergence — earlier than the loss, which is averaged and lags. Runs are checkpointed so a divergence can be rewound and resumed past the offending batch</li>
 <li><strong>Distributed training is an exercise in gradient plumbing.</strong> Data-parallel training computes gradients per device and all-reduces them; the communication of that gradient, not the arithmetic, is usually the bottleneck, which drives gradient compression, bucketing, and overlapping the reduction with the backward pass</li>
 </ul></div>
@@ -481,6 +493,5 @@ print(f"dW2 = {dW2.flatten().round(4)}")
 <p><strong>Explain backprop as reuse, not as calculus.</strong> "Finite differences cost two forward passes per parameter — for a billion parameters that is two billion passes per step. Backprop gets all of them in one backward pass, because the derivative with respect to an early weight contains the derivative with respect to every later one. Compute late, cache, reuse — it is dynamic programming on the chain rule." That answer explains why it matters, which the formula alone does not.</p>
 <p style="margin-top:8px"><strong>Expect:</strong> "What causes vanishing gradients?" — Give the product. The gradient into layer 1 is a product of one factor per layer, so a factor of 0.8 over 50 layers is 1.4 × 10⁻⁵ while 1.2 gives 9,100 — nine orders of magnitude from a ±20% deviation. Then make the point that lands: <strong>vanishing and exploding are the same instability</strong>, and initialisation, normalisation, residuals and ReLU are all attempts to hold that factor at 1. Residuals work because they give the gradient a path that multiplies by exactly 1.</p>
 <p style="margin-top:8px"><strong>Know the practical failure modes cold</strong>, because they are what the job consists of: <code>zero_grad()</code> because PyTorch accumulates; <code>model.eval()</code> because BatchNorm and dropout switch behaviour; log <code>loss.item()</code> or you leak the graph; clip by global norm. And that memory during training scales with activations, not parameters, which is why a model can infer but not train on the same card.</p>
-<p style="margin-top:8px"><strong>The differentiator:</strong> if BatchNorm comes up, note that "internal covariate shift" is the paper's explanation and is not well supported — the current understanding is that it smooths the loss landscape, since you can reintroduce covariate shift and keep the benefit. Very few candidates know the original justification did not survive scrutiny.</p>
 </div>
 </section>

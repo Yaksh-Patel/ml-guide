@@ -141,11 +141,11 @@ Gradient &prop; prediction error <em>only</em>. No stalling. The cancellation is
 
 <div class="card ca"><div class="card-title">Cross-entropy in practice: the details that bite</div>
 <ul class="bul">
-<li><strong>Pass logits to the loss, never probabilities.</strong> <code>CrossEntropyLoss</code> and <code>BCEWithLogitsLoss</code> apply the softmax or sigmoid internally, fused with the log for numerical stability. Applying softmax yourself and then calling them means the activation is applied twice: the model still trains, worse, with quietly wrong gradients — a bug that produces mediocre results rather than an error</li>
+<li><strong>Pass logits to the loss, never probabilities.</strong> <code>CrossEntropyLoss</code> and <code>BCEWithLogitsLoss</code> apply the softmax or sigmoid internally, fused with the log for numerical stability. End the model in a softmax as well and the activation is applied twice. Nothing errors and the model still trains, but the second softmax only ever sees inputs in [0, 1], so it cannot concentrate the mass: over 10 classes the true class gets at most e/(e + 9) = 0.23, and the loss can never fall below <strong>1.46</strong> however good the model is (a uniform guess scores 2.30). The gradients are wrong rather than absent, so the symptom is a mediocre model, not a crash. The sigmoid version is the same bug: a sigmoid fed into <code>BCEWithLogitsLoss</code> keeps every prediction between 0.5 and 0.73, so a negative example never costs less than ln 2 = 0.69</li>
+<li><strong>Sigmoid into <code>BCELoss</code> is right on paper and fragile in float32.</strong> The sigmoid rounds to exactly 1.0 around a logit of 17, <code>log(1 − p)</code> becomes <code>log(0)</code>. Written by hand, that is an infinite loss and <code>nan</code> weights; <code>nn.BCELoss</code> clamps the log at −100, so it reports 100 instead, but the gradient through the saturated sigmoid is 0 and the example stops teaching. The row-by-row arithmetic is in <a href="#frameworks">TF, Keras &amp; PyTorch</a>; the fix is the same as above, hand the loss logits</li>
 <li><strong>log(0) is −∞.</strong> Any hand-written cross-entropy needs its input clipped — <code>log(max(p, 1e-7))</code> — or one confident mistake turns the whole batch's loss into NaN. The fused framework losses handle this; custom metric code usually does not</li>
-<li><strong>Label smoothing bounds the confidence.</strong> A hard target of 1 is only reachable by driving the correct logit infinitely far above the others, so cross-entropy keeps widening that gap forever and the model grows steadily more overconfident. Replace the target with 1 − ε and the optimum becomes finite. At ε = 0.1 over 10 classes the true class targets 0.9 and each other class 0.0111 — a calibration fix as much as a regulariser, and standard in transformer training</li>
-<li><strong>Focal loss reweights by difficulty.</strong> Multiplying by (1 − p_t)^γ suppresses examples the model already gets right: at γ = 2, an example at p_t = 0.9 contributes 1% of its unmodulated loss while one at 0.5 contributes 25%. Built for dense object detection at roughly 1000:1 background-to-object, where the sum of a million negligible easy-negative terms would otherwise swamp the informative ones</li>
-<li><strong>Class weights are the simpler answer for tabular imbalance.</strong> Focal loss is machinery aimed at extreme imbalance in deep models; for gradient-boosted trees, weighting the classes and then moving the decision threshold does the same job with fewer moving parts</li>
+<li><strong>Label smoothing changes the target, not the loss.</strong> A hard target of 1 is only reachable by driving the correct logit infinitely far above the others, so cross-entropy keeps widening that gap forever and the model grows steadily more overconfident. Mix ε into the target and the optimum becomes finite. PyTorch's <code>label_smoothing=0.1</code> spreads ε over all 10 classes, so the true class targets 0.91 and each other class 0.01; some write-ups spread it over the other nine only, giving 0.9 and 0.0111. Why it regularises, and where it is standard, is in <a href="#nnreg">Normalization &amp; Regularization for Deep Nets</a></li>
+<li><strong>Focal loss reweights by difficulty.</strong> FL = −α<sub>t</sub> (1 − p<sub>t</sub>)<sup>γ</sup> log p<sub>t</sub>, where p<sub>t</sub> is the probability given to the true class: the (1 − p<sub>t</sub>)<sup>γ</sup> factor shrinks the loss of examples the model already gets right, with γ = 2 and α = 0.25 the usual defaults (the code below). How much it suppresses, and why class weights are usually the simpler answer, is in <a href="#imbalanced">Imbalanced Datasets</a></li>
 </ul>
 <div class="box warn"><div class="bl">the loss is not the metric</div>
 <p>You train with cross-entropy and report accuracy, F1, or AUC. These are different objects with different jobs: the loss must be differentiable and informative about direction, the metric must be meaningful to whoever reads it. <strong>Accuracy is not differentiable, so it cannot be a training objective</strong> — its gradient is zero almost everywhere and undefined at the threshold.</p>
@@ -175,11 +175,10 @@ Gradient &prop; prediction error <em>only</em>. No stalling. The cancellation is
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>MSE for classification.</strong> It ranks classifiers correctly, so it looks defensible — and it wastes gradient on the non-target outputs and stalls as predictions sharpen, because σ′(z) → 0. Cross-entropy's cancellation exists precisely to avoid this</li>
-<li><strong>Double-applying softmax.</strong> Softmax in the model plus softmax inside the loss. Trains, badly, silently</li>
 <li><strong>MSE on a skewed target.</strong> Squared error fits the mean and a long tail drags it. Model log(y), or use Huber, or a Gamma/Tweedie objective — and remember that exponentiating a prediction of log(y) returns the median, not the mean</li>
 <li><strong>Unnormalised multi-task losses.</strong> Summing a loss of order 100 with one of order 0.01 means the second task is decoration. Normalise each by its scale, then weight deliberately — and re-check the weights when either task's data changes</li>
 <li><strong>Optimising a metric nobody wants.</strong> Accuracy on imbalanced data, or F1 when a miss costs a hundred times a false alarm. The optimiser will faithfully deliver whatever you asked for</li>
-<li><strong>Reading the training loss as progress.</strong> Training loss falls monotonically almost by construction. The validation curve is the one that carries information</li>
+<li><strong>Reading the training loss as progress.</strong> It falls almost by construction; how to read the validation curve is in <a href="#nn_basics">Perceptron &amp; MLP</a></li>
 <li><strong>Comparing losses across different reductions.</strong> A sum-reduced loss scales with batch size and a mean-reduced one does not, so "the loss went up" after a batch-size change is often just the reduction. Fix one convention</li>
 <li><strong>Ignoring that a weighted or resampled loss breaks calibration.</strong> Class weights, focal loss and resampling all shift the implied base rate on purpose. Ranking survives; probabilities need recalibrating before they are multiplied by anything</li>
 </ul></div>
@@ -256,7 +255,7 @@ print("MSE also ranks B lower (better): 0.34 < 0.81 ✓ (but wastes signal)")
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">Loss functions written out and their gradients checked numerically. The Huber and focal cases are the ones worth remembering — one for outliers, one for imbalance.</div>
+<div class="card-body">Loss functions written out by hand. The Huber and focal cases are the ones worth remembering — one for outliers, one for imbalance — and the last block reproduces the double-softmax floor from the cross-entropy card.</div>
 <pre class="language-python"><code class="language-python">import numpy as np
 
 y = np.array([1., 0., 1., 0.])
@@ -283,5 +282,15 @@ def focal(y, p, gamma=2.0, alpha=.25):
     pt = np.where(y == 1, p, 1 - p)
     w = np.where(y == 1, alpha, 1 - alpha)
     return -np.mean(w * (1 - pt)**gamma * np.log(pt))
-print(&quot;bce   &quot;, round(bce, 4), &quot; focal&quot;, round(focal(y, p), 4))</code></pre></div>
+print(&quot;bce   &quot;, round(bce, 4), &quot; focal&quot;, round(focal(y, p), 4))
+# Double softmax: the model ends in softmax and CrossEntropyLoss applies it again.
+# The second softmax only sees values in [0, 1], so over 10 classes the true
+# class can never get more than e/(e+9) of the mass -- the loss has a floor.
+def softmax(z):
+    e = np.exp(z - z.max())
+    return e / e.sum()
+z = np.array([12., 0, 0, 0, 0, 0, 0, 0, 0, 0])     # confident and correct
+print(&quot;CE on logits       &quot;, round(-np.log(softmax(z)[0]), 4))           # ~0
+print(&quot;CE on probabilities&quot;, round(-np.log(softmax(softmax(z))[0]), 4))  # 1.4612
+print(&quot;floor, any logits  &quot;, round(np.log(np.e + 9) - 1, 4))             # 1.4612</code></pre></div>
 </section>

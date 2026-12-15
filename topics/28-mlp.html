@@ -140,9 +140,9 @@
 
 <div class="card ca"><div class="card-title">The forward pass, and reading the loss curve</div>
 <div class="formula math-formula">$$h^{(1)} = \phi\big(W^{(1)}x + b^{(1)}\big), \qquad h^{(2)} = \phi\big(W^{(2)}h^{(1)} + b^{(2)}\big), \qquad \hat y = g\big(W^{(3)}h^{(2)} + b^{(3)}\big)$$</div>
-<div class="card-body" style="margin-top:8px">φ is the hidden activation — ReLU or GELU. <strong>g is chosen by the task, not by preference:</strong> identity for regression, sigmoid for binary, softmax for single-label multi-class, independent sigmoids for multi-label. Never ReLU, which would clip half the output range.</div>
+<div class="card-body" style="margin-top:8px">φ is the hidden activation — ReLU or GELU. <strong>g is chosen by the task, not by preference</strong>, and each choice comes paired with a loss; the task-by-task table is in <a href="#activations">Activation Functions</a>. Never ReLU, which would clip half the output range. In code the last layer usually emits raw logits and g lives inside the loss, for reasons covered in <a href="#loss">Loss Functions</a>.</div>
 <div class="card-body" style="margin-top:8px"><strong>Normalise the inputs.</strong> Beyond the conditioning argument that applies to any gradient method, there is a reason specific to the first layer: its weight gradient is proportional to the input value, so a feature measured in tens of thousands produces gradients four orders of magnitude larger than a feature in [0,1]. One learning rate cannot serve both, and the large-scale feature effectively sets the step size for the whole layer.</div>
-<div class="card-body" style="margin-top:8px">The validation loss curve is the primary instrument, and its shapes are diagnostic:</div>
+<div class="card-body" style="margin-top:8px">The validation loss curve is the primary instrument. Training loss falls almost by construction, so on its own it says little; the validation curve, and the gap between the two, carry the information. Their shapes are diagnostic:</div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>What you see</th><th>What it means</th><th>What to do</th></tr>
 <tr><td>Train falls, validation rises</td><td>overfitting — the classic gap</td><td>regularise, augment, early-stop, or get more data</td></tr>
@@ -152,18 +152,17 @@
 <tr><td>Loss becomes NaN</td><td>numerical blow-up</td><td>look for log(0), division by a zero norm, or exploding gradients. Clip, and check the loss implementation</td></tr>
 <tr><td>Train loss won't reach ~0 on 10 samples</td><td>a bug, not a modelling problem</td><td><strong>overfit a tiny batch first</strong> — it is the single most useful sanity check available</td></tr>
 </table>
-<div class="card-body" style="margin-top:10px">That last row deserves emphasis: before any real training run, take ten examples and confirm the network can drive its loss to near zero on them. If it cannot memorise ten rows, the problem is wiring — a detached gradient, a label misalignment, a frozen layer — and no amount of tuning will fix it.</div></div>
+<div class="card-body" style="margin-top:10px">That last row deserves emphasis: before any real training run, take ten examples and confirm the network can drive its loss to near zero on them. If it cannot memorise ten rows, the problem is wiring — labels misaligned with inputs, a frozen layer, a graph detached by an in-place edit or a round trip through NumPy — and no amount of tuning will fix it. It takes a minute, so do it before every new model.</div></div>
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>Reaching for an MLP on small tabular data.</strong> Below roughly 100k rows, gradient-boosted trees almost always win, and the reason is structural rather than about tuning effort — see the next card. Benchmark against a tree model first; it takes minutes and it sets the bar</li>
 <li><strong>Forgetting to normalise inputs.</strong> Silent, and it makes one feature set the effective learning rate for the entire first layer</li>
 <li><strong>Sigmoid or tanh in hidden layers.</strong> Both saturate, so gradients die in depth. ReLU or GELU for hidden layers; sigmoid belongs at a binary output, and tanh belongs inside an LSTM cell where bounded state is the point</li>
-<li><strong>ReLU on the output layer.</strong> Clips every negative prediction to zero. Regression needs the whole real line, probabilities need sigmoid or softmax</li>
-<li><strong>Adding depth to fix underfitting when the loss is flat.</strong> A flat loss is usually a bug. Overfit ten samples first, then scale</li>
+<li><strong>Adding depth to fix a loss that is flat from step one.</strong> That shape is a bug, not missing capacity, and more layers only hide it</li>
 <li><strong>Treating "universal approximator" as an argument for using one.</strong> It says a wide enough single layer <em>can</em> represent the function. It says nothing about whether you have the data to find it or the optimiser to reach it</li>
 <li><strong>Adding layers without normalisation or residuals.</strong> Past a handful of layers, plain stacks train badly. The machinery that makes depth trainable is not optional at depth</li>
-<li><strong>Skipping the seed and the loss curve.</strong> Neural network runs vary; without a fixed seed and a plotted curve you cannot tell a real improvement from a lucky initialisation</li>
+<li><strong>Skipping the seed and the loss curve, or plotting only the training loss.</strong> Neural network runs vary; without a fixed seed and a plotted validation curve you cannot tell a real improvement from a lucky initialisation</li>
 </ul></div>
 
 <div class="card ca"><div class="card-title">Where MLPs win, and where they honestly do not</div>
@@ -183,7 +182,7 @@
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">A two-layer network built with nothing but NumPy — forward pass, loss, manual backward pass, update. Every framework is this with more bookkeeping.</div>
+<div class="card-body">The three claims of this topic, checked in NumPy: the XOR network's forward pass reproduces the table above, the 784 → 256 → 256 → 10 shape holds 269,322 parameters, and with the activations removed the whole stack is one 784 × 10 matrix to rounding error (about 10⁻¹⁴). Put ReLU back and the outputs differ by whole units. The backward pass, written out by hand, is in <a href="#backprop">Backpropagation &amp; Training Loop</a>.</div>
 <div class="code-runner" id="runner-nn_basics" data-packages="numpy">
     <div class="code-runner-header">
       <span>Python · numpy</span>
@@ -194,36 +193,50 @@
     </div>
     <textarea class="code-input">import numpy as np
 
+relu = lambda z: np.maximum(0, z)
+
+# 1. Forward pass: the two-unit XOR network from the table above
+X  = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)
+W1 = np.array([[1., 1.], [1., 1.]]); b1 = np.array([-0.5, -1.5])
+W2 = np.array([[2.], [-6.]]);        b2 = np.array([0.])
+H  = relu(X @ W1 + b1)                 # h1 acts as OR, h2 as AND
+y  = H @ W2 + b2
+for x, h, out in zip(X, H, y):
+    print(f&quot;x={x.astype(int)}  h={h}  y={out[0]:.0f}&quot;)
+
+# 2. Parameter count of the 784 -&gt; 256 -&gt; 256 -&gt; 10 MNIST shape
+sizes = [784, 256, 256, 10]
+per_layer = [m * n + n for m, n in zip(sizes[:-1], sizes[1:])]   # weights + biases
+total = sum(per_layer)
+print(&quot;\nper layer:&quot;, per_layer, &quot; total:&quot;, f&quot;{total:,}&quot;)
+print(f&quot;first layer share: {per_layer[0] / total:.1%}&quot;)
+
+# 3. Linear collapse: the same net with no activations is one 784 x 10 map
 rng = np.random.default_rng(0)
-X = rng.normal(size=(500, 4))
-y = (X[:, 0] * X[:, 1] &gt; 0).astype(float)[:, None]   # XOR-ish: needs a hidden layer
+Ws = [rng.normal(0, np.sqrt(2 / m), (m, n)) for m, n in zip(sizes[:-1], sizes[1:])]
+bs = [rng.normal(0, 0.1, n) for n in sizes[1:]]
+Xb = rng.normal(size=(32, 784))
 
-# He initialisation for ReLU: variance 2/fan_in keeps activations alive
-W1 = rng.normal(0, np.sqrt(2/4), (4, 16)); b1 = np.zeros(16)
-W2 = rng.normal(0, np.sqrt(2/16), (16, 1)); b2 = np.zeros(1)
-lr = 0.05
+deep = Xb
+for W, b in zip(Ws, bs):
+    deep = deep @ W + b                # three linear layers, no activation
 
-for epoch in range(2001):
-    # forward
-    z1 = X @ W1 + b1
-    a1 = np.maximum(0, z1)                 # ReLU
-    z2 = a1 @ W2 + b2
-    p = 1 / (1 + np.exp(-z2))              # sigmoid
-    loss = -np.mean(y*np.log(p+1e-9) + (1-y)*np.log(1-p+1e-9))
+W_one = Ws[0] @ Ws[1] @ Ws[2]          # compose the weights ...
+b_one = (bs[0] @ Ws[1] + bs[1]) @ Ws[2] + bs[2]   # ... and push the biases through
+one = Xb @ W_one + b_one
 
-    # backward — dL/dz2 collapses to (p - y) for sigmoid + BCE, which is
-    # the reason that pairing is the default
-    dz2 = (p - y) / len(X)
-    dW2, db2 = a1.T @ dz2, dz2.sum(0)
-    da1 = dz2 @ W2.T
-    dz1 = da1 * (z1 &gt; 0)                   # ReLU derivative is a mask
-    dW1, db1 = X.T @ dz1, dz1.sum(0)
+print(&quot;\ncomposed map:&quot;, W_one.shape, f&quot;-&gt; {W_one.size:,} weights,&quot;,
+      f&quot;{total / W_one.size:.0f}x fewer than the stack&quot;)
+print(&quot;same outputs:&quot;, np.allclose(deep, one),
+      f&quot; max |diff| = {np.abs(deep - one).max():.1e}&quot;)
 
-    for p_, g in ((W1, dW1), (b1, db1), (W2, dW2), (b2, db2)):
-        p_ -= lr * g
-
-    if epoch % 500 == 0:
-        print(f&quot;epoch {epoch:4d}  loss {loss:.4f}  acc {((p&gt;.5)==y).mean():.3f}&quot;)</textarea>
+# Put ReLU back between the layers and the collapse no longer holds
+nonlin = Xb
+for W, b in zip(Ws[:-1], bs[:-1]):
+    nonlin = relu(nonlin @ W + b)
+nonlin = nonlin @ Ws[-1] + bs[-1]
+print(&quot;with ReLU   :&quot;, np.allclose(nonlin, one),
+      f&quot; max |diff| = {np.abs(nonlin - one).max():.1f}&quot;)</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
 </section>

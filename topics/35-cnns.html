@@ -158,7 +158,7 @@
 <div class="card ca"><div class="card-title">Residual connections, and the term that matters</div>
 <div class="card-body">Before ResNet, adding layers past a certain depth made networks <em>worse on training data</em> — not an overfitting problem but an optimisation one. The fix is one addition:</div>
 <div class="formula math-formula">$$y = F(x) + x \qquad\Longrightarrow\qquad \frac{\partial L}{\partial x} = \frac{\partial L}{\partial y}\left(1 + \frac{\partial F}{\partial x}\right)$$</div>
-<div class="card-body" style="margin-top:8px"><strong>The whole contribution is that "1".</strong> Recall that the gradient reaching an early layer is a product of one factor per layer, so a typical factor even slightly below 1 vanishes exponentially in depth. A residual block's factor is (1 + something) rather than something — there is a path through the network that multiplies by exactly 1, so the product cannot decay to nothing no matter how deep the stack. That is why 100-layer networks became trainable, and it is why every transformer block is also a residual block.</div>
+<div class="card-body" style="margin-top:8px"><strong>The whole contribution is that "1".</strong> Recall from <a href="#backprop">Backpropagation &amp; Training Loop</a> that the gradient reaching an early layer is a product of one factor per layer, so a typical factor even slightly below 1 vanishes exponentially in depth. A residual block's factor is (1 + something) rather than something — there is a path through the network that multiplies by exactly 1, so the product cannot decay to nothing no matter how deep the stack. That is why 100-layer networks became trainable, and it is why every transformer block is also a residual block.</div>
 <div class="card-body" style="margin-top:8px">The complementary framing is about what is easy to learn: if the best thing a block can do is nothing, F only has to learn to output zero, which is far easier than learning to reproduce the identity through a stack of weights and non-linearities. <strong>The default behaviour becomes "pass through unchanged", and extra depth stops being able to hurt.</strong></div></div>
 
 <div class="card cb"><div class="card-title">Equivariance, invariance, and where the parameters go</div>
@@ -178,7 +178,7 @@
 <table class="tbl"><tr><th>Layer Type</th><th>What It Does</th><th>Key Parameter</th></tr>
 <tr><td>Conv layer</td><td>Apply learnable filters; extract local features</td><td>filters, kernel_size, stride, padding</td></tr>
 <tr><td>Activation (ReLU)</td><td>Non-linearity after each conv</td><td>—</td></tr>
-<tr><td>BatchNorm</td><td>Normalize activations; speed &amp; stability</td><td>momentum, eps</td></tr>
+<tr><td>BatchNorm</td><td>Normalize each channel across the batch; speed &amp; stability (<a href="#nnreg">Normalization &amp; Regularization for Deep Nets</a>)</td><td>momentum, eps</td></tr>
 <tr><td>Max Pooling</td><td>Spatial downsampling; translational invariance</td><td>pool_size, stride</td></tr>
 <tr><td>Global Avg Pool</td><td>Spatial → vector (replaces Flatten in modern nets)</td><td>—</td></tr>
 <tr><td>Flatten</td><td>Convert feature maps to 1D vector</td><td>—</td></tr>
@@ -199,8 +199,7 @@
 <li><strong>Training from scratch when pretrained weights exist.</strong> ImageNet features transfer remarkably well even to X-rays and satellite imagery, because the early layers learn edges and textures that are genuinely universal. Fine-tuning is far cheaper and usually more accurate. On 10,000 images, from-scratch training is almost never right</li>
 <li><strong>Large kernels instead of stacked 3 × 3.</strong> Two 3 × 3 beat one 5 × 5 on parameters, non-linearity and receptive field simultaneously</li>
 <li><strong>Flatten instead of global average pooling.</strong> The 74%-of-VGG number is the argument. GAP is fewer parameters, position-invariant, and a regulariser</li>
-<li><strong>BatchNorm at small batch size.</strong> Statistics from four samples are noise. Detection and segmentation at high resolution often force small batches — use GroupNorm there</li>
-<li><strong>Forgetting <code>model.eval()</code>.</strong> BatchNorm then uses batch statistics at inference, so predictions depend on what else is in the request. A genuinely nasty production bug</li>
+<li><strong>Trusting BatchNorm where its batch statistics are noise.</strong> Detection and segmentation at high resolution often force a few images per GPU — use GroupNorm or frozen BatchNorm there — and forgetting <code>model.eval()</code> makes a prediction depend on what else is in the request. Both are covered in <a href="#nnreg">Normalization &amp; Regularization for Deep Nets</a></li>
 <li><strong>Normalising with the wrong statistics.</strong> A pretrained backbone expects the mean and standard deviation its weights were trained with. Using your own dataset's statistics with ImageNet weights quietly degrades everything</li>
 <li><strong>Augmenting in ways that destroy the label.</strong> Horizontal flips are free on natural images and wrong for text or for medical scans where laterality is diagnostic. The augmentation set encodes what you claim is invariant — get it wrong and you are training the model to ignore signal</li>
 <li><strong>Assuming the model is scale or rotation invariant.</strong> It is not, unless you augmented for it</li>
