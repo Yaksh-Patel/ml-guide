@@ -12,8 +12,22 @@
    visible above the fold. Native <details>, so it works without JS, by
    keyboard, and Chrome's find-in-page opens it. The summary is plain text
    that starts with "Show" (JS swaps it to "Hide" while open); no maths or
-   markup in it. Keep figures and code runners out of folds: they are sized
-   when the topic lands, and a closed fold has no size.
+   markup in it, and at most about 34 characters after "Show" so the pill
+   stays on one line on a phone. Keep figures and code runners out of
+   folds: they are sized when the topic lands, and a closed fold has no size.
+
+   When to fold (wave 4 rule; a fold costs a pill, ~62 px and a click):
+   1. Never fold a definition or a result. Fold only the worked steps that
+      lead to it: a derivation, a worked example, a proof, a by-hand check.
+   2. Nothing under about 250 px open at 1440. Smaller than that, leave it
+      in the page; a fold that hides less than it costs is worse.
+   3. At most two folds per card and about four per topic. Neighbouring
+      folds merge into one.
+
+   Added by JS: a fold whose body opens taller than CLOSE_AT px gets a
+   button.deep-close after the body, "Hide …", which closes the fold from
+   its end and keeps the text after it where it was on screen, so the
+   summary slides back into view instead of the page jumping.
 
    Called by app.js: initDeep() once when a topic's HTML lands;
    revealHit() when a search hit opens a topic at a section.
@@ -35,6 +49,7 @@ export function initDeep(section) {
     if (!(d instanceof HTMLDetailsElement) || !d.matches('details.deep')) return;
     syncLabel(d);
     if (!d.open) return;
+    closeAtEnd(d);
     requestAnimationFrame(() => edgeHints(d));
     d.dispatchEvent(new CustomEvent('deep:open', { bubbles: true, detail: d }));
   }, true);
@@ -49,6 +64,70 @@ function syncLabel(d) {
   const show = s.dataset.show;
   const label = d.open && /^Show\b/.test(show) ? show.replace(/^Show\b/, 'Hide') : show;
   if (s.textContent !== label) s.textContent = label;
+}
+
+/* Close from the end (T10). Measured on every open, because the width, and
+   so the body's height, can change between opens; the button is made once
+   and hidden when the body is short. The button sits after .deep-body, not
+   in it, so the body's spacing rules and its text stay the authored ones. */
+const CLOSE_AT = 400;
+function closeAtEnd(d) {
+  const body = d.querySelector(':scope > .deep-body');
+  const s = d.querySelector(':scope > summary');
+  if (!body || !s) return;
+  let btn = d.querySelector(':scope > .deep-close');
+  const long = body.getBoundingClientRect().height > CLOSE_AT;
+  if (!btn) {
+    if (!long) return;
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.classList.add('deep-close');   // classList, so tools/check_css_hooks.py sees it
+    btn.addEventListener('click', () => closeFromEnd(d, btn));
+    d.appendChild(btn);
+  }
+  // the summary's own "Hide …" label (syncLabel has just run)
+  btn.textContent = /^Hide\b/.test(s.textContent) ? s.textContent : 'Hide';
+  btn.hidden = !long;
+}
+
+/* Close, and pin what follows the fold to where it is on screen while the
+   fold shrinks (the ::details-content height transition, or at once under
+   reduced motion). The summary then comes down into view just above it,
+   about where the button was, with no jump. Focus goes to the summary so a
+   keyboard reader stays in place. A wheel or touch hands the page back. */
+function closeFromEnd(d, btn) {
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const s = d.querySelector(':scope > summary');
+  const keyboard = btn.matches(':focus-visible');
+  const bottom = d.getBoundingClientRect().bottom;
+  d.open = false;
+  const pin = () => {
+    const dy = d.getBoundingClientRect().bottom - bottom;
+    if (Math.abs(dy) > 0.5) window.scrollTo({ top: Math.max(0, window.scrollY + dy), behavior: 'instant' });
+  };
+  // a summary left under the top bar (a short screen, or a fold that ends
+  // near the top): bring it down once the fold has closed
+  const settle = () => {
+    const st = s.getBoundingClientRect().top;
+    if (st < TOP) window.scrollTo({ top: Math.max(0, window.scrollY + st - TOP), behavior: 'instant' });
+  };
+  pin();
+  if (reduce) settle();
+  else {
+    let stopped = false;
+    const USER = ['wheel', 'touchstart'];
+    const stop = () => { stopped = true; USER.forEach(ev => window.removeEventListener(ev, stop, true)); };
+    USER.forEach(ev => window.addEventListener(ev, stop, { capture: true, passive: true }));
+    const t0 = performance.now();
+    const step = now => {
+      if (stopped) return;
+      pin();
+      if (now - t0 < 420) requestAnimationFrame(step);
+      else { settle(); stop(); }
+    };
+    requestAnimationFrame(step);
+  }
+  s.focus({ preventScroll: true, focusVisible: keyboard });
 }
 
 /* The same measure as app.js scrollHints(): fade the edge with more behind
