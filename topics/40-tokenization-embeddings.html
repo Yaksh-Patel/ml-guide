@@ -1,6 +1,13 @@
 <section class="section" id="sec-tokenization">
 <div class="sec-title">Tokenization &amp; Embeddings</div>
 <div class="sec-desc">Two conversions sit before every language model, and both leak. Tokenization chops text into a fixed vocabulary, which decides what the model can even see — it is why models are bad at arithmetic and why non-English costs more per word. Embeddings then place those tokens in a geometry where distance is supposed to mean similarity. Most retrieval failures are one of these two steps behaving exactly as designed and not as assumed.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Tokenization turns text into ids from a fixed subword vocabulary; embeddings turn those ids into vectors where distance is meant to track similarity.</li>
+<li>BPE merges the most frequent adjacent pair until a vocabulary budget is hit, so common words are one token and nothing is ever out of vocabulary.</li>
+<li>Budget in tokens, not characters: about 4 characters or 0.75 words per token in English, and 2–3× more tokens per word in other languages.</li>
+<li>The trap: assuming the model sees letters, digits or meaning. It sees opaque tokens, and cosine similarity means "alike", not "answers the question".</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Why subwords: the trade tokenization is resolving</div>
 <div class="card-body">Tokenization is a compromise between two failure modes, and seeing both makes the subword answer inevitable.</div>
@@ -137,9 +144,8 @@
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Explain subwords as the resolution of a trade-off.</strong> "Character-level never has unknown words but the sequences are so long the model spends its context on spelling; word-level is compact but every unseen word becomes <code>[UNK]</code>. BPE merges frequent adjacent pairs until it hits a vocabulary budget, so common words are single tokens, rare words decompose into frequent pieces, and nothing is out-of-vocabulary." That framing explains why the answer looks the way it does.</p>
-<p style="margin-top:8px"><strong>Then show you have hit the consequences.</strong> The vocabulary is fitted to a corpus, so non-English text costs 2–3× more tokens per word — a cost, latency and effective-context-window difference, not a curiosity. Digits tokenise inconsistently, which is a real part of why arithmetic is unreliable. And know the rule of thumb: about 4 characters or 0.75 words per token in English.</p>
-<p style="margin-top:8px"><strong>One thing that stands out.</strong> If king − man + woman comes up, note that the analogy only resolves to "queen" when the input words are excluded from the nearest-neighbour search; leave them in and you get "king" back. Then say why static vectors were superseded anyway: one vector per word cannot separate the two meanings of "bank".</p>
+<p><strong>Explain subwords as the resolution of a trade-off.</strong> Characters never meet an unknown word but waste the context on spelling; words are compact but turn every unseen word into <code>[UNK]</code>. BPE sits between them under a vocabulary budget. That framing explains why the answer looks the way it does.</p>
+<p><strong>Expect</strong> "why are LLMs bad at arithmetic?", "why does the same prompt cost more in Hindi?" and the king − man + woman caveat — all three are in Check yourself below. <strong>Do not claim</strong> the analogy shows clean linear semantics.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -185,4 +191,31 @@ import numpy as np
 cos = lambda a, b: a @ b / (np.linalg.norm(a) * np.linalg.norm(b))</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A team says "our documents are all under 512 characters, so BERT's 512 limit is no problem." What is wrong, and what should they check?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The limit is 512 <em>tokens</em>, and characters do not convert at a fixed rate. Plain English runs about 4 characters per token, but jargon, identifiers, code and non-English text tokenise far more densely. They should run the real corpus through the real tokeniser and look at the length distribution, because anything past the limit is silently truncated and the lost endings show up later as an unexplained accuracy ceiling.</div></details></li>
+<li><div class="qa-q">The same support article, translated into another language, costs noticeably more and sometimes overflows the context window. Why?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">BPE merges were learned mostly from English, so English words became single tokens while other languages are left as assemblies of smaller pieces, often 2–3× more tokens per word. Tokens are the bill, the latency and the context limit at once, so the translated prompt is more expensive, slower, and fits less into the same advertised window.</div></details></li>
+<li><div class="qa-q">A model keeps getting multi-digit addition wrong. A colleague wants to keep rewording the prompt. What is the underlying cause, and what is the better fix?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Numbers tokenise inconsistently: "1234" may split as ["123","4"] while "1235" splits differently, so the model never sees a stable digit-by-digit representation to do column arithmetic on. Prompt tuning cannot fix a perceptual limit. Route arithmetic to a tool call (or use a tokeniser that splits digits individually).</div></details></li>
+<li><div class="qa-q">Someone demos king − man + woman ≈ queen as proof that embeddings encode meaning linearly. What caveat should you raise?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The result only appears because the nearest-neighbour search excludes the three input words. Leave them in and the nearest vector is usually "king" itself, since the arithmetic only moves a short distance. The relational structure is real but weaker than the demo implies, and static vectors have a bigger problem anyway: one vector per word cannot separate the two meanings of "bank".</div></details></li>
+<li><div class="qa-q">You add 50 domain tokens to a tokeniser and fine-tune. Training crashes with an index error deep inside the model. What did you forget?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Resizing the embedding matrix. The new token ids point past the end of the embedding table, so the lookup fails. Resize the model's input embeddings to the new vocabulary size (and initialise the new rows sensibly) before training.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-tokenization"><div class="rel-h" id="rel-tokenization">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#bert"></a><span class="rel-why">why 512 is a hard wall, and turning token vectors into one sentence vector</span></li>
+<li><a class="rel-link" href="#vectordb"></a><span class="rel-why">what embeddings cost to store and the two rules for comparing them</span></li>
+<li><a class="rel-link" href="#rag"></a><span class="rel-why">how to chunk documents so a claim keeps its qualifier</span></li>
+<li><a class="rel-link" href="#llm"></a><span class="rel-why">where tokens become the context limit, the latency and the bill</span></li>
+</ul></aside>
 </section>

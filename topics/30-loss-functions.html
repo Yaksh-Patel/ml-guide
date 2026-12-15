@@ -1,6 +1,13 @@
 <section class="section" id="sec-loss">
 <div class="sec-title">Loss Functions</div>
 <div class="sec-desc">The loss is not a scoring rule bolted onto training — it is the only statement of what you want, and every gradient the model ever sees comes from it. Each loss also encodes a probability model whether you chose one or not: squared error assumes Gaussian noise, absolute error assumes Laplace, cross-entropy assumes Bernoulli. Picking a loss is picking that assumption, and the failures in this topic are almost all cases of the assumption not matching the data.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>The loss is the only statement of what you want: each standard loss is a negative log-likelihood under some noise assumption.</li>
+<li>Squared error fits the conditional mean, absolute error the median, cross-entropy the class probability.</li>
+<li>Cross-entropy for classifiers, since with a sigmoid or softmax output its gradient is just $\hat y - y$; Huber when outliers threaten a regression.</li>
+<li>The trap: hand the loss raw logits, not probabilities. A double softmax over 10 classes can never get the loss below 1.46.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Every loss is a likelihood in disguise</div>
 <div class="card-body">Losses look arbitrary until you write down where they come from. Assume a noise distribution, take the negative log-likelihood of your data under it, and the standard losses fall out — which is why they have exactly the forms they do rather than any other reasonable-looking formula.</div>
@@ -196,9 +203,7 @@ Gradient &prop; prediction error <em>only</em>. No stalling. The cancellation is
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Lead with the likelihood framing.</strong> "Every loss encodes a noise assumption: squared error is Gaussian and fits the conditional mean, absolute error is Laplace and fits the median, cross-entropy is Bernoulli. So choosing a loss is choosing what statistic you want the model to predict." That single sentence answers a whole family of questions and sounds like modelling rather than recall.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why not MSE for classification?" — Two reasons, and give both. It spends gradient on the non-target outputs, which carry no information about the decision. And its gradient carries a σ′(z) = ŷ(1−ŷ) factor that collapses as predictions sharpen — 0.25 at ŷ = 0.5 but 0.0475 at ŷ = 0.95 — so training stalls exactly when the model is getting good. <strong>Cross-entropy with a sigmoid or softmax output cancels that factor exactly, leaving ∂L/∂z = ŷ − y</strong>, and that cancellation is by design, not luck.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "MSE, MAE, or Huber?" — Talk about gradients rather than loss values. MSE's per-example gradient grows with the error, so one point at error 100 outweighs a hundred points at error 1; MAE and Huber cap it. Huber is the default when unsure, and δ is the error size at which you stop trusting the point — so it lives in the target's units.</p>
-<p style="margin-top:8px"><strong>Volunteer the loss-versus-metric distinction:</strong> you train on cross-entropy and report AUC, because accuracy is not differentiable; and a falling loss with a flat metric usually means growing confidence on already-correct examples. Knowing that state exists is a strong signal of having actually watched training runs.</p>
+<p><strong>Expect</strong> "why not MSE for classification?" (give both reasons: wasted gradient on the non-target outputs, and the σ′ factor that cross-entropy cancels), "MSE, MAE or Huber?" and a falling loss beside a flat metric — all three are in Check yourself below. <strong>Talk about gradients</strong>, not loss values. <strong>Do not claim</strong> you could train on accuracy directly: it is not differentiable.</p>
 </div>
 
 <div class="card cc"><div class="card-title">▶ Run it: ACE vs MSE vs classification error</div>
@@ -294,4 +299,32 @@ z = np.array([12., 0, 0, 0, 0, 0, 0, 0, 0, 0])     # confident and correct
 print(&quot;CE on logits       &quot;, round(-np.log(softmax(z)[0]), 4))           # ~0
 print(&quot;CE on probabilities&quot;, round(-np.log(softmax(softmax(z))[0]), 4))  # 1.4612
 print(&quot;floor, any logits  &quot;, round(np.log(np.e + 9) - 1, 4))             # 1.4612</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A model trained with MSE on insurance claim sizes, which have a long right tail, keeps over-predicting the typical claim. Why, and what would you change?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Squared error fits the conditional mean, and the tail drags the mean above the typical value. If "typical" is what the business wants, absolute error fits the median; a model of log(y), or a Gamma/Tweedie objective, also handles the skew. One catch: exponentiating a prediction of log(y) gives the median, not the mean.</div></details></li>
+<li><div class="qa-q">A classifier with a sigmoid output and MSE loss improves quickly, then crawls just as its predictions get sharp. Why does cross-entropy not have this problem?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The MSE gradient carries the sigmoid's derivative ŷ(1 − ŷ), which is 0.25 at ŷ = 0.5 but only 0.0475 at ŷ = 0.95, so the updates fade as the model gets confident. Cross-entropy's log cancels that factor exactly, leaving a gradient of ŷ − y with respect to the logit: proportional to the error alone. The same cancellation holds for softmax with categorical cross-entropy.</div></details></li>
+<li><div class="qa-q">A regression dataset has a handful of data-entry errors with residuals around 100, while most residuals are near 1. MSE or Huber, and how do you choose δ?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Huber. The MSE gradient grows with the error, so one row at error 100 pushes as hard as a hundred rows at error 1 and bends the whole model toward the mistakes. Huber stays quadratic within δ but its gradient is capped beyond it, so no row can hijack the update. δ is the error at which you stop believing a point, so set it in the target's units (here somewhere above the ordinary residuals of about 1).</div></details></li>
+<li><div class="qa-q">A 10-class model ends in <code>nn.Softmax</code> and trains with <code>CrossEntropyLoss</code>. The validation loss never drops below about 1.46, however long it trains. What is going on?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Softmax is applied twice: <code>CrossEntropyLoss</code> already applies it to whatever it receives. The second softmax only sees inputs in [0, 1], so the true class can get at most e/(e + 9) ≈ 0.23 of the mass, and −ln of that is a floor of 1.46 (a uniform guess scores 2.30). Nothing crashes; the model is just mediocre. Delete the final softmax and pass raw logits.</div></details></li>
+<li><div class="qa-q">For five epochs the validation log loss keeps falling while validation accuracy stays flat. Is the model getting better?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">It is getting more confident, usually about examples it already classified correctly. That lowers log loss without moving any prediction across the threshold, so accuracy does not change. The two measure different things: the loss has to be differentiable to train on, and accuracy is not. Decide in advance which one gates the release, and watch both.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-loss"><div class="rel-h" id="rel-loss">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#activations"></a><span class="rel-why">the output activation each task needs, paired with its loss</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">how hard focal loss suppresses easy examples, and why class weights are often simpler</span></li>
+<li><a class="rel-link" href="#nnreg"></a><span class="rel-why">why label smoothing regularises, and where it is standard</span></li>
+<li><a class="rel-link" href="#frameworks"></a><span class="rel-why">the row-by-row arithmetic of a saturated sigmoid fed to BCELoss</span></li>
+<li><a class="rel-link" href="#nn_basics"></a><span class="rel-why">reading the validation curve instead of the training loss</span></li>
+</ul></aside>
 </section>

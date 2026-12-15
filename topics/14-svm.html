@@ -1,6 +1,13 @@
 <section class="section" id="sec-svm">
 <div class="sec-title">Support Vector Machines (SVM)</div>
 <div class="sec-desc">Every other classifier here asks "which boundary fits the data?" — a question with infinitely many answers. SVM asks "which boundary is furthest from everybody?", which has exactly one. That change of question is why it generalises on the small, wide datasets where flexible models memorise: a few hundred patients and twenty thousand genes is the regime SVM was built for.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A classifier that picks the boundary furthest from the nearest points of each class; only those points, the support vectors, define it.</li>
+<li>Minimise $\tfrac{1}{2}\|w\|^2$ so every point clears the margin: hinge loss plus L2, which is logistic regression with a different loss.</li>
+<li>Strong on small, wide data such as genomics or text; a kernel gives non-linear boundaries without ever building the features.</li>
+<li>The trap: unscaled features, tuning C and γ one at a time, or kernel SVM on large n, where the n×n kernel matrix alone fills memory.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">The margin, and why the objective is what it is</div>
 <div class="card-body">If two classes are separable, infinitely many hyperplanes divide them, and a perceptron returns whichever one it happened to stumble into — including ones passing a hair's breadth from a training point. SVM picks the unique boundary that maximises the <strong>margin</strong>: the width of the empty corridor between the classes.</div>
@@ -131,11 +138,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Open with the objective, not the kernel.</strong> "SVM maximises the margin, which is equivalent to minimising ‖w‖² subject to correct classification. Written as an unconstrained problem it is hinge loss plus L2 — so it is logistic regression with a different loss, and the flat region of hinge loss is what makes the solution sparse in support vectors." That answer connects it to something the interviewer already knows instead of treating it as a special case.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Explain the kernel trick." — Say what it <em>avoids</em>. The dual only touches data through inner products, so replacing that inner product computes in a richer space without constructing it. Then give the number: a quadratic kernel on 1,000 features implies a million-dimensional map, and K costs about a thousand operations instead. Close with RBF being infinite-dimensional, so the map cannot be built at all.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why solve the dual?" — Three reasons, all from the derivation. The dual touches the data only through xᵢᵀxⱼ, which is what lets you swap in a kernel. Complementary slackness makes most αᵢ exactly zero, so the solution is sparse in support vectors. And it has n unknowns instead of d, which wins when features outnumber rows.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "What are support vectors?" — Points on or inside the margin; delete everything else and the boundary is unchanged. Add the practical read: if almost every point is a support vector, the model is memorising and your C/γ are wrong.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why doesn't anyone use kernel SVM at scale?" — The n×n kernel matrix. 50,000 rows is 20 GB before you start, and the solve is O(n²)–O(n³). Naming the memory wall specifically is much stronger than "it's slow".</p>
-<p style="margin-top:8px"><strong>Do not say</strong> "SVM gives probabilities" (it gives a signed distance; <code>probability=True</code> bolts on Platt scaling at 5× cost) or "C is the regularisation strength" (it is 1/λ — and you can derive that by dividing the objective through by C).</p>
+<p style="margin-top:8px"><strong>Expect</strong> "explain the kernel trick" (say what it <em>avoids</em>, then give the number), "why solve the dual?", "what are support vectors?" and "why not kernel SVM at scale?" (name the memory wall, not "it's slow") — all are in Check yourself below. <strong>Do not say</strong> "SVM gives probabilities" or "C is the regularisation strength": it is 1/λ.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -164,4 +167,33 @@ print(&quot;best&quot;, grid.best_params_, round(grid.best_score_, 4))
 # Only the support vectors matter — the rest of the data could be deleted
 svc = grid.best_estimator_.named_steps[&#x27;svc&#x27;]
 print(f&quot;support vectors: {svc.n_support_.sum()} of {len(X)}&quot;)</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">Why does solving the dual make the kernel trick possible, and what does the trick save for a quadratic kernel on 1,000 features?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">In the dual the data appears only as inner products xᵢᵀxⱼ, in training and in prediction, so you can swap each one for K(xᵢ, xⱼ) and fit a linear model in a richer space without building it. The quadratic kernel's feature map has every pairwise product, 1,000,000 numbers per point; computing (xᵀz)² directly is about 1,000 operations. For RBF the map is infinite-dimensional, so the kernel is the only access to it.</div></details></li>
+<li><div class="qa-q">An RBF SVM fitted on 5,000 rows reports 4,800 support vectors. What does that tell you, and what do you change?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The model has found almost no structure: a healthy fit keeps a small minority of points as support vectors. The classic cause is γ too large, where each point governs its own tiny island, the same failure as k = 1 in KNN. Check the features are scaled, then re-search C and γ together on a log-spaced grid. A sparse fit also pays off at serving time, since prediction costs O(n<sub>sv</sub> · d).</div></details></li>
+<li><div class="qa-q">A teammate wants an RBF <code>SVC</code> on 200,000 rows of tabular data. What goes wrong before accuracy is even a question?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The kernel matrix is n×n: 4 × 10¹⁰ float64 entries, about 320 GB, and the solver scales between O(n²) and O(n³). That memory wall is why boosting displaced SVM on large tabular data. Use <code>LinearSVC</code>, a kernel approximation such as Nyström or random Fourier features, or gradient boosting.</div></details></li>
+<li><div class="qa-q">Someone tunes C with γ fixed at its default, then tunes γ with C fixed at the winner. Why might they miss the best model?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">C and γ compensate for each other: a too-wiggly kernel (high γ) can be partly restrained by a low C, and a too-smooth one by a high C. Sweeping one at a time finds a point on a ridge, not the summit. Search the two-dimensional grid, each over roughly 10⁻³ to 10³; the optimum usually lies on a diagonal band, and seeing the band confirms the grid was wide enough.</div></details></li>
+<li><div class="qa-q">You need P(churn) to multiply by customer value, and the best model so far is an <code>SVC</code>. Can you use <code>decision_function</code>, or set <code>probability=True</code>?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body"><code>decision_function</code> is a signed, unbounded distance from the boundary, not a probability. <code>probability=True</code> runs 5-fold internal cross-validation to fit Platt scaling, roughly five times the training cost, and its output can even disagree in sign with <code>decision_function</code> near the boundary. If probabilities are the point, start with logistic regression, or calibrate on held-out data yourself.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-svm"><div class="rel-h" id="rel-svm">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#linlog"></a><span class="rel-why">log loss plus L2 against hinge loss plus L2: the same model, one loss apart</span></li>
+<li><a class="rel-link" href="#calc"></a><span class="rel-why">the Lagrangian, KKT conditions and duality recipe the dual applies</span></li>
+<li><a class="rel-link" href="#reg"></a><span class="rel-why">why ½‖w‖² is an L2 penalty and what C = 1/λ shrinks</span></li>
+<li><a class="rel-link" href="#knn"></a><span class="rel-why">large γ and k = 1 are the same overfit, and both need scaled features</span></li>
+<li><a class="rel-link" href="#calibration"></a><span class="rel-why">Platt scaling, the step that probability=True bolts on</span></li>
+<li><a class="rel-link" href="#xgb"></a><span class="rel-why">the model that displaced SVM on large tabular data</span></li>
+</ul></aside>
 </section>

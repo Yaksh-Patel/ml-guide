@@ -262,4 +262,13 @@
 </ul>
 <div class="box warn"><div class="bl">one pass, many predictions</div>
 <p>A common misreading is that the model makes one prediction per forward pass. In training, a single pass over a T-token sequence produces T predictions at once, row m predicting token m + 1, and the causal mask is what keeps each row honest. Generation uses only the last row, which is why it needs the amber loop and why the KV cache matters: without the cache, pass k would recompute K and V for all earlier tokens, and those values never change.</p></div></div>
+
+<aside class="related" aria-labelledby="rel-transformerflow"><div class="rel-h" id="rel-transformerflow">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#transformers"></a><span class="rel-why">the full topic: the block, positions, parameter counts and the KV cache</span></li>
+<li><a class="rel-link" href="#attention"></a><span class="rel-why">scaled dot-product and multi-head attention, the step at the heart of each block</span></li>
+<li><a class="rel-link" href="#tokenization"></a><span class="rel-why">where the token ids at the top of the map come from</span></li>
+<li><a class="rel-link" href="#llm"></a><span class="rel-why">pre-training, alignment and sampling: what is built on this forward pass</span></li>
+<li><a class="rel-link" href="#nnflow"></a><span class="rel-why">a sibling map: the training loop that fits these weights</span></li>
+</ul></aside>
 </section>

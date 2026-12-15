@@ -1,6 +1,13 @@
 <section class="section" id="sec-multimodal">
 <div class="sec-title">Multimodal Models</div>
 <div class="sec-desc">The trick that made multimodal work is embarrassingly simple: stop trying to translate between modalities and instead train two encoders to land in the <em>same</em> vector space. Once an image and the sentence describing it are nearby points, search, classification and captioning all become the same operation. Everything since — vision-language models, text-to-image, document understanding — is that shared space plus a way of feeding it to a language model.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>CLIP trains an image encoder and a text encoder into one shared vector space, so search, zero-shot classification and captioning become nearest-neighbour lookups.</li>
+<li>The contrastive loss makes every other pair in the batch a negative, so batch size sets the difficulty: CLIP used 32,768.</li>
+<li>A VLM such as LLaVA projects image patch embeddings into an LLM's token stream; each image costs hundreds of context tokens.</li>
+<li>The traps: resolution is quadratic in attention cost, VLMs hallucinate objects and miscount, and CLIP text vectors are weak for text-only search.</li>
+</ul></div>
 
 <div class="g2">
 <div class="card cb"><div class="card-title">Why multimodal matters</div>
@@ -50,7 +57,7 @@
 <pre class="formula">from transformers import CLIPProcessor, CLIPModel
 import torch
 
-model = CLIPProcessor.from_pretrained("openai/clip-vit-large-patch14")
+model = CLIPModel.from_pretrained("openai/clip-vit-large-patch14")
 processor = CLIPProcessor.from_pretrained("openai/clip-vit-large-patch14")
 
 images = [...]  # PIL Images
@@ -106,7 +113,7 @@ N &= \frac{HW}{P^2} \quad \text{(e.g. 224}\times\text{224 image, P=16} \rightarr
 <tr><td>224 × 224</td><td>14</td><td>256</td><td>65,536</td></tr>
 <tr><td>336 × 336</td><td>14</td><td><strong>576</strong></td><td><strong>331,776</strong></td></tr>
 </table>
-<div class="card-body" style="margin-top:10px">Going from 224 to 336 is <strong>2.25× the pixels and 8.6× the attention work.</strong> That is why higher-resolution vision is not simply a matter of feeding bigger images, and why models handle detail by tiling — splitting a large image into several standard-sized crops plus a downscaled overview — rather than by scaling the patch grid.</div>
+<div class="card-body" style="margin-top:10px">Going from 224 to 336 at the same patch size is <strong>2.25× the pixels and tokens, and 2.25² ≈ 5.1× the attention work</strong>; against the patch-16 baseline in the first row it is 8.6×. That is why higher-resolution vision is not simply a matter of feeding bigger images, and why models handle detail by tiling — splitting a large image into several standard-sized crops plus a downscaled overview — rather than by scaling the patch grid.</div>
 <div class="card-body" style="margin-top:8px"><strong>The consequence for VLMs is that images consume the language model's context.</strong> LLaVA passes 256 patch embeddings per image into the LLM, so each image occupies 256 token slots before a word of text. Four images is <strong>1,024 tokens</strong>; a high-resolution tiled image can be well over a thousand on its own. Two things follow that surprise people: a multi-image conversation fills a context window remarkably fast, and <strong>image tokens are billed like text tokens</strong>, so an image-heavy application costs far more per request than its word count suggests.</div>
 <div class="card-body" style="margin-top:8px">It is also why the projection layer matters more than its simplicity suggests. It is the only thing translating CLIP's visual geometry into the LLM's token space, and in the LLaVA recipe it is trained first on its own while both encoders stay frozen — the alignment is learned before anything else is allowed to move.</div></div>
 
@@ -283,12 +290,8 @@ for batch in domain_dataloader:
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>How does CLIP work?</strong> "CLIP trains a vision encoder (ViT) and a text encoder (Transformer) jointly using contrastive learning on 400M image-caption pairs. Matching pairs are pushed together in the embedding space; non-matching pairs are pushed apart. This creates a shared representation space where similar concepts — regardless of modality — end up close together. The result: zero-shot image classification, image-text retrieval, and semantic image search without task-specific training."</p>
-<p style="margin-top:8px"><strong>How does a VLM like LLaVA work?</strong> "LLaVA connects a CLIP vision encoder to an LLM via a small learned projection layer. The image is split into patches, encoded by ViT into 256 patch embeddings, projected into the LLM's embedding space, and then concatenated with the text prompt tokens. The LLM sees image tokens and text tokens together and generates a response auto-regressively — the same way it would for a text-only prompt. Only the projection layer is trained from scratch; CLIP and the LLM are fine-tuned lightly or frozen."</p>
-<p style="margin-top:8px"><strong>Multimodal retrieval in production?</strong> "Embed all images with CLIP and index in a vector DB. At query time, embed the text query with CLIP's text encoder — the shared embedding space means the query vector is directly comparable to image vectors. Run ANN search to find the top-k visually matching images. This is how Pinterest Lens, Google Shopping, and most e-commerce visual search works. CLIP's zero-shot generalisation means you don't need to label training data for each new category — the pre-trained space already understands 'red floral dress' vs 'blue striped shirt'."</p>
-<p style="margin-top:8px"><strong>Explain why contrastive learning needs huge batches</strong>, because it is the non-obvious part. The batch <em>is</em> the task difficulty: every other item is a negative, so at batch 256 an image can find its caption on gist alone, while CLIP's batch of 32,768 almost certainly contains several photos of dogs on grass and forces the encoder to represent what actually distinguishes them. Random chance goes from 0.39% to 0.003%. <strong>Batch size is a curriculum, not an implementation detail.</strong></p>
-<p style="margin-top:8px"><strong>Know that resolution is quadratic.</strong> A 224 × 224 image at patch 16 is 196 tokens and 38,416 attention pairs; 336 × 336 at patch 14 is 576 tokens and 331,776 pairs — <strong>2.25× the pixels for 8.6× the work</strong>. That is why high-resolution VLMs tile rather than scale the grid. Then the production consequence: LLaVA spends 256 context tokens per image, so four images is 1,024 tokens before any text, image tokens are billed like text, and multi-image conversations exhaust a context window fast.</p>
-<p style="margin-top:8px"><strong>The framing that ties it together:</strong> the contribution was not translating between modalities but training two encoders into one shared space, after which retrieval, zero-shot classification and captioning are all the same nearest-neighbour operation. A VLM is then that space plus a projection into a language model's token stream — which is why the projection layer is trained first, with both encoders frozen.</p>
+<p><strong>The framing that ties it together:</strong> the contribution was not translating between modalities but training two encoders into one shared space, after which retrieval, zero-shot classification and captioning are all the same nearest-neighbour operation. A VLM is then that space plus a projection into a language model's token stream.</p>
+<p><strong>Expect</strong> "why does CLIP need huge batches?", "what does a higher-resolution image cost?", "how does LLaVA feed an image to an LLM?" and "build text-to-image product search" — all in Check yourself below. <strong>Do not claim</strong> a VLM sees an image the way a person does: it reads a fixed grid of patches, and counting and spatial relations are weak.</p>
 </div>
 
 
@@ -379,4 +382,32 @@ def zero_shot(img_emb, class_prompts_emb):
 
 # Fusion choices: late (two towers, cheap, retrieval) vs early cross-attention
 # (expensive, needed for VQA and captioning where grounding must be fine-grained).</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">To save GPU memory, a team trains a CLIP-style model with batch 256 instead of 32,768. Training converges fine, but the embeddings are coarse. Why?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">In a contrastive loss the other items in the batch are the negatives, so batch size sets the difficulty. With 255 negatives (chance 0.39%) an image can find its caption on gist alone: dog against car. With 32,767 (chance 0.003%) the batch almost certainly holds several dogs on grass, so the encoder must represent what distinguishes them. If memory is the limit, a memory bank of past negatives can simulate a larger batch.</div></details></li>
+<li><div class="qa-q">A ViT-L/14 encoder is moved from 224 × 224 to 336 × 336 input. How do the token count and attention cost change, and why does that matter for a VLM?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Patches go from 16 × 16 = 256 to 24 × 24 = 576, 2.25× the tokens, and attention pairs from 65,536 to 331,776, about 5.1×, because attention is quadratic in sequence length. In a VLM those patch tokens also occupy the language model's context and are billed like text, so higher resolution fills the window and the bill fast. That is why models tile large images instead of scaling the patch grid.</div></details></li>
+<li><div class="qa-q">In LLaVA's first training stage only the projection layer trains, with both CLIP and the LLM frozen. Why do it that way?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The projection is the only thing translating CLIP's visual geometry into the LLM's token space, and at the start it is random. Training it alone on image-caption pairs learns that alignment before anything else may move, so random gradients from the new bridge do not damage the pretrained encoders. It also makes training cheap; the second stage then fine-tunes the projection plus the LLM on visual instructions.</div></details></li>
+<li><div class="qa-q">You need users to type "red floral summer dress" and get matching product photos. Sketch the system, and say what you would not use CLIP for.</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Embed every product image offline with CLIP's image encoder and index the vectors in a vector database; at query time embed the text with CLIP's text encoder and run ANN search, which works because both land in the same space. Do not use CLIP's text encoder for text-only retrieval, say matching queries to product descriptions: it was optimised for alignment with images, so a dedicated text embedder (BGE, E5) does that better.</div></details></li>
+<li><div class="qa-q">Zero-shot CLIP does poorly on histopathology slides. You have a few thousand labelled images. What do you try, in what order?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The slides are far from CLIP's internet training distribution. Start with a domain CLIP variant if one exists (BioMedCLIP) and a linear probe on frozen embeddings, a cheap and often strong baseline; then LoRA adapters or prompt tuning. Avoid aggressive full fine-tuning on a small dataset: it causes catastrophic forgetting of the general knowledge that made CLIP useful.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-multimodal"><div class="rel-h" id="rel-multimodal">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#loss"></a><span class="rel-why">InfoNCE among the other losses, and why the loss defines the embedding geometry</span></li>
+<li><a class="rel-link" href="#systemdesign"></a><span class="rel-why">two-tower recommenders on in-batch negatives, and the logQ correction</span></li>
+<li><a class="rel-link" href="#attention"></a><span class="rel-why">softmax saturation and the quadratic cost behind resolution limits</span></li>
+<li><a class="rel-link" href="#vectordb"></a><span class="rel-why">indexing CLIP image vectors for text-to-image search</span></li>
+<li><a class="rel-link" href="#transfer"></a><span class="rel-why">linear probes and LoRA for adapting CLIP to a new domain</span></li>
+</ul></aside>
 </section>

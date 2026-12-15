@@ -2,6 +2,14 @@
 <div class="sec-title">Credit Risk &amp; Scorecards</div>
 <div class="sec-desc">The one domain in this atlas where interpretability is a legal requirement rather than a preference, the probability must be honest because it gets multiplied by money, and the training data is systematically biased by the decisions your previous model made. Those three constraints — not the algorithms — are what make credit modelling its own discipline.</div>
 
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Estimating the probability a borrower defaults, under a legal duty to explain the model, with the probability then multiplied by money.</li>
+<li>Expected loss = PD × LGD × EAD, so calibration beats ranking: a true 6% PD stated as 3% provisions £270 against an actual £540.</li>
+<li>The standard is a WoE-binned logistic scorecard, monitored monthly with PSI, because Gini waits a year for defaults to mature.</li>
+<li>The trap: you only see outcomes for applicants you approved. Reject inference cannot add information; only a random accept sample removes the bias.</li>
+</ul></div>
+
 <div class="card cb"><div class="card-title">Expected loss, and why calibration is the whole job</div>
 <div class="card-body">Credit risk decomposes a loss into three estimable pieces, and the multiplication is what makes this domain different from ordinary classification:</div>
 <div class="formula math-formula">$$\underbrace{\text{EL}}_{\text{expected loss}} = \underbrace{\text{PD}}_{\text{prob. of default}} \times \underbrace{\text{LGD}}_{\text{loss given default}} \times \underbrace{\text{EAD}}_{\text{exposure at default}}$$</div>
@@ -81,10 +89,10 @@
 <li><strong>Observation point and performance window not cleanly separated.</strong> Features must be strictly as-at the observation date and the label strictly from the window after it. Any overlap is leakage, and in credit it is the most common one — often via a field that gets updated when an account deteriorates, or a bureau pull taken after the observation date. The concept is in <a href="#featureeng">Feature Engineering</a>, the as-of join that enforces it in <a href="#pipelines">Data Engineering for ML</a></li>
 <li><strong>Ignoring reject inference entirely.</strong> Your sample is the population your last policy approved. The model has no evidence about the region you are proposing to lend into</li>
 <li><strong>Quoting AUC as the headline.</strong> Not wrong, but the domain speaks Gini (2·AUC − 1) and KS. AUC 0.75 is Gini 0.50; the application-scorecard floor of Gini 0.30 is AUC 0.65. Using the local vocabulary signals domain familiarity</li>
-<li><strong>Trusting a well-ranked, uncalibrated PD</strong> — including one from a resampled or class-weighted model that was never recalibrated. It is the £270 provision that should have been £540 above: fine for ranking, disqualifying for provisioning</li>
+<li><strong>Trusting a well-ranked, uncalibrated PD</strong> — including one from a resampled or class-weighted model that was never recalibrated. Fine for ranking, disqualifying for provisioning</li>
 <li><strong>Confusing point-in-time with through-the-cycle.</strong> IFRS 9 wants PIT — current conditions reflected. Basel IRB wants TTC — a long-run average. A PIT model used for capital under-states requirements in good times and over-states them in bad, which is procyclical in exactly the way the rules exist to prevent</li>
 <li><strong>Unconstrained GBMs.</strong> A tree can learn from noise in one segment that higher income is riskier; that may lift Gini, and it will not pass review, because the direction of a variable is a policy commitment the lender has to be able to state and defend. Set monotone constraints on those variables (how they work: <a href="#xgb">XGBoost, LightGBM &amp; CatBoost</a>)</li>
-<li><strong>Non-monotonic bins.</strong> Merge neighbours until the bad rate rises monotonically, as in the utilisation table above</li>
+<li><strong>Non-monotonic bins.</strong> Merge neighbours until the bad rate rises monotonically</li>
 <li><strong>Using a feature you cannot justify to a regulator.</strong> Legality is not the only test — proxies for protected characteristics fail on disparate impact even when the attribute itself is absent, and postcode is the classic case (see <a href="#responsibleai">Responsible AI &amp; Fairness</a>)</li>
 </ul></div>
 
@@ -98,9 +106,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Open on the three constraints, because they explain every technique.</strong> "Interpretability is mandated rather than preferred; the probability is multiplied by exposure so it must be calibrated and not merely well-ranked; and the training data is biased by the previous policy's decisions. WoE plus logistic regression, monotone constraints, and reject inference are all consequences of those three."</p>
-<p style="margin-top:8px"><strong>Be able to compute WoE and IV</strong> from a binned table like the utilisation one above, read the sign (negative is safer than average), and place the IV in its bands. Then the detail that shows real experience: <strong>monotonicity is required in the bad rate, not the bad count share</strong>.</p>
-<p style="margin-top:8px"><strong>Raise reject inference unprompted.</strong> You only observe outcomes for approved applicants, so the model learns the accept region and extrapolates beyond it, and your Gini is measured on a population that is not the one you apply the model to. Name the remedies honestly: bureau outcome data is the best obtainable information, inference techniques propagate an assumption rather than adding information, and <strong>the only clean fix is deliberately approving a small random sample below the cutoff — which costs real losses by design.</strong></p>
-<p style="margin-top:8px"><strong>On monitoring, make the leading/lagging distinction</strong>: Gini waits a year for outcomes, PSI moves this month. Be ready to work the large-drift example above by hand, and name CSI per feature. <strong>Speak Gini and KS, not AUC.</strong></p>
+<p><strong>Raise reject inference unprompted</strong>, and speak Gini and KS rather than AUC. <strong>Expect</strong> to read WoE and IV off a binned table, to defend a bin pattern, to explain why PSI leads Gini, and to say why reject inference cannot fix the sample — all in Check yourself below. <strong>Do not claim</strong> that parcelling or augmentation removes the selection bias.</p>
 </div>
 
 <div class="anim-wrap"><div class="anim-title">The two numbers a scorecard lives by: WoE and PSI</div>
@@ -202,4 +208,33 @@ print(&quot;psi shifted  &quot;, round(psi(df.score, df.score + 40), 4))
 # xgb.XGBClassifier(monotone_constraints={&#x27;score&#x27;: -1})</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">Your new PD model beats the incumbent's Gini, but it was trained with class weights to cope with the 5% default rate. Can its output go straight into provisioning?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. Class weights (like resampling) shift the base rate the model believes in, so the ranking can be excellent while every absolute PD is off. Provisions multiply the absolute PD by exposure: a true 6% stated as 3% on a £20,000 loan at 45% LGD provisions £270 against an actual £540, and the error scales with the book. Recalibrate to the observed default rate first.</div></details></li>
+<li><div class="qa-q">A colleague finds a feature with an information value of 0.72 and wants to make it the centrepiece of the scorecard. What do you check first?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Whether it leaks the outcome. Above 0.5 is the "suspicious" band: a single variable that separates that well is usually a proxy for default rather than a cause of it. Check that it is strictly as-at the observation date, not a field updated when an account deteriorates or a bureau pull taken inside the performance window.</div></details></li>
+<li><div class="qa-q">In the utilisation table, the 0–30% and 90%+ bins each hold a 0.240 share of the bads. A reviewer says that breaks monotonicity. Are they right?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. Monotonicity is required in the bad <em>rate</em>, not in the share of bads. The rates rise 3.00% → 4.33% → 6.50% → 12.00% and the WoE rises from −0.532 to +0.952, so the binning is sound; the equal shares only reflect that the low-utilisation bin has four times as many accounts. If a bin did break the rate order, you would merge it with a neighbour.</div></details></li>
+<li><div class="qa-q">Your scorecard was trained only on approved applications. Someone proposes reject inference by parcelling to fix the bias. Why does it not, and what would?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Parcelling assigns outcomes to declined applicants using the relationship learned on accepts, which is exactly the relationship you could not observe below the cutoff, so it propagates an assumption rather than adding information. Bureau outcome data adds genuinely new information where you can get it. The only method that truly removes the bias is approving a small random slice below the cutoff, which costs real losses by design.</div></details></li>
+<li><div class="qa-q">The latest matured vintage shows Gini unchanged, but this month's score PSI is 0.228. A manager says the model is fine. What do you say?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Gini is the lagging indicator: with a 12-month performance window it describes applicants from a year ago. PSI is the leading one, and 0.228 is in the 0.10–0.25 "investigate" band, close to a rebuild. Check CSI per feature to find which inputs moved, since knowing that is what makes the fix tractable; waiting for Gini to move means a year of mispriced lending.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-creditrisk"><div class="rel-h" id="rel-creditrisk">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#calibration"></a><span class="rel-why">turning a well-ranked score into a PD you can multiply by exposure</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">why resampling and class weights shift the base rate</span></li>
+<li><a class="rel-link" href="#xgb"></a><span class="rel-why">how monotone constraints keep a GBM defensible to a regulator</span></li>
+<li><a class="rel-link" href="#mlops"></a><span class="rel-why">the drift taxonomy behind PSI, and label delay as a lagging indicator</span></li>
+<li><a class="rel-link" href="#pipelines"></a><span class="rel-why">the as-of join that separates observation point from performance window</span></li>
+<li><a class="rel-link" href="#responsibleai"></a><span class="rel-why">proxies such as postcode, and disparate impact on protected groups</span></li>
+</ul></aside>
 </section>

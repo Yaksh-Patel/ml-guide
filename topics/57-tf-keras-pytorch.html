@@ -1,6 +1,13 @@
 <section class="section" id="sec-frameworks">
 <div class="sec-title">TensorFlow, Keras &amp; PyTorch</div>
 <div class="sec-desc">The framework war is effectively over — PyTorch won research and most of industry, and TensorFlow kept the deployment ecosystem. So nobody is really testing which you prefer. What the question is testing is whether you have <em>actually trained models</em>, and that shows up in four bugs: gradients that accumulate because you forgot to zero them, dropout left on at inference, a loss that returns infinity because the sigmoid saturated, and a validation loop quietly building a graph it will never use. None of the four raises an error. The worked section below lists them with their symptoms and fixes, and puts a number on the one that arrives soonest: a float32 sigmoid that rounds to exactly 1.0 at a logit of about 17.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A side-by-side reference for the PyTorch, TensorFlow and Keras training APIs, plus the four silent bugs that show whether you have really trained a model.</li>
+<li>Both frameworks now run eagerly and compile the hot loop, so the choice is ecosystem: deployment target, Hugging Face, TPUs.</li>
+<li>Keras gives you the training loop to configure; PyTorch gives you the pieces and you write the loop yourself.</li>
+<li>The trap: a float32 sigmoid is exactly 1.0 from a logit of about 17. Output raw logits and use <code>BCEWithLogitsLoss</code>.</li>
+</ul></div>
 
 <div class="card"><div class="card-title">Framework comparison</div>
 <table class="tbl"><tr><th>Dimension</th><th>PyTorch</th><th>TensorFlow 2.x</th><th>Keras (standalone)</th></tr>
@@ -222,8 +229,8 @@ classifier.fit(train_ds, epochs=3)</code></pre></div></div>
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Do not take the bait on "which is better".</strong> "PyTorch for anything touching Hugging Face or needing research flexibility; TensorFlow when the deployment target is mobile, browser or TPU, where Lite and JS are still the most mature paths. But the dynamic-versus-static distinction that used to decide this has collapsed — TF 2 is eager by default and PyTorch 2 has <code>torch.compile</code>, so both give you the same bargain: debug eagerly, compile the hot loop. The weights are the asset; ONNX means the choice isn't permanent."</p>
-<p style="margin-top:8px"><strong>Name the four silent bugs, each with its mechanism rather than as a checklist,</strong> and have the one number: "a float32 sigmoid is exactly 1.0 from a logit of about 17, a routine value for a confident model, which is why I pass logits to <code>BCEWithLogitsLoss</code> and never form <code>1 − p</code>." The mechanism is what shows you have hit the bug rather than read about it.</p>
+<p><strong>Do not take the bait on "which is better".</strong> Answer with the deployment target and the ecosystem, and say why the old dynamic-versus-static argument no longer decides it (the comparison card above). "The weights are the asset; ONNX means the choice isn't permanent."</p>
+<p style="margin-top:8px"><strong>Name the four silent bugs, each with its mechanism rather than as a checklist.</strong> The mechanism is what shows you have hit the bug rather than read about it; Check yourself below asks for each one.</p>
 <p style="margin-top:8px"><strong>On <code>torch.compile</code>:</strong> "It traces the graph and compiles fused kernels through TorchInductor — fusing elementwise chains into single kernels and removing Python overhead from the loop, commonly 30–50% on transformer training for one line of code. The trade is a compilation pause on the first batch and recompilation whenever shapes change, so it rewards fixed shapes and padded batches."</p>
 <p style="margin-top:8px"><strong>What not to say.</strong> Never say <code>model.predict()</code> in PyTorch — it does not exist and it signals you have not written a training loop. Do not argue one framework is faster; they compile to similar kernels and the difference that matters is ecosystem.</p>
 </div>
@@ -324,4 +331,32 @@ for z in (16.0, 17.0, 30.0):
 #                 retains activations for a backward pass that never happens.</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A model ends in <code>nn.Sigmoid()</code> and trains with <code>nn.BCELoss()</code>. No error, no <code>nan</code>, but the examples it is most confidently wrong about never improve. Why?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">From a logit of about 17 the float32 sigmoid is exactly 1.0, so <code>log(1 − p)</code> would be <code>log(0)</code>. <code>nn.BCELoss</code> clamps the log at −100 and reports a finite 100, but the gradient through the saturated sigmoid is 0, so those rows stop teaching the model. Remove the sigmoid layer, output raw logits and use <code>BCEWithLogitsLoss</code>, which never forms <code>1 − p</code>.</div></details></li>
+<li><div class="qa-q">A training loop calls <code>loss.backward()</code> and <code>optimizer.step()</code> but never <code>optimizer.zero_grad()</code>. The loss oscillates; a colleague halves the learning rate and it looks better. Is it fixed?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No, it is hidden. PyTorch adds each <code>backward()</code> into <code>.grad</code>, so after <em>k</em> batches the step uses the sum of <em>k</em> gradients and keeps growing. A smaller learning rate only delays the divergence. Call <code>zero_grad()</code> before every <code>backward()</code>; accumulating on purpose over micro-batches is the one case where you skip it, and then you zero after each step.</div></details></li>
+<li><div class="qa-q">Batch scoring offline looks fine, but in serving the same applicant gets a slightly different score depending on which other requests share the batch. What was forgotten?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body"><code>model.eval()</code>. In training mode BatchNorm normalises with the current batch's statistics, so a prediction depends on its neighbours, and Dropout keeps zeroing activations at random. <code>eval()</code> switches BatchNorm to its running statistics and turns dropout off. Then remember <code>model.train()</code> at the top of the next epoch, or you train on with dropout off and BatchNorm frozen.</div></details></li>
+<li><div class="qa-q">A model trained fine, but the validation pass runs out of GPU memory. The validation code calls <code>model.eval()</code>. What is missing?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body"><code>torch.no_grad()</code> (or <code>torch.inference_mode()</code>). <code>eval()</code> changes layer behaviour, not autograd: without a no-grad context the pass still records a graph and keeps every activation for a backward that never comes. It is a memory bug, not a correctness one, which is why the numbers looked right until memory ran out.</div></details></li>
+<li><div class="qa-q">A <code>print()</code> inside a <code>@tf.function</code> fires on the first call and never again, and a Python counter there stops increasing. A colleague concludes the function is no longer being called. Is that right?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. Inside a compiled function, ordinary Python runs only while the function is being traced; later calls run the compiled graph, which contains no Python side effects. Use <code>tf.print()</code> for output inside the graph, keep state in tensors, and debug eagerly before compiling.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-frameworks"><div class="rel-h" id="rel-frameworks">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#nnflow"></a><span class="rel-why">the whole training loop on one map: forward, loss, backward, step</span></li>
+<li><a class="rel-link" href="#backprop"></a><span class="rel-why">the gradient-norm arithmetic behind a forgotten zero_grad()</span></li>
+<li><a class="rel-link" href="#loss"></a><span class="rel-why">why every loss should take logits rather than probabilities</span></li>
+<li><a class="rel-link" href="#nnreg"></a><span class="rel-why">why BatchNorm and dropout behave differently in train and eval mode</span></li>
+<li><a class="rel-link" href="#coding"></a><span class="rel-why">the rest of the coding round: pandas, SQL windows and complexity</span></li>
+</ul></aside>
 </section>

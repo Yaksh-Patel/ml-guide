@@ -1,6 +1,13 @@
 <section class="section" id="sec-calibration">
 <div class="sec-title">Calibration</div>
 <div class="sec-desc">Does a score of 0.8 actually mean 80%? A good AUC cannot tell you, because AUC only checks the order of the scores. Calibration is the property that matters the moment a probability is multiplied by money: how to see it (the reliability curve), score it (Brier, log loss), and repair it (Platt, isotonic, temperature, and undoing a resampled base rate) without disturbing the ranking.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Calibrated means that of the rows scored 0.30, about 30% turn out positive. It is separate from ranking: AUC sees only the order of the scores.</li>
+<li>See it on a reliability curve, score it with Brier or log loss, fix it with Platt, isotonic or temperature scaling on held-out data.</li>
+<li>Needed whenever a probability is multiplied by money. Forests are under-confident at the extremes; resampling and class weights shift the base rate.</li>
+<li>The trap: a model trained on 1% fraud oversampled to 50% says "90%" for what is really an 8% risk.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Calibration: is the number honest</div>
 <div class="card-body">A model is calibrated if, among all rows it scores 0.30, roughly 30% actually turn out positive. That is a completely separate property from ranking — <strong>a model can order every case perfectly and still be systematically wrong about probability.</strong></div>
@@ -112,9 +119,7 @@ for name, p in [(&#x27;weighted&#x27;, p_w), (&#x27;odds / w&#x27;, p_fix), (&#x
 
 <div class="card cr"><div class="card-title">Mistakes that reach production</div>
 <ul class="bul">
-<li><strong>Assuming a good AUC implies usable probabilities.</strong> They are different properties. Check the reliability curve before any expected-value calculation</li>
 <li><strong>Calibrating on training predictions.</strong> The calibrator learns to correct scores the model has memorised and generalises nothing</li>
-<li><strong>Resampling and then trusting the probabilities.</strong> Undo the weight on the odds or refit a calibrator, as above, before the score is used as a probability</li>
 <li><strong>Resampling the calibration split.</strong> The calibrator then learns the training world's base rate and faithfully reproduces the error it was there to remove</li>
 <li><strong>Isotonic on a few hundred rows.</strong> It fits a free step function and will memorise the calibration set; below roughly 1,000 rows use Platt</li>
 </ul></div>
@@ -128,7 +133,7 @@ for name, p in [(&#x27;weighted&#x27;, p_w), (&#x27;odds / w&#x27;, p_fix), (&#x
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Separate the two properties immediately.</strong> "AUC measures order; calibration measures whether 0.3 means 30%. Any monotonic rescaling leaves AUC unchanged and breaks calibration, so one says nothing about the other." That answers most calibration questions before they are fully asked.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Your random forest has great AUC but the business says the probabilities are wrong." — Diagnose with a reliability curve, fix with isotonic or Platt on held-out data, and ask whether anyone resampled or class-weighted the training set; if so, the calibration split must be at the real prevalence. Mention that forests are systematically under-confident at the extremes because they average votes.</p>
+<p><strong>Expect</strong> "your random forest has great AUC but the business says the probabilities are wrong" — the full answer is the first question in Check yourself below. Asking whether anyone resampled the training set is the part most candidates miss.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -158,4 +163,32 @@ for label, p in [(&#x27;raw&#x27;, p_raw), (&#x27;isotonic&#x27;, p_cal)]:
     prob_true, prob_pred = calibration_curve(yte, p, n_bins=10)
     print(label, &#x27;  &#x27;.join(f&quot;{pp:.2f}-&gt;{pt:.2f}&quot; for pp, pt in zip(prob_pred, prob_true)))</code></pre>
 <div class="card-body" style="margin-top:10px">Squaring keeps AUC at 0.9261 and worsens Brier to 0.0419; isotonic costs 0.0011 of AUC (it ties some scores) and improves Brier to 0.0358. The raw bins show the forest under-confident in its upper half, as vote averaging predicts: rows scored 0.65 are positive 80% of the time, rows scored 0.76 are 88%. After isotonic six of the eight bins sit within 0.04 of the diagonal; the worst is 0.82 → 0.90.</div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">Your random forest has a great AUC, but the business says its probabilities are wrong. How do you diagnose and fix it?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Plot a reliability curve on held-out data. A forest averages votes, so it is under-confident in its upper range: in the code above, rows scored 0.65 are positive 80% of the time. Fit isotonic (or Platt, with little data) on a split the forest never trained on, and ask whether anyone resampled or class-weighted the training set; the calibration split must carry the real prevalence. The ranking, and so the AUC, barely moves.</div></details></li>
+<li><div class="qa-q">A fraud model was trained with the 1% fraud rate oversampled to 50%. It scores a transaction at 0.90. What is the real risk?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">About 8%. Convert to odds (0.90 is odds of 9), multiply by the ratio of real to training odds, (0.01/0.99)/(0.5/0.5) ≈ 0.0101, to get odds of 0.091, which is a probability of 0.083. Ranking survived the resampling; the probabilities did not.</div></details></li>
+<li><div class="qa-q">A colleague calibrates a model by fitting isotonic regression on the model's predictions for its own training rows. Why will it fail on new data?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">On training rows the model has memorised the answers, so its scores there are far more extreme and more often right than on new rows. The calibrator learns to correct those memorised scores, which is not the distortion new data will show. Fit it on a held-out split, or let <code>CalibratedClassifierCV</code> cross-fit.</div></details></li>
+<li><div class="qa-q">You have 300 held-out rows to calibrate with. Isotonic or Platt?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Platt. Isotonic fits a free monotonic step function and will memorise a few hundred rows; it needs roughly 1,000 or more. Platt fits only two parameters of a sigmoid, so it is stable on little data, at the cost of assuming the distortion is roughly sigmoidal.</div></details></li>
+<li><div class="qa-q">In production the base rate rises from 5% to 8%, and the monitored AUC has not moved. Is the model fine?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Its ranking may be fine, but its probabilities are now too low on average, and AUC cannot see that. Monitor calibration separately (mean predicted against observed rate, a reliability curve, Brier) and recalibrate on recent data when it drifts. Any pipeline that multiplies the score by an amount is mispriced until then.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-calibration"><div class="rel-h" id="rel-calibration">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#creditrisk"></a><span class="rel-why">expected loss = PD × exposure, where a miscalibrated PD misstates the provision</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">how resampling and class weights shift the base rate the model learns</span></li>
+<li><a class="rel-link" href="#confusion"></a><span class="rel-why">AUC as a pure ranking measure, unchanged by any monotonic rescaling</span></li>
+<li><a class="rel-link" href="#rf"></a><span class="rel-why">why averaging votes leaves a forest under-confident at the extremes</span></li>
+<li><a class="rel-link" href="#explain"></a><span class="rel-why">the other question about a score: why this row got it</span></li>
+</ul></aside>
 </section>

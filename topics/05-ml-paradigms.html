@@ -1,6 +1,13 @@
 <section class="section" id="sec-mlconcepts">
 <div class="sec-title">ML Paradigms</div>
 <div class="sec-desc">Before any algorithm choice, one decision dominates everything downstream: what your data actually brings with it. Labels, no labels, labels you manufacture, or a reward that arrives late. Get the framing wrong and no amount of model tuning recovers it — you will be solving a different problem well.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>The paradigm is set by what the data brings: labels, nothing, labels manufactured from the input itself, or a reward that arrives late.</li>
+<li>Three questions choose it: what is the label and when does it arrive, how many labelled rows exist, and does an action change what happens next?</li>
+<li>Supervised is the default when labels exist; for text and images, pretrain self-supervised and fine-tune on the few labels you have.</li>
+<li>The trap: a vague label definition or a feature computed after the label event. No choice of algorithm fixes either.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Supervised — you have the answers</div>
 <div class="card-body">Every row comes with the target. The model learns a mapping f(X) → y, and success is measured against held-out answers you already trust.</div>
@@ -115,9 +122,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>When handed a vague problem, frame it out loud before proposing a model.</strong> "What is the label, and when does it become available? How many labelled examples exist? Does an action change what happens next?" Those three questions choose the paradigm, and asking them is most of the signal being measured.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "How would you build this with almost no labels?" — Pretrain self-supervised or start from a foundation model, fine-tune on what you have, and use active learning to spend the labelling budget where the model is least certain.</p>
-<p style="margin-top:8px"><strong>Also common:</strong> "When is reinforcement learning the right tool?" — When actions change future state and reward is delayed. If neither holds, say so and propose a bandit instead. Declining to over-reach reads as judgement, not ignorance.</p>
-<p style="margin-top:8px"><strong>Do not</strong> propose clustering for a problem that has a right answer.</p>
+<p><strong>Expect</strong> "how would you build this with almost no labels?" and "when is reinforcement learning the right tool?" — both are in Check yourself below. Declining to over-reach (a bandit, not RL) reads as judgement, not ignorance. <strong>Do not</strong> propose clustering for a problem that has a right answer.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -145,4 +150,32 @@ X_corrupt = np.where(mask, 0.0, X)
 
 # REINFORCEMENT — no labels, only reward for an action taken
 def reward(action, state): return 1.0 if action == np.argmax(state) else -0.1</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A hospital has 500 scans labelled by a radiologist and 500,000 unlabelled ones. Labelling more costs a specialist's time. What do you propose?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Start from a self-supervised or foundation model rather than from scratch, and fine-tune it on the 500 labels. Then use active learning: send the radiologist the scans the model is least sure about, which beats labelling many more at random. Pseudo-labelling the unlabelled pool is cheap, but it amplifies its own errors, so keep a clean, human-labelled validation set that never gets pseudo-labels.</div></details></li>
+<li><div class="qa-q">A product manager wants reinforcement learning to choose which banner to show. The click is seen within seconds, and the banner shown does not change what the user sees next. Is RL the right frame?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No, this is a contextual bandit. What makes RL hard, and worth its cost, is delayed reward (credit assignment) and actions that change future state; neither is present here. A bandit still handles exploration, is far simpler and actually converges. Reach for full RL only when today's action changes tomorrow's situation and the reward comes later.</div></details></li>
+<li><div class="qa-q">A customer clustering has an excellent silhouette score, and the marketing lead asks whether the segments are good. What do you tell them?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Silhouette only says the clusters are geometrically tidy, not that they mean anything for the business. Someone has to check the segments against the purpose they are for, and that check is the real evaluation. If the actual question has a right answer, such as who will churn, get some labels and train a supervised model instead.</div></details></li>
+<li><div class="qa-q">A fraud dataset has 0.01% positives. A balanced classifier reports 99.99% accuracy. What has it learned, and how should the problem be framed?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Almost certainly nothing: predicting "normal" for every row scores exactly 99.99%. Treat it as one-class anomaly detection (learn what normal looks like and flag departures), or as supervised with metrics that ignore the true-negative pile, such as precision and recall on the positives.</div></details></li>
+<li><div class="qa-q">The first churn model you fit scores a cross-validated AUC of 0.99. What is your first reaction?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Suspicion, not celebration. An implausibly good score is the classic sign of label leakage: a feature computed after the label event, such as activity measured after the cancellation date. Check every feature's timestamp against the label's observation window before believing the number.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-mlconcepts"><div class="rel-h" id="rel-mlconcepts">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#metrics"></a><span class="rel-why">ranking metrics such as NDCG, and why accuracy fails on rare positives</span></li>
+<li><a class="rel-link" href="#bert"></a><span class="rel-why">masked language modelling, self-supervision at scale</span></li>
+<li><a class="rel-link" href="#llm"></a><span class="rel-why">next-token pretraining, and RLHF as reinforcement learning in practice</span></li>
+<li><a class="rel-link" href="#multimodal"></a><span class="rel-why">contrastive learning with CLIP, where the negatives come free from the batch</span></li>
+<li><a class="rel-link" href="#systemdesign"></a><span class="rel-why">a ranking system built end to end, with three paradigms in one recommender</span></li>
+</ul></aside>
 </section>

@@ -2,6 +2,14 @@
 <div class="sec-title">Causal Inference &amp; Uplift</div>
 <div class="sec-desc">Every other topic in this atlas answers <em>what will happen</em>. This one answers <em>what would happen if I changed something</em>, and they are different questions with different mathematics. A churn model that reads login frequency will be excellent at ranking who leaves and will tell you nothing about whether making people log in more keeps them — because it learned the correlation, and you are proposing to break it. The gap between $P(Y \mid X)$ and $P(Y \mid do(X))$ is where product decisions live. A randomised experiment closes it for free; this topic is about closing it when you cannot run one, with an explicit, defensible assumption about the counterfactual you never got to see (difference-in-differences, instruments, discontinuities, synthetic controls), the collider trap that adding controls can spring, and uplift modelling, which asks not whether a treatment works on average but for whom.</div>
 
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Estimating what would happen if you intervened, $P(Y \mid do(X))$, rather than what you expect after merely observing, $P(Y \mid X)$.</li>
+<li>Each unit shows only one potential outcome, so every method is an assumption about the missing one: randomisation, parallel trends, exclusion, no sorting.</li>
+<li>Randomise when you can; otherwise use DiD, IV, RDD or synthetic control, and uplift models to target the people the treatment actually changes.</li>
+<li>The trap: "control for more". Conditioning on a collider invents correlations, and unadjusted confounding can flip an effect's sign.</li>
+</ul></div>
+
 <!-- Causation vs correlation -->
 <div class="g2">
 <div class="card cb"><div class="card-title">Seeing is not doing</div>
@@ -240,7 +248,7 @@ print(refute)</pre>
   <li><strong>Controlling for a collider or a post-treatment variable.</strong> Adding controls can create bias as easily as remove it, and selecting the sample on an outcome does the same thing invisibly</li>
   <li><strong>Observational uplift without propensity adjustment.</strong> Self-selected treatment means treated and untreated differ systematically; the "uplift" is selection</li>
   <li><strong>Quoting a quasi-experimental estimate as if it were an experiment.</strong> DiD, IV and RDD each buy an answer with an assumption. State it, test what can be tested, and report how much it would have to be violated to change the decision</li>
-  <li><strong>Targeting a campaign with a propensity model and calling it personalisation.</strong> It ranks the wrong quantity; on the worked example above it turns a profit into a loss</li>
+  <li><strong>Targeting a campaign with a propensity model and calling it personalisation.</strong> It ranks the wrong quantity: who will convert, not who converts because you made contact</li>
 </ul></div>
 
 <!-- Used at top companies -->
@@ -253,9 +261,8 @@ print(refute)</pre>
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Open on seeing versus doing.</strong> "Correlation is $P(Y \mid X)$ — what I expect having observed X. Causation is $P(Y \mid do(X))$ — what I expect having set X. They differ when a confounder drives both, when the arrow runs the other way, or when I am selecting on the outcome. Randomisation makes them equal because assignment is independent of everything, measured or not, and every observational method is a different argument for why they are equal <em>conditional on something</em>."</p>
-<p style="margin-top:8px"><strong>Have the uplift answer ready, because it separates candidates.</strong> "A propensity model ranks who will convert; an uplift model ranks who converts <em>because</em> of the treatment. Targeting by propensity spends the budget on people who would have converted anyway, and it cannot see the segment you actively harm by contacting. On a realistic segment mix, targeting the top 30% by uplift earns money while targeting the top 30% by propensity loses it — and treating the right third beats treating everyone on incremental conversions, because the do-not-disturb group has a negative effect."</p>
-<p style="margin-top:8px"><strong>What not to say.</strong> Never call a quasi-experimental estimate causal without naming its assumption — parallel trends for DiD, exclusion for IV, no sorting for RDD — and note that IV gives a LATE on compliers, not the ATE. Do not offer "control for more variables" as the fix for confounding: colliders exist, and the admissions example above shows conditioning on one manufacturing a strong correlation between two independent variables.</p>
+<p><strong>Open on seeing versus doing.</strong> "Correlation is $P(Y \mid X)$ — what I expect having observed X. Causation is $P(Y \mid do(X))$ — what I expect having set X. Randomisation makes them equal because assignment is independent of everything, measured or not, and every observational method is a different argument for why they are equal <em>conditional on something</em>."</p>
+<p><strong>Expect</strong> "why does the naive comparison have the wrong sign?", "why not just add controls?", "why target by uplift rather than propensity?", "how do you defend parallel trends?" and "what does RDD actually estimate?" — all in Check yourself below. <strong>Do not call</strong> a quasi-experimental estimate causal without naming its assumption, and do not report an IV estimate as the ATE: it is a LATE on the compliers.</p>
 </div>
 
 <div class="anim-wrap"><div class="anim-title">A confounder pointing at both treatment and outcome</div>
@@ -315,4 +322,32 @@ print(&quot;adjusted (regression)&quot;, round(smf.ols(&#x27;y ~ t + sev&#x27;, 
 
 # When randomisation was impossible, difference-in-differences:
 #   effect = (treat_after - treat_before) - (control_after - control_before)</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">In the code card, treated patients end up worse than untreated ones: the naive difference is −1.13. A colleague concludes the treatment is harmful. What is going on?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Confounding by severity: sicker patients are more likely to be treated, and severity also worsens the outcome, so the naive comparison mostly measures who got treated. Adjusting for severity recovers about +2.0, the true effect. Confounding does not just weaken an effect; here it reverses its sign.</div></details></li>
+<li><div class="qa-q">An analyst finds that among your customers, heavy feature use goes with lower satisfaction, and proposes adding more controls to firm it up. What would you check first?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Whether being a customer is a collider. If both feature use and satisfaction affect who becomes or stays a customer, looking only at customers conditions on it and can manufacture the correlation: in the admissions example, independent talent and luck go from r = −0.001 to r = −0.688 among those admitted. More controls can make this worse; draw the DAG and choose controls by the backdoor criterion, never post-treatment variables.</div></details></li>
+<li><div class="qa-q">With a budget to contact 30% of 100,000 customers, why does targeting the top 30% by propensity lose money while the top 30% by uplift makes it, and how can contacting 30% give more incremental conversions than contacting everyone?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Propensity ranks who will convert, so it fills the slots with sure things who would have converted anyway: in the worked example that is −£108,432, against +£61,932 by uplift. Treating everyone also reaches the do-not-disturb segment, whose conversion drops when contacted, destroying about 1,250 conversions; that is why the right third (5,298 incremental) beats everyone (4,036). The treatment effect changes sign across people, and an average hides it.</div></details></li>
+<li><div class="qa-q">You run a DiD on a city-level launch. The event study shows significant "effects" in the periods <em>before</em> launch. What does that tell you?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Parallel trends is already failing: the groups were diverging before treatment, so the control's change is not a credible stand-in for the treated group's counterfactual. Clean pre-trends would have been necessary but not sufficient, since the assumption is about a period you cannot observe. Consider synthetic control or a better-matched control, and cluster standard errors by unit either way.</div></details></li>
+<li><div class="qa-q">A scholarship goes to every student scoring above 80. Which method fits, what does it estimate, and what could break it?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Regression discontinuity: students just above and just below 80 are close to randomly assigned, so comparing them is nearly a local experiment. It identifies the effect <em>at the threshold</em> only, not for students scoring 50 or 95. It breaks if students can sort around the cutoff, such as through retakes or lenient regrading near 80, so check the density of scores for a pile-up just above it.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-causal"><div class="rel-h" id="rel-causal">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#abtest"></a><span class="rel-why">designing, powering and reading the randomised experiment every method here approximates</span></li>
+<li><a class="rel-link" href="#linlog"></a><span class="rel-why">the regression behind adjustment and the DiD interaction term</span></li>
+<li><a class="rel-link" href="#rf"></a><span class="rel-why">the forest that causal forests adapt to estimate heterogeneous effects</span></li>
+<li><a class="rel-link" href="#creditrisk"></a><span class="rel-why">reject inference, a selection bias where outcomes exist only for approved applicants</span></li>
+<li><a class="rel-link" href="#prob"></a><span class="rel-why">conditional probability, the observing half of seeing versus doing</span></li>
+</ul></aside>
 </section>

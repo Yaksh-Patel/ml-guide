@@ -1,6 +1,13 @@
 <section class="section" id="sec-explain">
 <div class="sec-title">Explainability</div>
 <div class="sec-desc">Two questions that sound alike: which features does the model lean on overall (global), and why did it score this one row the way it did (local). This topic covers the three kinds of feature importance and the trap in each, SHAP and its additivity guarantee, LIME, partial dependence and ICE curves, and the thing none of them can tell you: what causes the outcome.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Two different questions: which features the model leans on overall (global), and why it scored one particular row the way it did (local).</li>
+<li>SHAP's guarantee is additivity: $\hat{f}(x) = \phi_0 + \sum_j \phi_j$, so one row's attributions add up exactly to its prediction.</li>
+<li>Rank features with held-out permutation importance or SHAP, use TreeSHAP for tree models, and read effect shapes from partial dependence plus ICE curves.</li>
+<li>The trap: impurity importance ranks a random id near the top, correlated features hide each other, and no attribution says what causes the outcome.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Global or local: name the question first</div>
 <div class="card-body">A global explanation describes the model as a whole: which features it relies on and what shape each effect takes. A local explanation describes one prediction: why this applicant scored 0.54 and not 0.30. Much of the confusion in this area comes from answering one question with a tool built for the other. An importance ranking says nothing about a given row, and one row's attributions say nothing about the population.</div>
@@ -74,8 +81,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>On SHAP:</strong> lead with additivity — contributions sum to the prediction — then state the limit unprompted: it explains the model, not causality. Volunteering the limitation is what distinguishes a practitioner from someone who has read the README.</p>
-<p style="margin-top:8px"><strong>Do not quote</strong> <code>feature_importances_</code> as evidence without noting its cardinality bias.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Two features you know matter both show near-zero permutation importance." — They are probably correlated, so the model reads one while the other is shuffled. Permute them as a group, or read grouped SHAP values.</p>
+<p style="margin-top:8px"><strong>Expect</strong> "two features you know matter both show near-zero permutation importance" and "why SHAP rather than LIME?" — both are in Check yourself below. <strong>Do not quote</strong> <code>feature_importances_</code> as evidence without noting its cardinality bias.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -113,4 +119,31 @@ print(f&quot;base {base:.3f} + sum(phi) {phi[0].sum():.3f} = {base + phi[0].sum(
 # row_id: impurity 0.353, second of six, above four real features.
 # Held-out permutation +0.006 and mean|SHAP| 0.036: last on both.
 </code></pre></div>
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">In a random forest's <code>feature_importances_</code>, a random unique-per-row id ranks second of six, with 0.353 of the total. Why, and what should you report instead?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Impurity importance is computed on the training data and rewards opportunity: a unique id offers a threshold between every pair of rows, so fully grown trees use it to memorise individual rows and collect gain for it. Report permutation importance on held-out data, or mean |SHAP|. In the code above, held-out permutation gives the id +0.006 and mean |SHAP| gives it 0.036, last on both.</div></details></li>
+<li><div class="qa-q">Two features you know matter both show near-zero permutation importance. Is the method broken?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No, they are probably strongly correlated. Shuffle one and the model reads the other, so the score barely moves; shuffle the other and the same thing happens. Permutation answers "could the model manage without this column, given the rest". Permute correlated features together as a group, or read grouped SHAP values.</div></details></li>
+<li><div class="qa-q">A regulator wants the reasons on a decline letter to provably account for the applicant's score. Why SHAP rather than LIME?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">SHAP is additive: the base value plus the row's attributions equals the prediction exactly. In the code above, 0.465 + 0.075 = 0.540, which is what <code>predict_proba</code> returns. LIME has no such guarantee, and its random perturbation sample means a re-run can give a different explanation. For tree models TreeSHAP is also exact and reproducible.</div></details></li>
+<li><div class="qa-q">Utilisation has the largest SHAP value for a customer, so a product manager wants to tell them "lower your utilisation and your risk will drop". What is wrong?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">SHAP explains how the model produced its score, not what causes default. A large φ means the model leans on utilisation, possibly as a proxy for something correlated with it, so changing utilisation need not change the real risk. Advice about what to change is a counterfactual or causal question, not an attribution.</div></details></li>
+<li><div class="qa-q">A feature has high mean |SHAP|, but its partial-dependence curve is flat. Which do you believe?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Probably both. The partial-dependence curve is the average of the per-row ICE curves, so a feature that pushes one subgroup up and another down can average out to a flat line, while mean |SHAP| uses absolute values and does not cancel. Plot the ICE curves: if they fan out in opposite directions, the feature matters through an interaction.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-explain"><div class="rel-h" id="rel-explain">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#dtree"></a><span class="rel-why">counting split thresholds, and why a unique id can isolate any row</span></li>
+<li><a class="rel-link" href="#rf"></a><span class="rel-why">where impurity importance comes from, and the forest code that ranks by permutation instead</span></li>
+<li><a class="rel-link" href="#responsibleai"></a><span class="rel-why">why a clear explanation is not fairness, and counterfactuals as recourse</span></li>
+<li><a class="rel-link" href="#causal"></a><span class="rel-why">the question attributions cannot answer: what happens if you change a feature</span></li>
+<li><a class="rel-link" href="#featureeng"></a><span class="rel-why">leaks, which a clean SHAP plot will explain beautifully</span></li>
+</ul></aside>
 </section>

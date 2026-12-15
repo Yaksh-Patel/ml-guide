@@ -912,7 +912,7 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
 
 .formula, .math-formula, .formula-block { max-width: 100%; }
 
-.card-body, .box p, .box li { overflow-wrap: anywhere; }
+.card-body, .box p, .box li, ul.bul li, ol.num li { overflow-wrap: anywhere; }
 /* Not `anywhere` in tables: it lowers each column's minimum width, so narrow
    screens split words letter by letter. Tables scroll sideways instead. */
 .tbl td { overflow-wrap: break-word; }
@@ -1295,26 +1295,202 @@ body.flow-open { overflow: hidden; }
 }
 
 /* ─── 5b. Topic page frame (PLAN-v2 chunk 8; markup contract in assets/js/frame.js) ───
-   Owned by chunk 8 in wave 3. Read first (generated), In 30 seconds, Check
-   yourself, Related. Group colour comes from --grp (§1) on .main / [data-group]. */
-.read-first { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 14px 0 0; }
-.rf-label { font-family: var(--font-mono); font-size: var(--fs-label); text-transform: uppercase; letter-spacing: .06em; color: var(--text3); }
-.rf-chip { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-meta); color: var(--text2); text-decoration: none; }
-.rf-chip.rf-read { color: var(--text3); }
-.tldr { margin: 20px 0 0; }
-.tldr-h { font-family: var(--font-mono); font-size: var(--fs-label); text-transform: uppercase; letter-spacing: .06em; color: var(--grp, var(--accent)); }
-.card.check { }
-.qa { }
-.qa-q { }
-details.qa-a > summary { cursor: pointer; }
-.qa-body { }
-.related { margin: 32px 0 0; }
-.rel-h { font-family: var(--font-mono); font-size: var(--fs-label); text-transform: uppercase; letter-spacing: .06em; color: var(--text3); }
-.rel-list { list-style: none; margin: 8px 0 0; padding: 0; }
-.rel-link { }
-.rel-link.rel-read { }
-.rel-link.rel-map { }
-.rel-why { color: var(--text2); }
+   Read first (generated), In 30 seconds, Check yourself, Related. All of it
+   follows the topic's group colour (--grp, §1); a chip or a Related row takes
+   the colour of the page it links to (data-group). --grp-ink is the group
+   colour stepped toward the text colour so small text on a tint stays
+   >= 4.5:1 in both themes (the same mix as .box .bl). */
+#topic-container > .section:not(#sec-home) { --grp-ink: color-mix(in srgb, var(--grp) 80%, var(--text)); }
+.read-first, .related, .rel-list > li { --grp-ink: color-mix(in srgb, var(--grp) 80%, var(--text)); }
+
+/* The description sits close above the frame; the first section after the
+   tldr panel needs no rule (the panel already separates it). */
+#topic-container > .section:not(#sec-home) > .sec-desc:has(+ :is(.read-first, .tldr)) { margin-bottom: 0; }
+#topic-container > .section:not(#sec-home) > .tldr + .card { margin-top: 52px; }
+#topic-container > .section:not(#sec-home) > .tldr + .card::before { display: none; }
+#topic-container > .section:not(#sec-home) > .tldr + .card-title { margin-top: 52px; padding-top: 0; border-top: 0; }
+#topic-container > .section:not(#sec-home) > .read-first:not(:has(+ .tldr)) { margin-bottom: 44px; }
+#topic-container > .section:not(#sec-home) > .read-first + .card { margin-top: 0; }
+#topic-container > .section:not(#sec-home) > .read-first + .card::before { display: none; }
+#topic-container > .section:not(#sec-home) > .read-first + .card-title { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* Read first: one pill per prerequisite, in its own group's colour. */
+.read-first { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 18px 0 0; }
+.rf-label {
+  margin-right: 4px; font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 500;
+  text-transform: uppercase; letter-spacing: .08em; color: var(--text3);
+}
+.rf-chip {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 30px;
+  padding: 4px 12px 4px 10px; border: 1px solid var(--grp-bd); border-radius: 999px;
+  background: var(--surface); color: var(--text); text-decoration: none;
+  font-size: var(--fs-caption); font-weight: 500; line-height: 1.3;
+  transition: background .18s var(--ease), border-color .18s var(--ease), transform .18s var(--ease), color .18s var(--ease);
+}
+.rf-chip:hover { color: var(--text); background: var(--grp-bg); border-color: var(--grp); transform: translateY(-1px); }
+.rf-chip:active { transform: translateY(0) scale(.98); }
+.rf-num { font-family: var(--font-mono); font-size: var(--fs-label); color: var(--grp-ink); font-variant-numeric: tabular-nums; }
+.rf-tick, .rel-tick { display: none; width: 13px; height: 13px; color: var(--grp-ink); }
+.rf-chip.rf-read { color: var(--text2); background: var(--grp-bg); }
+.rf-chip.rf-read .rf-tick { display: block; }
+
+/* In 30 seconds: a quiet panel under the description. The group colour
+   runs along the top edge and marks each bullet. */
+.tldr {
+  position: relative; overflow: hidden;
+  margin: 24px 0 0; padding: 18px 22px 18px 20px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--panel-hi);
+}
+.tldr::before {
+  content: ''; position: absolute; inset: 0 0 auto 0; height: 2px;
+  background: linear-gradient(90deg, var(--grp), color-mix(in srgb, var(--grp) 0%, transparent) 85%);
+  transform-origin: left;
+}
+.tldr-h {
+  display: flex; align-items: center; gap: 7px;
+  font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 500;
+  text-transform: uppercase; letter-spacing: .08em; color: var(--grp-ink);
+}
+.tldr-h::before {
+  content: ''; flex: none; width: 14px; height: 14px; background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><line x1='10' x2='14' y1='2' y2='2'/><line x1='12' x2='15' y1='14' y2='11'/><circle cx='12' cy='14' r='8'/></svg>");
+}
+.tldr ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 9px; }
+.tldr li { position: relative; padding-left: 20px; font-size: 15.5px; line-height: 1.6; color: var(--text); overflow-wrap: anywhere; }
+.tldr li::before {
+  content: ''; position: absolute; left: 3px; top: .66em; width: 6px; height: 6px;
+  border-radius: 1.5px; background: var(--grp); transform: rotate(45deg);
+}
+.tldr li strong { font-weight: 600; }
+
+/* Check yourself: a top-level card, so it is a numbered open section with a
+   TOC entry. Each question is a light panel; the answer is a native
+   <details> whose summary is a pill in the group colour. */
+.card.check .qa { list-style: none; padding: 0; counter-reset: qa; display: grid; gap: 12px; }
+#topic-container > .section:not(#sec-home) > .card.check > .qa > li { font-size: 16px; }
+.qa > li {
+  counter-increment: qa; position: relative;
+  padding: 16px 18px 16px 54px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--panel-hi);
+  transition: border-color .2s var(--ease), background .2s var(--ease);
+}
+.qa > li::before {
+  content: 'Q' counter(qa); position: absolute; left: 18px; top: 19px;
+  font-family: var(--font-mono); font-size: var(--fs-meta); font-weight: 500; color: var(--grp-ink);
+  font-variant-numeric: tabular-nums;
+}
+.qa > li:has(> details[open]) { border-color: var(--grp-bd); }
+.qa-q { font-size: 16px; font-weight: 500; line-height: 1.6; color: var(--text); overflow-wrap: anywhere; }
+details.qa-a { margin-top: 10px; }
+details.qa-a > summary {
+  display: inline-flex; align-items: center; gap: 6px; list-style: none;
+  padding: 4px 12px 4px 8px; border: 1px solid var(--grp-bd); border-radius: 999px;
+  font-size: var(--fs-caption); font-weight: 600; line-height: 1.4; color: var(--grp-ink);
+  cursor: pointer; user-select: none;
+  transition: background .18s var(--ease), border-color .18s var(--ease);
+}
+details.qa-a > summary::-webkit-details-marker { display: none; }
+details.qa-a > summary::before {
+  content: ''; flex: none; width: 14px; height: 14px; background: currentColor;
+  -webkit-mask: var(--chev) center / contain no-repeat; mask: var(--chev) center / contain no-repeat;
+  --chev: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='m9 18 6-6-6-6'/></svg>");
+  transition: transform .22s var(--ease);
+}
+details.qa-a > summary:hover { background: var(--grp-bg); border-color: var(--grp); }
+details.qa-a > summary:focus-visible { outline: 2px solid var(--grp); outline-offset: 2px; }
+details.qa-a[open] > summary { background: var(--grp-bg); }
+details.qa-a[open] > summary::before { transform: rotate(90deg); }
+.qa-body {
+  margin-top: 12px; padding: 2px 0 2px 14px; border-left: 2px solid var(--grp);
+  font-size: 15.5px; line-height: 1.7; color: var(--text); overflow-wrap: anywhere;
+}
+.qa-body p + p, .qa-body > * + * { margin-top: .6em; }
+.qa-body .katex-display { margin: .5em 0; }
+.qa-all {
+  display: block; background: none; border: 0; padding: 4px 2px;
+  font: inherit; font-size: var(--fs-caption); color: var(--text2);
+  text-decoration: underline; text-decoration-color: var(--border2); text-underline-offset: 3px;
+  cursor: pointer; transition: color .16s var(--ease);
+}
+.qa-all:hover { color: var(--text); text-decoration-color: currentColor; }
+#topic-container > .section:not(#sec-home) > .card.check > .qa-all { margin-top: 10px !important; }
+
+/* Related: a grid of link cards, each in the colour of the page it opens.
+   The whole card is the link (the anchor's ::after covers it). */
+.related { margin: 56px 0 0; }
+.rel-h {
+  display: flex; align-items: center; gap: 12px;
+  font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 500;
+  text-transform: uppercase; letter-spacing: .08em; color: var(--text3);
+}
+.rel-h::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
+.rel-list {
+  list-style: none; margin: 14px 0 0; padding: 0;
+  display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+.rel-list > li {
+  position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0;
+  padding: 13px 16px 13px 18px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--panel-hi); overflow: hidden;
+  transition: border-color .18s var(--ease), transform .18s var(--ease), box-shadow .18s var(--ease);
+}
+.rel-list > li::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--grp); transform: scaleY(.38); opacity: .7;
+  transition: transform .22s var(--ease), opacity .22s var(--ease);
+}
+.rel-list > li:hover { border-color: var(--grp-bd); transform: translateY(-2px); box-shadow: 0 8px 22px var(--shadow); }
+.rel-list > li:hover::before, .rel-list > li:focus-within::before { transform: scaleY(1); opacity: 1; }
+.rel-list > li:has(.rel-link:focus-visible) { outline: 2px solid var(--grp); outline-offset: 2px; }
+.rel-link {
+  display: flex; align-items: baseline; gap: 8px; min-width: 0;
+  font-family: var(--font-display); font-size: 15px; font-weight: 600; letter-spacing: -.01em; line-height: 1.35;
+  color: var(--text); text-decoration: none;
+}
+.rel-link:hover { color: var(--text); }
+.rel-link:focus-visible { outline: none; }
+.rel-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.rel-num { flex: none; font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 500; color: var(--grp-ink); font-variant-numeric: tabular-nums; }
+.rel-t { min-width: 0; }
+.rel-kind {
+  flex: none; align-self: center; padding: 0 7px; border: 1px solid var(--grp-bd); border-radius: 999px;
+  font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 500; line-height: 1.6; color: var(--grp-ink);
+}
+.rel-tick { align-self: center; margin-left: auto; }
+.rel-link.rel-read .rel-tick { display: block; }
+.rel-link.rel-map .rel-t { color: var(--text); }
+.rel-why { font-size: var(--fs-caption); line-height: 1.5; color: var(--text2); }
+
+@media (max-width: 560px) {
+  .tldr { padding: 16px 16px 16px 15px; }
+  .qa > li { padding: 14px 14px 14px 14px; }
+  .qa > li::before { position: static; display: block; margin-bottom: 4px; }
+}
+
+/* Motion: the tldr's top edge draws and its bullets settle in on arrival;
+   an answer opens smoothly where the browser can animate to auto height,
+   and fades in everywhere else. Never under reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .tldr::before { animation: tldr-edge .7s var(--ease) .1s backwards; }
+  .tldr li { animation: tldr-in .42s var(--ease) backwards; }
+  .tldr li:nth-child(1) { animation-delay: .12s; }
+  .tldr li:nth-child(2) { animation-delay: .19s; }
+  .tldr li:nth-child(3) { animation-delay: .26s; }
+  .tldr li:nth-child(n+4) { animation-delay: .33s; }
+  .read-first .rf-chip { animation: tldr-in .36s var(--ease) backwards; }
+  .card.check { interpolate-size: allow-keywords; }
+  details.qa-a::details-content {
+    block-size: 0; overflow: clip;
+    transition: block-size .3s var(--ease), content-visibility .3s allow-discrete;
+  }
+  details.qa-a[open]::details-content { block-size: auto; }
+  details.qa-a[open] > .qa-body { animation: qa-in .34s var(--ease) backwards; }
+}
+@keyframes tldr-edge { from { transform: scaleX(0); } }
+@keyframes tldr-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes qa-in { from { opacity: 0; transform: translateY(-4px); } }
 
 /* ─── 5c. Folded derivations (PLAN-v2 chunk 9; markup contract in assets/js/deep.js) ───
    Owned by chunk 9 in wave 3. <details class="deep"> inside a card. */

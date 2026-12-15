@@ -1,6 +1,13 @@
 <section class="section" id="sec-knn">
 <div class="sec-title">k-Nearest Neighbors (KNN)</div>
 <div class="sec-desc">The only algorithm here that never builds a model — it keeps the training set and answers each query by looking up who is nearby. That makes it the cleanest test of a question worth asking early: is there any local structure in this data at all? It also makes it the idea underneath every vector database, semantic search box and RAG retriever in production today.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>No training: keep the rows, and answer each query with a vote or average over its k nearest neighbours.</li>
+<li>k is the only knob: k = 1 memorises every point, k = n predicts the majority everywhere. Start near √n and cross-validate.</li>
+<li>A quick test for local structure on scaled, low-dimensional data, and the retrieval primitive under every vector database and RAG pipeline.</li>
+<li>The trap: unscaled features or hundreds of raw dimensions. The distance then measures units or noise, and no choice of k fixes that.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">There is no training. The cost did not vanish — it moved</div>
 <div class="card-body">Every other model spends time up front compressing the training set into parameters, then answers queries cheaply. KNN inverts that: <code>fit()</code> stores an array, and every prediction re-reads the entire dataset. <strong>Nothing was saved; the bill was deferred to serving time, which is the expensive place to pay it.</strong></div>
@@ -178,7 +185,6 @@
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
-<li><strong>Not scaling.</strong> The single most common KNN bug, and it never raises an error — you simply get a model built on whichever column has the widest numeric range. See the 400-million-to-one table above</li>
 <li><strong>Fitting the scaler outside cross-validation.</strong> Distance-based methods are unusually sensitive to this leak, because a shifted mean moves every neighbour relationship rather than just nudging a coefficient</li>
 <li><strong>Reporting a k = 1 training score.</strong> It is 100% accurate on training data by definition, always, on every dataset. It is not a result and it is not evidence of anything</li>
 <li><strong>Feeding in hundreds of raw features and blaming the algorithm.</strong> KNN has no mechanism for ignoring an irrelevant feature — there is no coefficient to shrink toward zero. Every junk column adds its noise directly to the distance. Reduce dimensionality first, or select features, or use a model that can down-weight them itself</li>
@@ -197,9 +203,8 @@
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Do not describe it as an outdated toy.</strong> Frame it as the retrieval primitive it has become: "raw KNN is unshippable because prediction is O(nd) — a million rows at a hundred features is 10⁸ operations per query. But the idea is everywhere: embed into a dense space and query an ANN index. That is RAG, semantic search, and recommendation candidate generation." That answer tells the interviewer you know what the last five years did with this algorithm.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why does KNN break in high dimensions?" — Give the number, not the phrase. To capture 1% of the data in 10 dimensions your neighbourhood must span 63% of every feature's range; at 100 dimensions, 96%. There is no local neighbourhood left to average over. Then add the resolution: embeddings survive high dimensionality because their intrinsic dimension is low, so the fix is a better representation, not a bigger k.</p>
-<p style="margin-top:8px"><strong>Volunteer the two things that make or break it:</strong> scaling (or the distance is decided by your units) and that KNN cannot ignore an irrelevant feature, since there is no weight to shrink. Both are the sort of detail that only comes from having used it.</p>
+<p><strong>Do not describe it as an outdated toy.</strong> Frame it as the retrieval primitive it has become: "raw KNN is unshippable because prediction is O(nd) per query. But the idea is everywhere: embed into a dense space and query an ANN index. That is RAG, semantic search, and recommendation candidate generation." That answer tells the interviewer you know what the last five years did with this algorithm.</p>
+<p style="margin-top:8px"><strong>Expect</strong> "why does KNN break in high dimensions?" (give the number, not the phrase), and <strong>volunteer</strong> scaling and the fact that KNN cannot ignore an irrelevant feature. All of it is in Check yourself below.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -228,4 +233,33 @@ for k in (1, 5, 25, 125):
 print(&quot;k=25 distance-weighted&quot;,
       cross_val_score(make_pipeline(StandardScaler(),
           KNeighborsClassifier(25, weights=&#x27;distance&#x27;)), X, y, cv=5).mean().round(4))</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">KNN works well on 5 features. A colleague adds 95 more raw columns and accuracy collapses, so they try a bigger k. Why will that not help?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">At 100 dimensions there is no local neighbourhood left: to capture 1% of uniformly spread data, the neighbourhood must span 96% of every axis, against 10% at d = 2. Every extra column also adds its noise straight to the distance, because KNN has no weight to shrink an irrelevant feature. A bigger k averages more of the same non-local points. The fix is a better representation (feature selection, PCA, a learned embedding), not a different k.</div></details></li>
+<li><div class="qa-q">A credit model uses KNN on income (in dollars) and credit utilisation (0–1) without scaling. Two applicants differ by 10,000 in income and 0.5 in utilisation. Which feature decides their distance?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Income, completely: it contributes 100,000,000 to the squared distance against 0.25 for utilisation, a factor of 400 million. You have fitted a one-feature model without noticing. Standardised (sd ≈ 40,000 and 0.25) the contributions become 0.0625 and 4.0, so the two-sd utilisation jump dominates, as it should. Fit the scaler inside a <code>Pipeline</code> so it is refit within each CV fold.</div></details></li>
+<li><div class="qa-q">A fraud dataset has 1% positives. KNN with k = 50 and a majority vote almost never flags anything. Why, and what are the fixes?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">A neighbourhood of 50 is expected to hold half a positive, so a majority vote predicts the negative class nearly everywhere. Threshold the neighbour proportion instead of taking the vote (two fraud neighbours out of 50 is already four times the base rate), use <code>weights='distance'</code> so the closest points count most, or shrink k.</div></details></li>
+<li><div class="qa-q">A team wants exact KNN on 1,000,000 rows with 100 features behind an API that must serve 1,000 requests per second. Estimate the cost and name the alternative.</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Each query scans every row: 10⁸ operations, about 0.1 s, so one core serves roughly 10 predictions per second and 1,000 QPS needs about a hundred machines. KD-trees do not help at 100 dimensions. Use an approximate index (HNSW, IVF, product quantisation), which answers in about a millisecond, and measure its recall against a brute-force scan, since no index reports the neighbours it missed.</div></details></li>
+<li><div class="qa-q">A notebook reports 100% accuracy for KNN with k = 1. What does that tell you?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Nothing, if it is a training score: each training point is its own nearest neighbour, so k = 1 is 100% on training data by definition. k = 1 is the pure-variance end of the dial, with an island around every noisy point. Report cross-validated accuracy, and tune k from around √n.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-knn"><div class="rel-h" id="rel-knn">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#vectordb"></a><span class="rel-why">how HNSW, IVF and product quantisation make nearest-neighbour search fast, and how to measure their recall</span></li>
+<li><a class="rel-link" href="#dimred"></a><span class="rel-why">the better representation that lifts the curse of dimensionality</span></li>
+<li><a class="rel-link" href="#rag"></a><span class="rel-why">the k-nearest-chunks query at the heart of every RAG pipeline</span></li>
+<li><a class="rel-link" href="#biasvar"></a><span class="rel-why">the trade that k moves along, from memorising to predicting the majority</span></li>
+<li><a class="rel-link" href="#crossval"></a><span class="rel-why">why the scaler must be fitted inside each fold</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">thresholds and weighting when the positive class is rare</span></li>
+</ul></aside>
 </section>

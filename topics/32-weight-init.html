@@ -1,6 +1,13 @@
 <section class="section" id="sec-weightinit">
 <div class="sec-title">Weight Initialization</div>
 <div class="sec-desc">A network's first forward pass happens before any learning, and its activations either hold their scale through the layers or shrink and blow up geometrically. Initialisation is the one chance to set that scale deliberately — and the formulas people memorise as Xavier and He are just the answer to "what variance keeps the signal from dying", derived in two lines.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Random weights break the symmetry between units; their variance decides whether the signal keeps its scale through the layers.</li>
+<li>$\mathrm{Var}(w) = 1/n_{\text{in}}$ preserves variance. ReLU halves it, so He uses $2/n_{\text{in}}$; Xavier uses $2/(n_{\text{in}}+n_{\text{out}})$.</li>
+<li>He for the ReLU family, Xavier for tanh and sigmoid, zeros for biases, and a pretrained checkpoint whenever one exists.</li>
+<li>The trap: Xavier with ReLU. The standard deviations differ by only √2, yet after ten layers the signal is about 1/1024 of its size.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Zeros fail for a reason worth stating precisely</div>
 <div class="card-body">Setting every weight to zero — or to any single constant — does not merely start badly. It makes learning <strong>structurally impossible</strong>, and the argument is symmetry rather than scale.</div>
@@ -116,7 +123,7 @@
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>Zeros or a constant.</strong> Symmetry never breaks; a whole layer behaves as one unit forever. Zeros are correct for <em>biases</em> only</li>
-<li><strong>Xavier with ReLU.</strong> Variance halves per layer — 1/1024 after ten. Use He, and remember the gap is only √2 per layer, which is why it is easy to dismiss</li>
+<li><strong>Xavier with ReLU.</strong> Variance halves per layer. Use He, and remember the gap is only √2 per layer, which is why it is easy to dismiss</li>
 <li><strong>Assuming normalisation makes init irrelevant.</strong> It buys robustness, not immunity, and it cannot save a run that NaNs on step one. And a layer feeding straight into a norm has its scale reset anyway; see <a href="#nnreg">Normalization &amp; Regularization for Deep Nets</a></li>
 <li><strong>Ignoring depth in a residual stack.</strong> Variance accumulates across branches; deep models scale residual output weights by 1/√(2N)</li>
 <li><strong>Reinitialising a pretrained backbone.</strong> Discards the single most valuable thing you have. Initialise the new head only</li>
@@ -135,9 +142,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Derive it rather than recite it.</strong> "Var(z) = n_in · Var(w) · Var(x), so Var(w) = 1/n_in preserves the scale. Xavier balances that against the backward pass with 2/(n_in + n_out). ReLU then zeroes half the distribution and halves the variance, so He uses 2/n_in — the factor of 2 exactly cancels the halving." Two lines, and it covers both formulas and the reason they differ.</p>
-<p style="margin-top:8px"><strong>Have the compounding number.</strong> Xavier with ReLU loses half the variance per layer, so after ten layers the signal is about 1/1024 of the input. The per-layer standard deviations differ by only √2 ≈ 1.41, which is why the mistake is easy to make and severe to keep — <strong>per-layer factors are multiplicative, so small scale errors are exponential in depth.</strong> Same arithmetic as vanishing gradients, applied forward.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why not initialise to zero?" — Answer with symmetry, not scale: identical weights give identical outputs, hence identical gradients and identical updates forever, so a 512-unit layer has the capacity of one unit. Randomness exists to break the symmetry; the variance question is separate. And biases <em>should</em> be zero.</p>
-<p style="margin-top:8px"><strong>The nuanced answer:</strong> normalisation layers have made initialisation much more forgiving, but not irrelevant — a bad init can still NaN on step one before BatchNorm stabilises anything, and deep residual stacks need 1/√(2N) branch scaling because variance accumulates across blocks. Then close on the practical point: the best initialisation available is a pretrained checkpoint, and the only thing you initialise then is the head.</p>
+<p><strong>Expect</strong> "why not initialise to zero?", "what goes wrong with Xavier and ReLU?" and "doesn't normalisation make init irrelevant?" — all three are in Check yourself below. <strong>Answer the zero question with symmetry, not scale</strong>, and close on the practical point: the best initialisation is a pretrained checkpoint. <strong>Do not claim</strong> biases need random values: zeros are correct for them.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -182,4 +187,32 @@ print(&quot;Xavier + tanh     &quot;, propagate(lambda n: np.sqrt(1/n), tanh)[:6
 # receives the same gradient, so the layer never breaks symmetry.</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A teammate initialises every weight in a 512-unit layer to 0.5, reasoning that only zero is a problem. What happens?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The same thing as with zeros, because the issue is symmetry, not the value. Identical incoming weights give identical outputs, so identical gradients and identical updates, and the units stay identical forever: the layer has the capacity of one unit. Any random draw breaks the symmetry. Biases can be zero, because the weights feeding each unit already differ.</div></details></li>
+<li><div class="qa-q">A 10-layer ReLU network is initialised with Xavier scaling, and its deep layers barely respond to the input. Why, and why is the mistake so easy to make?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">ReLU zeroes half the distribution, so with Var(w) = 1/n<sub>in</sub> each layer halves the activation variance: 0.5¹⁰ ≈ 1/1024 after ten layers. He initialisation uses 2/n<sub>in</sub>, and the factor of 2 cancels the halving exactly. The two standard deviations differ by only √2 ≈ 1.41 per layer, which looks trivial, but per-layer factors multiply, so small scale errors become exponential in depth.</div></details></li>
+<li><div class="qa-q">"We use normalisation layers, so initialisation does not matter any more." Give three reasons that is wrong.</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">First, a wildly scaled start can NaN on step one, before normalisation has stabilised anything. Second, in a deep residual stack every branch adds to the main path, so variance grows with depth unless the branch outputs are scaled by 1/√(2N); at 48 layers that is about 0.102. Third, parts outside the norm layers (embeddings, output heads, and architectures with no normalisation at all) still depend on init entirely.</div></details></li>
+<li><div class="qa-q">You are fine-tuning an ImageNet-pretrained ResNet for a new 5-class problem. What exactly do you initialise, and how?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Only the new 5-class head, with the usual scheme (He for a ReLU head, biases at zero). The backbone keeps its trained weights: a pretrained starting point beats any random scheme by a margin no formula approaches, and reinitialising it throws away the most valuable thing you have.</div></details></li>
+<li><div class="qa-q">You build a deep stack of tanh layers from PyTorch's <code>nn.Linear</code> with default settings. What should you check before training, and how?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The default is a Kaiming-uniform variant set up for leaky ReLU, not Xavier, so for tanh you should set the init explicitly. Then verify: push one batch through and print each layer's activation standard deviation. A steady decay or growth across depth shows the scaling is wrong in seconds, before any training run is wasted.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-weightinit"><div class="rel-h" id="rel-weightinit">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#backprop"></a><span class="rel-why">the same multiplicative arithmetic, applied to gradients in the backward pass</span></li>
+<li><a class="rel-link" href="#nnreg"></a><span class="rel-why">how normalisation resets scale every step, and why its γ and β now hold the leverage</span></li>
+<li><a class="rel-link" href="#activations"></a><span class="rel-why">why ReLU halves the variance, and dying units that a bad init causes</span></li>
+<li><a class="rel-link" href="#rnn"></a><span class="rel-why">why an LSTM's forget-gate bias starts at 1</span></li>
+<li><a class="rel-link" href="#transfer"></a><span class="rel-why">starting from pretrained weights and initialising only the new head</span></li>
+</ul></aside>
 </section>

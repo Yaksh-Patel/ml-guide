@@ -176,4 +176,12 @@
 <li><strong>Empty clusters</strong> are handled inside the update step, as on the map: each empty centre is moved to one of the points farthest from their current centres, and that point leaves its old cluster</li>
 </ul>
 <div class="box warn"><div class="bl">converged is not the same as found</div><p>A common misreading is that k-means stopping means it found the clustering. It found a split that its own two steps cannot improve. On these five points, the default <code>KMeans(2)</code>, one k-means++ run, reached the best split (7.458) with 643 of 1,000 random seeds; 305 stopped at 9.958 and 52 at 14.25. <code>init='random'</code> with its 10 restarts reached 7.458 with 999 of 1,000. Set <code>n_init</code> above 1 whenever the answer matters, and compare runs with different seeds before trusting any one.</p></div></div>
+
+<aside class="related" aria-labelledby="rel-kmeansflow"><div class="rel-h" id="rel-kmeansflow">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#clustering"></a><span class="rel-why">the full topic: the objective, choosing k, silhouettes, and when to use DBSCAN or a mixture instead</span></li>
+<li><a class="rel-link" href="#dimred"></a><span class="rel-why">reducing and scaling features first, since every distance on this map depends on them</span></li>
+<li><a class="rel-link" href="#knn"></a><span class="rel-why">the other distance-based method, and the same curse of dimensionality</span></li>
+<li><a class="rel-link" href="#rfflow"></a><span class="rel-why">a sibling map: a supervised algorithm drawn the same way</span></li>
+</ul></aside>
 </section>

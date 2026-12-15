@@ -1,6 +1,13 @@
 <section class="section" id="sec-vectordb">
 <div class="sec-title">Vector Databases</div>
 <div class="sec-desc">A vector database exists because exact nearest-neighbour search does not scale and you do not actually need it. Every design decision here is a position on one trade — how much recall you will give up for how much speed and memory — and the uncomfortable part is that <strong>the recall you give up is invisible unless you measure it against a brute-force baseline</strong>, which almost nobody does before shipping.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A store for embeddings that finds the nearest vectors to a query approximately, because exact search costs O(n·d) per query and does not scale.</li>
+<li>HNSW walks a layered graph in roughly log n steps; <code>ef_search</code> (or IVF's <code>nprobe</code>) is the dial between recall and latency.</li>
+<li>Pick the index from the memory budget: 1M × 768 float32 vectors are 3.07 GB, binary codes 96 MB, with reranking to recover accuracy.</li>
+<li>The trap: recall is invisible. Measure recall@k against brute force before tuning anything else, and never mix embedding models.</li>
+</ul></div>
 
 <!-- Why vector DBs -->
 <div class="card cb"><div class="card-title">Why vector databases exist</div>
@@ -9,7 +16,7 @@
   <li><strong>Dense retrieval:</strong> text/image/audio → embedding → similarity search → ranked results</li>
   <li><strong>Use cases:</strong> RAG knowledge retrieval, semantic search, deduplication, recommendation, anomaly detection, face recognition</li>
   <li><strong>Scale challenge:</strong> OpenAI text-embedding-3-large produces 3072-dim vectors; a 10M document corpus = 31B floats = 123 GB at float32</li>
-</ul><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#ragflow">RAG Pipeline, Step by Step</a>.</p></div>
+</ul>
 </div>
 
 <div class="card cg"><div class="card-title">What "approximate" actually buys</div>
@@ -237,12 +244,8 @@ index2.nprobe = 32   # probe 32 of 1024 clusters</pre>
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>How vector search works:</strong> "We embed documents and queries into a shared high-dimensional space using the same model. At query time we embed the query and run approximate nearest-neighbour search — typically HNSW — against the indexed document vectors. HNSW builds a multi-layer navigable graph and traverses it top-down in O(log n), achieving 95–99% recall at &lt;5ms for millions of vectors."</p>
-<p style="margin-top:8px"><strong>ANN vs exact search:</strong> "Brute-force exact search is O(n·d) — infeasible at scale. HNSW trades 1–5% recall for 100–1000× speedup. In practice: measure recall@10 vs a Flat index on your specific data. If recall is sufficient (usually &gt;95%), ANN is the clear choice."</p>
-<p style="margin-top:8px"><strong>Index selection guide:</strong> "Asked to scale to 100 million items, start from the memory: 100M × 768 float32 is about 307 GB before the graph, so either shard HNSW across machines or compress with IVF-PQ, then tune <code>ef_search</code> or <code>nprobe</code> until recall@10 against a brute-force sample is where you need it. In general: HNSW for &lt;50M vectors where RAM is available and recall matters. IVF+PQ for billion-scale where memory is constrained — 32× compression with ~5% recall loss. pgvector for teams already on Postgres who need &lt;10M vectors without new infra. Pinecone/Qdrant for managed production with metadata filtering."</p>
-<p style="margin-top:8px"><strong>Common follow-up — filtered search:</strong> "Filtered ANN is non-trivial — pre-filtering with HNSW on selective filters breaks graph connectivity and collapses recall. Best approach: Qdrant's payload-indexed HNSW that applies filters during graph traversal, or over-fetch with post-filtering. Always benchmark recall on your actual filter distributions."</p>
-<p style="margin-top:8px"><strong>The answer that separates people: recall is a measurement, not a setting.</strong> Every index ships with a default <code>ef_search</code> or <code>nprobe</code> below recall 1.0, and nothing reports the neighbours it missed — so a mistuned index is indistinguishable from a working one. Sample a few thousand queries, brute-force the true top-k, measure recall@k. Do it <em>before</em> tuning chunking or reranking, because those measurements mean nothing on top of unknown recall.</p>
-<p style="margin-top:8px"><strong>Have the memory numbers.</strong> A million 768-dim vectors: 3.07 GB float32, 1.54 GB float16, 768 MB int8, 96 MB binary. The production pattern worth naming is binary search plus full-precision reranking of the shortlist — 32× less search memory, most of the accuracy back. And HNSW's graph costs ~128 bytes per vector at M = 16, which is 4% overhead on 768-dim vectors and 25% on 128-dim ones, so aggressive compression makes the index structure dominate.</p>
+<p><strong>Lead with the trade.</strong> "Exact search is O(n·d) and does not scale; an ANN index such as HNSW gives up a little recall for orders of magnitude of speed, and the recall it gives up is invisible until you measure it against brute force." Then choose the index from the memory budget, not from a vendor list.</p>
+<p><strong>Expect</strong> "scale this to 100 million items", "add a tenant filter" and "cut the memory 30×" — all in Check yourself below. <strong>Do not claim</strong> an index's default settings return the true top-k.</p>
 </div>
 
 
@@ -317,4 +320,33 @@ for ef in (10, 50, 200):
 
 # Filtered search is the real-world trap: a metadata filter applied AFTER the
 # ANN search can return far fewer than k rows. Use the index&#x27;s native filter.</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">You are asked to scale semantic search to 100 million 768-dimensional embeddings. Where do you start?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">From the memory: 100M × 768 × 4 bytes is about 307 GB of float32 before any graph, which will not sit in one machine's RAM. Either shard HNSW across machines or compress with IVF+PQ (or quantise and rerank), then tune <code>ef_search</code> or <code>nprobe</code> until recall@10 against a brute-force sample of queries meets your target.</div></details></li>
+<li><div class="qa-q">Search quality is "a bit disappointing", and the team plans to experiment with chunk sizes and a reranker. What should they do first, and why?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Measure the index's recall. Every ANN index ships with a default <code>ef_search</code> or <code>nprobe</code> below recall 1.0, and nothing reports the neighbours it missed, so a mistuned index looks exactly like a working one. Sample a few thousand queries, brute-force the true top-k and compute recall@k. Any chunking or reranking result measured on top of unknown recall tells you nothing.</div></details></li>
+<li><div class="qa-q">A multi-tenant app restricts each search to one tenant holding 0.1% of the vectors. Why do both pre-filtering an HNSW graph and plain post-filtering go wrong, and what works?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Pre-filtering a selective subset leaves the HNSW graph disconnected, so traversal cannot reach many matching nodes and recall collapses. Post-filtering the global top-K usually leaves almost nothing from that tenant, so you return far fewer than k results. Use an index that applies the filter during graph traversal (Qdrant's payload index, for example), partition by tenant, or over-fetch heavily and accept the occasional shortfall.</div></details></li>
+<li><div class="qa-q">You binary-quantise 128-dimensional vectors in an HNSW index (M = 16), expecting 32× less memory. Memory falls only about 4×. Why?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The graph is not compressed. Each vector carries roughly 128 bytes of neighbour lists at M = 16. Before: 512 bytes of float32 plus 128 of graph, 640 in all. After: 16 bytes of binary code plus the same 128 of graph, 144 in all, about 4.4× smaller. The cheaper the vectors, the more the index structure dominates.</div></details></li>
+<li><div class="qa-q">After an embedding-model upgrade, new queries return near-random neighbours, yet nothing errors. What happened, and what is the fix?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Queries are now embedded by the new model and searched against vectors from the old one. Each model, even each version, has its own unrelated coordinate system, so the distances are meaningless. Re-embed the whole corpus with the new model, and enforce the model name at the API layer so this cannot happen silently again.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-vectordb"><div class="rel-h" id="rel-vectordb">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#ragflow"></a><span class="rel-why">the whole retrieval pipeline on one zoomable map, with a worked number at each step</span></li>
+<li><a class="rel-link" href="#rag"></a><span class="rel-why">chunking, hybrid search and reranking around the index</span></li>
+<li><a class="rel-link" href="#knn"></a><span class="rel-why">why exact tree indexes stop pruning above about 20 dimensions</span></li>
+<li><a class="rel-link" href="#bert"></a><span class="rel-why">the bi-encoders that produce the vectors, and cross-encoders that rerank them</span></li>
+<li><a class="rel-link" href="#tokenization"></a><span class="rel-why">where embeddings come from and why cosine is not relevance</span></li>
+<li><a class="rel-link" href="#clustering"></a><span class="rel-why">the k-means behind IVF's Voronoi cells</span></li>
+</ul></aside>
 </section>

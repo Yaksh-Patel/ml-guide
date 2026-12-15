@@ -1,6 +1,13 @@
 <section class="section" id="sec-backprop">
 <div class="sec-title">Backpropagation &amp; Training Loop</div>
 <div class="sec-desc">Backpropagation is not a formula to memorise — it is the observation that all the derivatives a network needs share almost all of their work, so you can compute every one of them in a single backward sweep instead of one pass per parameter. That reuse is the difference between a billion-parameter model being trainable and being arithmetically impossible.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>The chain rule organised as reuse: one backward sweep computes every parameter's gradient, for roughly the cost of two forward passes.</li>
+<li>Finite differences would need two forward passes per parameter, two billion for a 10⁹-parameter model. That gap is why deep learning is possible.</li>
+<li>The gradient into layer 1 is a product of one factor per layer, so with depth it vanishes or explodes unless each factor stays near 1.</li>
+<li>The trap: silent bugs. A missing <code>zero_grad()</code>, a broken graph or a forgotten <code>model.eval()</code> raises no error.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Why backprop exists: a factor of a billion</div>
 <div class="card-body">Suppose you wanted the gradient without it. The obvious approach is finite differences: nudge one parameter, run the network, see how the loss changed, repeat.</div>
@@ -12,7 +19,7 @@
 <tr><td>Backpropagation</td><td>≈ 2 forward passes, total</td><td><strong>2</strong></td></tr>
 </table>
 <div class="card-body" style="margin-top:10px"><strong>That ratio — around 10⁹ — is why deep learning is possible at all.</strong> Nothing else in the field buys a factor like it, and it comes not from an approximation but from noticing that the derivative with respect to an early weight <em>contains</em> the derivative with respect to every later one. Compute the late ones first, cache them, and reuse. Backprop is dynamic programming applied to the chain rule.</div>
-<div class="card-body" style="margin-top:8px">Finite differences do keep one job: <strong>gradient checking.</strong> When you implement a custom layer or loss, compare its analytic gradient against a finite-difference estimate on a couple of parameters. It is far too slow to train with and exactly right for confirming you got the maths correct.</div><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#nnflow">Training a Neural Net, Step by Step</a>.</p></div>
+<div class="card-body" style="margin-top:8px">Finite differences do keep one job: <strong>gradient checking.</strong> When you implement a custom layer or loss, compare its analytic gradient against a finite-difference estimate on a couple of parameters. It is far too slow to train with and exactly right for confirming you got the maths correct.</div>
 </div>
 
 <div class="anim-wrap"><div class="anim-title">Backprop: gradients flow backward layer by layer via chain rule</div>
@@ -493,8 +500,36 @@ for epoch in range(2001):
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Explain backprop as reuse, not as calculus.</strong> "Finite differences cost two forward passes per parameter — for a billion parameters that is two billion passes per step. Backprop gets all of them in one backward pass, because the derivative with respect to an early weight contains the derivative with respect to every later one. Compute late, cache, reuse — it is dynamic programming on the chain rule." That answer explains why it matters, which the formula alone does not.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "What causes vanishing gradients?" — Give the product. The gradient into layer 1 is a product of one factor per layer, so a factor of 0.8 over 50 layers is 1.4 × 10⁻⁵ while 1.2 gives 9,100 — nine orders of magnitude from a ±20% deviation. Then make the point that lands: <strong>vanishing and exploding are the same instability</strong>, and initialisation, normalisation, residuals and ReLU are all attempts to hold that factor at 1. Residuals work because they give the gradient a path that multiplies by exactly 1.</p>
-<p style="margin-top:8px"><strong>Know the practical failure modes cold</strong>, because they are what the job consists of: <code>zero_grad()</code> because PyTorch accumulates; <code>model.eval()</code> because BatchNorm and dropout switch behaviour; log <code>loss.item()</code> or you leak the graph; clip by global norm. And that memory during training scales with activations, not parameters, which is why a model can infer but not train on the same card.</p>
+<p><strong>Explain backprop as reuse, not as calculus.</strong> "Finite differences cost two forward passes per parameter. Backprop gets every derivative in one backward pass, because the derivative with respect to an early weight contains the derivative with respect to every later one. Compute late, cache, reuse — it is dynamic programming on the chain rule." That answer explains why it matters, which the formula alone does not.</p>
+<p><strong>Expect</strong> "what causes vanishing gradients?", a missing <code>zero_grad()</code>, and "why can this model infer but not train on the same GPU?" — all three are in Check yourself below. <strong>Make the point that lands:</strong> vanishing and exploding are the same instability. <strong>Do not claim</strong> finite differences are useless: they are how you check a hand-written gradient.</p>
 </div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">Two 50-layer networks: in one, each layer scales the backward gradient by about 0.9; in the other, by about 1.2. What do you see in training, and what do the standard fixes have in common?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The gradient into layer 1 is a product of the 50 factors. At 0.9 it is 0.9⁵⁰ ≈ 5.2 × 10⁻³, so the early layers learn about 200× slower than the late ones. At 1.2 it is about 9,100, and the loss goes to NaN within a few steps. That is one instability, not two: He/Xavier initialisation, normalisation layers, ReLU and residual connections all hold the per-layer factor near 1 (a residual adds an identity path, so the factor becomes 1 + something). Clipping handles the exploding side directly.</div></details></li>
+<li><div class="qa-q">A colleague's loss oscillates and then diverges after a few iterations. Lowering the learning rate helps a little. The loop has <code>loss.backward()</code> and <code>optimizer.step()</code> but no <code>optimizer.zero_grad()</code>. What is actually happening?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">PyTorch adds each <code>backward()</code> into <code>.grad</code> instead of replacing it, so the gradient at step k is the sum of all k batches and the step is k times too large. A lower learning rate only offsets that partly, so it masks the bug. Call <code>zero_grad()</code> once per step; accumulating on purpose (across micro-batches) is the one time you skip it.</div></details></li>
+<li><div class="qa-q">A model runs inference comfortably on a 16 GB GPU, but training at the same batch size runs out of memory. Why, and what can you do without buying a bigger card?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Training memory scales with activations, not parameters: the forward pass has to keep every intermediate value until the backward pass consumes its gradient. Gradient checkpointing stores only some of them and recomputes the rest during the backward pass, for roughly 30% extra compute; a smaller batch also works. Check for leaks too: validation outside <code>torch.no_grad()</code>, or logging <code>loss</code> instead of <code>loss.item()</code>, keeps graphs alive.</div></details></li>
+<li><div class="qa-q">You wrote the backward pass for a custom layer by hand, and training is suspiciously slow. How do you check the gradient is right, and why not just train with that method instead?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Gradient checking: nudge a few parameters by ±ε, take the central difference of the loss, and compare it with your analytic gradient. In the runner above they agree to about 10⁻¹⁰. It needs two forward passes per parameter, though, so a full gradient costs 2P passes against roughly two for backprop: fine for checking a few entries, useless for training.</div></details></li>
+<li><div class="qa-q">The global gradient norm spikes to 100 and the clip threshold is 1. What does clipping by global norm do to the update, and why is it preferred over clipping each element?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">It rescales the whole gradient by 1/100 = 0.01, so the norm becomes 1 and the direction is unchanged: only the step length is capped. Clipping element by element would cut the large components and leave the small ones, which changes the direction of the update. Global-norm clipping is cheap insurance against one bad batch, especially in recurrent and transformer training.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-backprop"><div class="rel-h" id="rel-backprop">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#nnflow"></a><span class="rel-why">forward pass, loss, backward pass and update on one zoomable map, with a worked number at each</span></li>
+<li><a class="rel-link" href="#weightinit"></a><span class="rel-why">how He and Xavier scaling set the per-layer factor to about 1 at step zero</span></li>
+<li><a class="rel-link" href="#nnreg"></a><span class="rel-why">how normalisation holds unit scale every step, and the train/eval switch in BatchNorm</span></li>
+<li><a class="rel-link" href="#cnn"></a><span class="rel-why">why residual connections made 100-layer networks trainable</span></li>
+<li><a class="rel-link" href="#optim"></a><span class="rel-why">choosing the learning rate and batch size the training loop hides</span></li>
+<li><a class="rel-link" href="#loss"></a><span class="rel-why">why the model outputs logits and the loss applies the sigmoid itself</span></li>
+</ul></aside>
 </section>

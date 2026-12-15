@@ -2,6 +2,14 @@
 <div class="sec-title">Time Series Modeling</div>
 <div class="sec-desc">Every other topic here assumes rows are exchangeable. Here they are not, and almost every mistake in the field is that assumption leaking back in — a shuffled split, a centred rolling window, a feature computed over the whole series. The models are the easy part; the discipline is making sure nothing in your pipeline knows something it could not have known at the time.</div>
 
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Forecasting on rows ordered in time, where the real work is keeping every split, feature and scaler blind to the future.</li>
+<li>Score against seasonal naive: MASE = MAE(model) / MAE(naive), and anything above 1 is worse than doing nothing.</li>
+<li>Validate by forward-chaining; gradient boosting on lag, rolling and calendar features is the strong default after the naive baseline.</li>
+<li>The trap is leakage: shuffled splits, unshifted rolling windows, lags shorter than the horizon, and revised data. Ask what each value was as at prediction time.</li>
+</ul></div>
+
 <div class="card cb"><div class="card-title">The baseline you have to beat, and the metric that tells you</div>
 <div class="card-body">Forecasting has an unusually strong trivial baseline, and skipping it is how teams ship models that are worse than nothing. <strong>Seasonal naive</strong> predicts that this period equals the same period one season ago — this Tuesday looks like last Tuesday, this December like last December. It has no parameters and it is genuinely hard to beat.</div>
 <div class="card-body" style="margin-top:8px">So the honest scoreboard is a <em>ratio</em> against it. MASE — mean absolute scaled error — divides your error by the naive forecast's error on the same data:</div>
@@ -152,10 +160,8 @@
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Lead with the baseline, not the model.</strong> "First thing I fit is seasonal naive, and I report MASE — my MAE divided by the naive MAE — because a bare MAE is uninterpretable. MASE above 1 means the model is worse than assuming this Tuesday looks like last Tuesday." That answer signals you have done this rather than read about it.</p>
-<p style="margin-top:8px"><strong>Be specific about leakage mechanisms.</strong> Name the four in the table above, and spend your time on the one that separates candidates: <strong>data revisions</strong>, which no train/test split can catch. The question to ask of every feature is what its value was <em>as at</em> the prediction time.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "How would you validate a forecasting model?" — Forward-chaining, then volunteer its cost and its bias from the box above: the estimate is conservative. Being able to say which direction your validation errs in is a strong signal.</p>
-<p style="margin-top:8px"><strong>The feature-engineering trap worth raising unprompted:</strong> every feature must exist at the horizon you forecast (the lag-1 box above), so either train one model per horizon or forecast recursively and accept the compounding error. And note that <strong>MAPE's asymmetry is a business decision in disguise</strong>: optimising it chooses stockouts.</p>
+<p><strong>Lead with the baseline, not the model.</strong> "First thing I fit is seasonal naive, and I report MASE, because a bare MAE is uninterpretable." That answer signals you have done this rather than read about it. On leakage, spend your time on the mechanism that separates candidates: <strong>data revisions</strong>, which no train/test split can catch.</p>
+<p><strong>Expect</strong> "is this MAE good?", "why does the live model beat its backtest?", "can a 7-day model use lag 1?" and "why optimise anything but MAPE?" — all in Check yourself below. <strong>Do not claim</strong> a large ADF p-value proves a unit root.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -190,4 +196,32 @@ for i, (tr, va) in enumerate(TimeSeriesSplit(4).split(df)):
 # 4. BASELINE: seasonal naive. Publishing a model that loses to this is common.
 print(f&quot;seasonal naive MAE = {(df.y - df.y.shift(7)).abs().mean():.3f}&quot;
       &quot;  -- beat this before claiming anything&quot;)</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A team announces their new demand model has an MAE of 8 and calls it a success. On the same data, seasonal naive scores an MAE of 6. What do you tell them?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">MASE is 8 / 6 ≈ 1.33, so the model is about a third worse than predicting that this period equals the same period last season. A bare MAE cannot show that: 8 would be excellent against a naive score of 20. Always report MASE, or the naive MAE beside your own.</div></details></li>
+<li><div class="qa-q">An inventory team tunes its forecasts to minimise MAPE. What will it do to their stock levels, and why?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">It pushes them toward stockouts. Under-forecasting is capped at 100% (forecast 0 against 100), while over-forecasting is unbounded (forecast 300 against 100 scores 200%), so the minimiser learns to forecast low. MAPE also explodes on small or zero actuals. Use MAE or MASE, or a quantile loss where the asymmetry is chosen on purpose.</div></details></li>
+<li><div class="qa-q">A 7-day-ahead model uses <code>lag_1</code> among its features. The backtest is excellent; in production it is much worse. What went wrong, and what are the fixes?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">When you predict day t+7 you do not yet know day t+6, so <code>lag_1</code> does not exist at serving time; the historical frame had every column filled, so the backtest never noticed. At a 7-day horizon the shortest usable lag is 7. The alternatives are a separate model per horizon, or recursive forecasting that feeds predictions back in and accepts compounding error.</div></details></li>
+<li><div class="qa-q">A gradient-boosted model on a steadily growing sales series under-forecasts every future month. Why, and what is the fix?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">A tree predicts a leaf mean, so it cannot output a value above the range it was trained on: as the level keeps rising, every forecast is capped near the old maximum. Model differences or ratios instead of levels, so the target stays inside the training range, and add the level back afterwards.</div></details></li>
+<li><div class="qa-q">Your deployed forecaster consistently beats its forward-chaining backtest. Is something broken?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Not necessarily: that is the direction forward-chaining is expected to err. Every fold trains on less history than the final model, and the earliest fold may see only a fraction of it, so the CV estimate is conservative. If the live model were much <em>worse</em> than the backtest, suspect leakage instead, such as a shuffled split, a lag shorter than the horizon, or features built from revised data.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-timeseries"><div class="rel-h" id="rel-timeseries">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#crossval"></a><span class="rel-why">forward-chaining splits next to k-fold, and why shuffling breaks ordered data</span></li>
+<li><a class="rel-link" href="#pipelines"></a><span class="rel-why">the point-in-time join that stops revised data from leaking into training</span></li>
+<li><a class="rel-link" href="#featureeng"></a><span class="rel-why">fitting scalers and encoders inside the training window only</span></li>
+<li><a class="rel-link" href="#xgb"></a><span class="rel-why">the boosted model behind the lag-feature baseline</span></li>
+<li><a class="rel-link" href="#rnn"></a><span class="rel-why">LSTM and GRU, the sequence models in the deep learning table</span></li>
+</ul></aside>
 </section>

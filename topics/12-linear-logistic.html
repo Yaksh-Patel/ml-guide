@@ -1,6 +1,13 @@
 <section class="section" id="sec-linlog">
 <div class="sec-title">Linear &amp; Logistic Regression</div>
 <div class="sec-desc">The baseline you have to beat before you are allowed to ship anything else. Both models fit the same weighted sum of the features; one reads that sum as a quantity, the other as log-odds. Skip the step and you never find out whether the gradient-boosted ensemble bought you three points of AUC or three months of maintenance.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Both models fit a weighted sum of the features. Linear regression reads it as the prediction; logistic regression reads it as the log-odds of a yes/no outcome.</li>
+<li>Least squares has the closed form $\hat\beta = (X^TX)^{-1}X^Ty$; logistic fits $\log(p/(1-p)) = w^Tx + b$ by cross-entropy, convex but solved iteratively.</li>
+<li>The baseline every project must beat, and the model of choice wherever each coefficient must be explained: scorecards, experiment analysis, calibration layers.</li>
+<li>The trap: quoting a logistic coefficient as a probability change. Exponentiate it for an odds ratio; the probability effect depends on where you start.</li>
+</ul></div>
 
 <div class="g2">
 <div class="card cb"><div class="card-title">Linear regression is a projection</div>
@@ -124,7 +131,6 @@
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>Ranking features by raw coefficient magnitude.</strong> Coefficients carry units. A β of 0.0001 on annual income in dollars is a bigger effect than a β of 2.0 on a 0/1 flag. Standardise first, or use permutation importance — and even standardised coefficients are unreliable under collinearity, because the split between two correlated features is arbitrary</li>
-<li><strong>Quoting a logistic coefficient as a probability change.</strong> It is a log-odds. Exponentiate it for an odds ratio, or state a marginal effect at a specific operating point. See the table above for why one number cannot answer the question</li>
 <li><strong>Regularising unscaled features.</strong> The penalty becomes a function of your units. Always put the scaler and the model in one <code>Pipeline</code>, so the scaler is refit inside every CV fold rather than on the full dataset</li>
 <li><strong>Assuming linear regression is unbiased about the mean when the target is skewed.</strong> Squared loss fits the conditional <em>mean</em>, which a long right tail drags upward. For revenue or claim sizes, model log(y) or use a Gamma/Tweedie GLM — and remember that exponentiating a prediction of log(y) gives back the median, not the mean</li>
 <li><strong>Reading p-values off a model fitted to engineered, selected features.</strong> Every threshold you tried and every feature you dropped after peeking is a hypothesis test you are not reporting. The intervals are narrower than reality by an unknown amount</li>
@@ -142,7 +148,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Lead with the log-odds framing.</strong> "Logistic regression is a linear model — linear in the log-odds. The sigmoid is just the inverse link that maps that back to a probability, and cross-entropy is the maximum-likelihood loss for a Bernoulli outcome." That single answer covers "why is it called regression", "why the sigmoid", and "why that loss" before they are asked separately.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Interpret a coefficient of 1.2." — Exponentiate: the odds multiply by 3.3. Then volunteer the subtlety, because it is what separates candidates: the change in <em>probability</em> depends on where you start — about +0.27 near p = 0.5, only +0.07 near p = 0.9 — since the sigmoid's slope is p(1−p). Mentioning the β/4 rule shows you have used this rather than read it.</p>
+<p style="margin-top:8px"><strong>Expect</strong> "interpret a coefficient of 1.2", "why did a sign flip when I added a feature?" and the direction of <code>C</code> — all three are in Check yourself below.</p>
 <p style="margin-top:8px"><strong>Do not say</strong> "the feature with the largest coefficient is the most important" (units), "logistic regression can't handle non-linearity" (it handles anything you put in the design matrix — splines, interactions, WoE bins), or "it's outdated" in a room that ships scorecards. <strong>Do say</strong> that you check VIF before reading any coefficient.</p>
 </div>
 
@@ -171,4 +177,33 @@ print(&quot;log-odds     &quot;, log.coef_[0].round(3))
 print(&quot;odds ratios  &quot;, np.exp(log.coef_[0]).round(3))
 # &quot;a 1-sd increase in feature 0 multiplies the odds by ~3.3&quot; -- the only
 # statement about a logistic coefficient that is actually true</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A risk model has a logistic coefficient of 1.2 on a feature. A product manager asks: "so one more unit raises the default probability by how much?" What do you answer?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">There is no single number. The coefficient is on the log-odds scale: e<sup>1.2</sup> ≈ 3.32, so one more unit multiplies the <em>odds</em> by 3.3. The probability change depends on the starting point because the sigmoid's slope is p(1−p): about +0.27 from p = 0.5 but only +0.07 from p = 0.9. The β/4 rule caps it: at most 1.2/4 = 0.30 per unit, near p = 0.5.</div></details></li>
+<li><div class="qa-q">You add one feature to a regression and the coefficient on an existing feature flips from positive to negative. The two features are highly correlated (R² = 0.99 when one is regressed on the others). What happened?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Multicollinearity. VIF = 1/(1 − 0.99) = 100, so that coefficient's standard error is inflated 10×, and its interval was already wide enough to straddle zero. The fit and predictions are fine; only the split of credit between the correlated features is arbitrary. Do not interpret it: use ridge, which shares credit between them, or drop or combine the redundant feature.</div></details></li>
+<li><div class="qa-q">A colleague tunes <code>LogisticRegression</code> by grid-searching <code>C</code> over [1, 10, 100] on unscaled features. Name both problems.</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body"><code>C</code> is the inverse penalty (C = 1/λ), so that grid only tries the default and two weaker penalties, never strong regularisation; search log-spaced values on both sides of 1. And the penalty on unscaled features depends on their units, so features measured in large numbers are barely penalised and small-unit ones are crushed. Put a scaler and the model in one <code>Pipeline</code> so it is refit inside each CV fold.</div></details></li>
+<li><div class="qa-q">Your logistic baseline scores 0.81 AUC. XGBoost on the same features scores 0.815. Which do you ship, and what would it mean if the logistic model had matched a boosted model at 0.99?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Ship the logistic model: half a point of AUC says the problem is mostly linear, and the simple model is cheaper to run, explain and maintain. A large gap would mean real interactions worth chasing. A linear model matching a boosted ensemble at a near-perfect 0.99 is different: that is a leak alarm, so look for a feature that encodes the future before celebrating.</div></details></li>
+<li><div class="qa-q">To forecast total claim cost, someone fits OLS to log(claim size), exponentiates the predictions and sums them. Why will the forecast come out too low?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Regression on log(y) fits the mean of log(y), and exponentiating that gives back roughly the <em>median</em> claim, not the mean. On a long right tail the mean sits well above the median, so the sum underestimates the total. Use a Gamma or Tweedie GLM, which models the mean directly, or apply a retransformation correction.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-linlog"><div class="rel-h" id="rel-linlog">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#reg"></a><span class="rel-why">why L1 lands exactly on zero and L2 never does, worked as arithmetic</span></li>
+<li><a class="rel-link" href="#linalg"></a><span class="rel-why">why sklearn solves least squares by SVD instead of the normal equations</span></li>
+<li><a class="rel-link" href="#svm"></a><span class="rel-why">where the inverse penalty C comes from</span></li>
+<li><a class="rel-link" href="#calibration"></a><span class="rel-why">Platt scaling: logistic regression as the calibration layer on a complex model</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">how class weights keep the ranking and break the probabilities</span></li>
+<li><a class="rel-link" href="#featureeng"></a><span class="rel-why">the cheap shallow-tree check for a leaking feature</span></li>
+</ul></aside>
 </section>

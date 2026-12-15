@@ -1,6 +1,13 @@
 <section class="section" id="sec-responsibleai">
 <div class="sec-title">Responsible AI &amp; Fairness</div>
 <div class="sec-desc">The uncomfortable centre of this topic is a theorem, not a checklist: when two groups have different base rates, a model <em>cannot</em> be calibrated, have equal false-positive rates, and have equal false-negative rates at the same time. Not "it is hard" — it is arithmetically impossible. So there is no fair model in the abstract; there is only a choice about which unfairness you are prepared to defend, made explicit and written down. Everything else here — bias sources, audits, mitigations, model cards, the regulation — is machinery for making that choice deliberately instead of by accident.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Measuring and reducing the harm a model does to groups of people, and documenting which kind of fairness you chose and why.</li>
+<li>With unequal base rates, calibration, equal FPR and equal FNR cannot all hold: one identity ties FPR to prevalence, PPV and recall.</li>
+<li>Name the harm first, pick the metric your domain can defend, report the rest anyway, and audit intersections with confidence intervals.</li>
+<li>The trap: dropping the protected attribute. Proxies carry it (the worked ratio only rose from 0.45 to 0.75), and without it you cannot audit.</li>
+</ul></div>
 
 <!-- Why it matters -->
 <div class="g2">
@@ -261,7 +268,7 @@ print("DPD:", demographic_parity_difference(
   <li><strong>"We dropped the protected attribute, so it's fair."</strong> Proxies carry it; in the worked example above the ratio still failed the four-fifths rule after the column went</li>
   <li><strong>Not recording protected attributes at all.</strong> Then you cannot measure fairness, and "we have no evidence of bias" is a statement about your instrumentation. Store them separately, access-controlled, for audit use</li>
   <li><strong>Reporting one fairness metric.</strong> The audited model above passes equal opportunity and fails predictive parity. One number is a choice of narrative</li>
-  <li><strong>Aggregate accuracy as the fairness answer.</strong> 10% of the data at 70% accuracy and the rest at 97% is <strong>94.5% overall</strong> — a healthy headline concealing a group the model fails</li>
+  <li><strong>Aggregate accuracy as the fairness answer.</strong> 10% of the data at 70% accuracy and the rest at 97% is <strong>94.3% overall</strong> — a healthy headline concealing a group the model fails</li>
   <li><strong>Auditing marginals only.</strong> Gender Shades is the standing example: each single-attribute breakdown looked acceptable. Intersections are where it hides</li>
   <li><strong>Subgroup metrics without confidence intervals.</strong> Slice far enough and some cell always looks alarming or reassuring</li>
   <li><strong>Trusting metrics computed against biased labels.</strong> Every metric here compares predictions to the label. If annotation or history was discriminatory, a zero gap measures agreement with the bias</li>
@@ -284,8 +291,8 @@ print("DPD:", demographic_parity_difference(
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Lead with the impossibility result, because it reframes the question.</strong> "Demographic parity, equal opportunity, equalised odds and calibration are provably incompatible when base rates differ — one identity links FPR, PPV, recall and prevalence, so fixing two forces the third. 'Is this model fair' is not well posed until someone says which criterion the domain can defend."</p>
-<p style="margin-top:8px"><strong>Use COMPAS as the worked case, because it shows both sides were right.</strong> "ProPublica measured unequal false-positive rates, Northpointe measured equal predictive value, and the identity reproduces ProPublica's FPRs from Northpointe's numbers to within a point. The disparity was forced by the base rates." Then say what you would do: in criminal justice a false positive is a person harmed by an error, so target equalised odds and report calibration alongside it.</p>
-<p style="margin-top:8px"><strong>Kill "we removed the attribute" with numbers.</strong> "Proxies remain and a biased label makes them predictive: in the hiring simulation above, dropping the column still left the ratio under the four-fifths line. And you need the attribute recorded anyway, or you cannot run the audit at all."</p>
+<p style="margin-top:8px"><strong>Use COMPAS as the worked case, because it shows both sides were right</strong>, then say what you would do: in criminal justice a false positive is a person harmed by an error, so target equalised odds and report calibration alongside it.</p>
+<p style="margin-top:8px"><strong>Kill "we removed the attribute" with the hiring simulation's numbers</strong>, and add that the attribute must be recorded anyway, or the audit cannot run. Both cases are in Check yourself below.</p>
 <p style="margin-top:8px"><strong>Give an audit as a sequence, and mention intersections.</strong> Walk the audit checklist above, then name the two things people miss: confidence intervals on subgroup metrics, and <em>intersections</em>, where Gender Shades found the failures that single-attribute breakdowns hid.</p>
 <p style="margin-top:8px"><strong>What not to say.</strong> Do not claim a model is fair — name the criterion and the number. Do not offer explainability as evidence of fairness; SHAP explains a biased model perfectly. Do not present the fairness–accuracy trade-off as a law: when the cause is under-representation or a mis-specified objective, fixing it improves both, and the way to tell is whether the disadvantaged group's own metrics rose or just the gap narrowed. Do not propose per-group thresholds in a US hiring or credit context without flagging the disparate-treatment problem. And do not treat this as a launch gate — populations drift, so fairness metrics belong in production monitoring beside accuracy.</p>
 </div>
@@ -375,4 +382,32 @@ print(&quot;equal opportunity gap &quot;, round(abs(t.tpr.diff().iloc[-1]), 3))
 # explicitly, and report the others anyway.</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A vendor promises a model with equal precision (PPV 0.63) and equal miss rate (FNR 0.28) for two groups whose base rates are 51% and 39%. Can it also have equal false-positive rates?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. The identity FPR = (p/(1−p)) × ((1−PPV)/PPV) × (1−FNR) fixes FPR once PPV, FNR and the base rate p are set. Here it gives 0.440 at 51% and 0.270 at 39%, a 17-point gap from a model that is equally precise and equally sensitive by construction. That is the COMPAS dispute: both sides were reading the same table with different metrics.</div></details></li>
+<li><div class="qa-q">After dropping the protected attribute from a hiring model, the disparate-impact ratio rises from 0.45 to 0.75. The team calls the model fixed. Are they right?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. 0.75 still fails the four-fifths rule (0.8). A correlated proxy such as postcode carries most of the signal, and with a historically biased label the proxy really does predict that label, so the model uses it. Disparate impact is judged on outcomes, not intent, so "the model never saw the attribute" is no defence. And they still need the attribute, stored separately, to measure the ratio at all.</div></details></li>
+<li><div class="qa-q">An audit finds a TPR gap of 0.011 between two groups, and the product manager wants to sign the model off as fair. What else do you check before agreeing?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The other metrics, at least PPV, FPR and selection rate by group. In this topic's audited model, the same 0.011 TPR gap sits next to a 22-point PPV gap, so a positive prediction means very different things for each group. Which gap matters depends on the harm you are guarding against. Also check confidence intervals for small subgroups and intersections of attributes, where problems hide.</div></details></li>
+<li><div class="qa-q">A mitigation shrinks the TPR gap between groups from 10 points to 2. Before you report it as a win, what do you look at?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Each group's own metrics. If the gap closed because the majority group's recall fell, harm was moved around rather than removed, which may be defensible but has to be said plainly. If the disadvantaged group's own TPR rose, the original problem was probably under-representation or a mis-specified objective, and fairness and accuracy improved together.</div></details></li>
+<li><div class="qa-q">For a US credit model, a colleague suggests per-group decision thresholds to equalise false-positive rates. It is the cheapest fix. What is the problem?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Using the protected attribute directly in the decision can count as disparate treatment in US credit and employment, which is unlawful even when the aim is to reduce disparate impact. Post-processing is the cheapest mitigation and often the hardest to deploy in exactly these regulated settings. Get legal review, and prefer fixing the data or the training objective.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-responsibleai"><div class="rel-h" id="rel-responsibleai">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#confusion"></a><span class="rel-why">the 2×2 table behind FPR, FNR and PPV, which the impossibility identity rearranges</span></li>
+<li><a class="rel-link" href="#calibration"></a><span class="rel-why">what calibration means, and how Platt and isotonic scaling fix it per group</span></li>
+<li><a class="rel-link" href="#explain"></a><span class="rel-why">how SHAP and LIME work, and why correlated proxies make attributions unstable</span></li>
+<li><a class="rel-link" href="#creditrisk"></a><span class="rel-why">how a scorecard's features are vetted for proxies, and adverse-action reasons</span></li>
+<li><a class="rel-link" href="#mlops"></a><span class="rel-why">putting fairness metrics on the production monitor beside drift and accuracy</span></li>
+</ul></aside>
 </section>

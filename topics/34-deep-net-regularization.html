@@ -1,6 +1,13 @@
 <section class="section" id="sec-nnreg">
 <div class="sec-title">Normalization &amp; Regularization for Deep Nets</div>
 <div class="sec-desc">The layers and training tricks that make a deep network both trainable and general: normalisation (BatchNorm, LayerNorm, RMSNorm), dropout, weight decay done properly with AdamW, and label smoothing. Each is a line of code, and each has one detail that decides whether it helps or silently does nothing — which slice a norm takes its statistics from, the 1/(1−p) in dropout, where the decay sits relative to Adam's denominator. The classical penalties these build on (L1, L2, early stopping) are in <a href="#reg">Regularization</a>.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>The tricks that make a deep net trainable and general: normalisation layers, dropout, decoupled weight decay and label smoothing.</li>
+<li>Every norm computes $(x-\mu)/\sigma$, then a learned γ and β. BatchNorm takes μ and σ across the batch, LayerNorm across one sample's features.</li>
+<li>LayerNorm or RMSNorm in transformers, BatchNorm in convnets at batch 16 and up, and AdamW with biases and norm gains excluded from decay.</li>
+<li>The trap: L2 in the loss under Adam is not weight decay. The adaptive denominator divides it, so the loudest parameters barely decay.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Normalisation, and a correction to the usual story</div>
 <div class="card-body">Batch normalisation standardises each activation across the batch, then applies a learned scale and shift so the network can undo it if that helps:</div>
@@ -163,9 +170,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>The differentiator: know that weight decay ≠ L2 under Adam.</strong> If the penalty goes through the loss, Adam divides it by the per-parameter second-moment estimate, so parameters with the largest gradients get the least decay — the opposite of the intent. AdamW applies it outside the adaptive term. Very few candidates raise this, and it is the reason every modern transformer uses AdamW.</p>
-<p style="margin-top:8px"><strong>If BatchNorm comes up,</strong> note that "internal covariate shift" is the paper's explanation and is not well supported — the current understanding is that it smooths the loss landscape, since you can reintroduce covariate shift and keep the benefit. Then give the axis: BatchNorm normalises each feature across the batch, LayerNorm each sample across its features, which is why transformers use LayerNorm — sequence lengths vary and a batch of one has no batch statistics.</p>
-<p style="margin-top:8px"><strong>Explain dropout's 1/(1−p).</strong> Inverted dropout rescales the survivors during training so the expected activation already matches inference, and <code>model.eval()</code> just turns the mask off.</p>
-<p style="margin-top:8px"><strong>Do not say</strong> "dropout 0.5 because the paper said so", and do not put dropout straight in front of BatchNorm.</p>
+<p><strong>Expect</strong> "why LayerNorm in transformers?", the train/eval switch, and dropout's 1/(1−p) — all three are in Check yourself below. <strong>If BatchNorm comes up,</strong> correct the "internal covariate shift" story: it smooths the loss landscape. <strong>Do not say</strong> "dropout 0.5 because the paper said so", and do not put dropout straight in front of BatchNorm.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -225,4 +230,33 @@ for gap in (2.0, 4.51, 8.0, 16.0):
 # gap  4.51: hard CE 0.0944  smoothed 0.5003   &lt;- the minimum
 # gap   8.0: hard CE 0.0030  smoothed 0.7230
 # gap  16.0: hard CE 0.0000  smoothed 1.4400   &lt;- hard CE still rewards a wider gap</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A colleague moves a model from SGD to <code>torch.optim.Adam(weight_decay=0.01)</code>, reasoning that weight decay and L2 are the same thing. What goes wrong?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Under SGD they coincide, but <code>Adam</code>'s <code>weight_decay</code> adds the penalty to the gradient, where the adaptive denominator √v̂ divides it. Parameters with large gradients barely decay: in the code above, the decay removes 0.00102 from a loud weight and 0.527 from a quiet one, about 500× apart. <code>AdamW</code> applies decay outside the adaptive term (0.00986 and 0.00982), tuned separately from any L2 λ, with biases and norm gains excluded.</div></details></li>
+<li><div class="qa-q">A convnet with BatchNorm scores a 1,024-row offline batch correctly, but in production single requests get wrong answers, or an error. Nothing changed in the weights. What happened?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The model was exported in training mode. There BatchNorm normalises with the current batch's statistics, so a prediction depends on the rows scored beside it, and a batch of one has nothing to average (<code>BatchNorm1d</code> raises "Expected more than 1 value per channel when training"). Call <code>model.eval()</code> before export, so it uses the running averages it learned. It passes every offline test, which is why it reaches production.</div></details></li>
+<li><div class="qa-q">Why does every transformer use LayerNorm (or RMSNorm) rather than BatchNorm?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">All norm layers run the same formula; they differ only in where μ and σ come from. BatchNorm takes them across the batch, so it depends on batch size: sequences vary in length, padding pollutes the statistics, and an inference request is often a batch of one. LayerNorm takes them across one sample's features, so it behaves the same in training and inference at any batch size. RMSNorm drops the mean for a cheaper call at near-identical quality.</div></details></li>
+<li><div class="qa-q">During training, the surviving activations of a <code>Dropout(p=0.1)</code> layer come out as 1.1111 instead of 1. Bug or intended, and what changes at inference?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Intended: inverted dropout scales survivors by 1/(1−p) = 1/0.9, so the expected activation entering the next layer equals what it will be at inference (the code measures 0.999 against 1.000). At inference <code>model.eval()</code> simply turns the mask off, with no rescaling. A transformer would typically use p = 0.1 like this, not the 0.5 from 2012's wide fully-connected layers.</div></details></li>
+<li><div class="qa-q">How does label smoothing at ε = 0.1 over 10 classes stop a model growing ever more overconfident, and what does it cost?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">With a hard target of 1, cross-entropy keeps rewarding a wider logit gap forever. The smoothed target (0.91 for the true class, 0.01 for each other) has a finite optimum where the softmax equals the target, at a gap of log 91 ≈ 4.51; widening it past that raises the loss. That makes it a calibration fix as much as a regulariser. The cost: it erases the information in the wrong-class probabilities, so a teacher trained with it distils into worse students.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-nnreg"><div class="rel-h" id="rel-nnreg">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#reg"></a><span class="rel-why">the classical penalties these build on: L1, L2 and early stopping</span></li>
+<li><a class="rel-link" href="#optim"></a><span class="rel-why">Adam's adaptive denominator, which is what makes L2 and weight decay differ</span></li>
+<li><a class="rel-link" href="#transformers"></a><span class="rel-why">where the norm sits inside a block: pre-norm against the 2017 post-norm</span></li>
+<li><a class="rel-link" href="#frameworks"></a><span class="rel-why">every train/eval switch and the other silent PyTorch bugs</span></li>
+<li><a class="rel-link" href="#calibration"></a><span class="rel-why">measuring the overconfidence that label smoothing reduces</span></li>
+<li><a class="rel-link" href="#weightinit"></a><span class="rel-why">the cases where initialisation still matters despite normalisation</span></li>
+</ul></aside>
 </section>

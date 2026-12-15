@@ -1,6 +1,13 @@
 <section class="section" id="sec-boosting">
 <div class="sec-title">Gradient Boosting</div>
 <div class="sec-desc">The idea that a long sequence of deliberately mediocre models, each one looking only at what its predecessors got wrong, beats a single strong model. It has held the top of tabular prediction for a decade. Where Random Forest averages away variance, boosting grinds down bias, and the rest of this topic is what that costs and buys.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A sequence of shallow trees, each fitted to what the ensemble so far still gets wrong. It grinds down bias, where a forest averages away variance.</li>
+<li>Each tree approximates the negative gradient of the loss at the current predictions, added as $F_m = F_{m-1} + \eta h_m$. For squared loss that gradient is the residual.</li>
+<li>The default first model on tabular data, and any differentiable loss works: ranking, Poisson, quantile, Tweedie.</li>
+<li>The trap: η and <code>n_estimators</code> are one knob. Fix η small, early-stop, and do not report the score of the set that chose the stopping round.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">It is gradient descent, but the parameter is the function</div>
 <div class="card-body">"Each tree fits the previous trees' residuals" is true and it hides the actual idea. Ordinary gradient descent improves a model by nudging its <em>parameters</em> down the loss gradient. Boosting nudges the <em>predictions</em> themselves:</div>
@@ -13,7 +20,7 @@
 <li><strong>Log loss</strong> gives a negative gradient of y − σ(F): the residual in probability space, not in log-odds space. The trees are fitted on a different scale from the one they are added on</li>
 <li><strong>Absolute error</strong> gives sign(y − F) — just ±1. The tree learns <em>which direction</em> to move each row, not how far, which is exactly why MAE-boosting is robust to outliers</li>
 </ul>
-<div class="card-body" style="margin-top:8px">This is why any differentiable loss can be boosted — ranking objectives, Poisson counts, quantiles, Tweedie for insurance claims. You supply a gradient; the machinery is unchanged.</div><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#xgbflow">XGBoost, Step by Step</a>.</p></div>
+<div class="card-body" style="margin-top:8px">This is why any differentiable loss can be boosted — ranking objectives, Poisson counts, quantiles, Tweedie for insurance claims. You supply a gradient; the machinery is unchanged.</div>
 </div>
 
 <div class="card cg"><div class="card-title">Four rounds by hand</div>
@@ -145,11 +152,8 @@
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>Grid-searching <code>n_estimators</code>.</strong> Redundant with early stopping and expensive. It also signals not knowing the tool, which in an interview costs more than the compute</li>
-<li><strong>Reporting the early-stopping set's score.</strong> That set chose the tree count, so it is contaminated. Keep a third split, or nest the early stopping inside CV</li>
-<li><strong>Tuning η and <code>n_estimators</code> jointly.</strong> Their product is roughly fixed. Two parameters, one degree of freedom, and a grid that wastes most of its budget</li>
 <li><strong>Bringing forest habits.</strong> Depth 12 in XGBoost is usually a bug: boosting reduces bias, so it wants shallow base learners, the opposite of a forest (<a href="#ensemble">Ensemble Methods</a>)</li>
 <li><strong>Preprocessing outside the pipeline.</strong> Any imputer or scaler fitted before the split leaks into the early-stopping set, which then picks the wrong round for the wrong reason. Everything inside a <code>Pipeline</code></li>
-<li><strong>Boosting hard on noisily labelled data.</strong> The algorithm chases what it cannot fit. Check for label noise before blaming the hyperparameters, and consider a forest or a robust loss</li>
 <li><strong>Shuffled CV on temporal data.</strong> Boosting's capacity makes it exceptionally good at exploiting a leak. A shuffled split on time-ordered data produces a beautiful score and a worthless model</li>
 <li><strong>Trusting the probabilities after <code>scale_pos_weight</code>.</strong> You deliberately changed the implied base rate. Fine for ranking; recalibrate before anything is multiplied by money (<a href="#imbalanced">Imbalanced Datasets</a>)</li>
 <li><strong>Forgetting the seed.</strong> Row and column subsampling are random, so runs differ. Set it, or you cannot tell a real improvement from a reseed</li>
@@ -167,8 +171,7 @@
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Lead with the gradient-descent framing.</strong> "Boosting is gradient descent in function space — each tree approximates the negative gradient of the loss with respect to the current predictions, and you add a fraction η of it. For squared loss that gradient is the residual, which is why the residual story works; for log loss it is y − σ(F)." That answer immediately covers "why does it work with any loss function", which is the usual follow-up.</p>
 <p style="margin-top:8px"><strong>Expect:</strong> "Boosting versus bagging." — Give the cause, not a list: bagging reduces variance, boosting reduces bias, and every other difference follows (<a href="#ensemble">Ensemble Methods</a>).</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "How do you choose the learning rate?" — Show you know it is not independent: error decays like (1 − η) per round, so η × <code>n_estimators</code> is roughly constant. Fix η small, set the tree count high, early-stop. Then volunteer the part most people miss — the early-stopping set has been selected on, so an honest number needs a third split.</p>
-<p style="margin-top:8px"><strong>The differentiator:</strong> mention that boosting is sensitive to label noise because it keeps escalating attention on rows it cannot fit, while bagging averages them away. Almost nobody says this, and it demonstrates you have debugged a boosted model rather than only tuned one.</p>
+<p style="margin-top:8px"><strong>Expect</strong> "how do you choose the learning rate?" and "is the score you report honest?" — both are in Check yourself below, along with the label-noise point almost nobody volunteers. <strong>Do not claim</strong> that extra rounds are harmless: that is true of a forest, and boosting overfits without early stopping.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -199,4 +202,33 @@ for lr, n in [(0.3, 100), (0.1, 300), (0.03, 1000)]:
     m = GradientBoostingRegressor(learning_rate=lr, n_estimators=n,
                                   max_depth=3, random_state=0).fit(X, y)
     print(f&quot;  lr={lr:&lt;5} n={n:&lt;5} mse={mean_squared_error(y, m.predict(X)):.4f}&quot;)</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A colleague grid-searches <code>learning_rate</code> in {0.3, 0.1, 0.03} against <code>n_estimators</code> in {100, 300, 1000}. What is wasteful about it, and what would you do instead?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Each round leaves a fraction (1 − η) of the error, so the rounds needed grow like 1/η: removing 95% takes 29 rounds at η = 0.1 and 59 at η = 0.05, and η × rounds stays near 3. The two parameters are one degree of freedom, so many cells of the grid buy roughly the same fit. Fix η at 0.05 or 0.1, set <code>n_estimators</code> high, and let early stopping pick the count.</div></details></li>
+<li><div class="qa-q">Rerun the four-rounds-by-hand table with η = 0.2 instead of 0.5, still assuming each tree captures its target exactly. What fraction of the initial residual is left after three rounds, and why will a real tree not manage even that?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">0.8³ = 0.512, so about half. A real depth-3 tree has at most 8 leaves and gives every row in a leaf one value, so it captures only part of the residual pattern each round. That weakness is deliberate: a tree that fitted the residuals exactly would reach zero training error in one round and generalise nothing.</div></details></li>
+<li><div class="qa-q">Early stopping on a validation set picks round 840, and the team reports that set's AUC as the model's performance. What is wrong?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The validation set chose the round, so early stopping was model selection and its score is optimistic. Report a test set that was touched once (train, early-stopping set, test), or run early stopping inside each outer CV fold. Any preprocessing has to sit inside the pipeline too, or it leaks into the early-stopping set.</div></details></li>
+<li><div class="qa-q">One target value was recorded 1,000 too high. What does the next tree see for that row under squared loss, and under absolute error?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Under squared loss the pseudo-residual is the residual itself, roughly 1,000, so that one row dominates its leaf's mean and drags its neighbours' predictions with it. Under absolute error the pseudo-residual is sign(y − F) = +1, the same as any under-predicted row: the tree learns which way to move it, not how far. That is why MAE- or Huber-boosting is the robust choice when outliers are expected.</div></details></li>
+<li><div class="qa-q">About 5% of the labels are wrong. Why does boosting suffer more than a random forest, and what would you change?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">A mislabelled row can never be satisfied, so its gradient stays large while everything else shrinks, and later trees keep spending capacity on it. A forest has the opposite reflex: the bad row lands in about 63% of the trees and gets averaged down. With boosting, use row subsampling, a higher <code>min_child_weight</code> and a robust loss such as Huber, or start from a forest.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-boosting"><div class="rel-h" id="rel-boosting">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#xgbflow"></a><span class="rel-why">the whole algorithm on one zoomable map, with a worked number at every step</span></li>
+<li><a class="rel-link" href="#ensemble"></a><span class="rel-why">boosting against bagging side by side: bias, variance and label noise</span></li>
+<li><a class="rel-link" href="#xgb"></a><span class="rel-why">second-order leaf values, and how XGBoost, LightGBM and CatBoost differ</span></li>
+<li><a class="rel-link" href="#reg"></a><span class="rel-why">early stopping as a regulariser, and its link to an L2 penalty</span></li>
+<li><a class="rel-link" href="#crossval"></a><span class="rel-why">why a score you selected on is biased, and nested CV</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">scale_pos_weight, and recalibrating the probabilities it distorts</span></li>
+</ul></aside>
 </section>

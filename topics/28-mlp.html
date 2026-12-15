@@ -1,6 +1,13 @@
 <section class="section" id="sec-nn_basics">
 <div class="sec-title">Perceptron &amp; Multi-Layer Perceptron</div>
 <div class="sec-desc">A neural network is a stack of linear maps with a non-linearity wedged between each pair. Take the non-linearities out and the whole tower algebraically collapses into a single matrix — no matter how many layers you built. That collapse is the cleanest way to see what the activation function is <em>for</em>, and what depth actually buys you.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A stack of linear layers with a non-linearity between each pair. Each hidden layer builds new features, which is how two ReLU units solve XOR.</li>
+<li>Without activations, $W_3W_2W_1x$ is one matrix: a 784-256-256-10 net's 269,322 parameters collapse to a single 784 × 10 map.</li>
+<li>Reach for it on perceptual, sequential or already-embedded inputs; on small tabular data, benchmark boosted trees first.</li>
+<li>The trap: depth is a representational win but an optimisation cost. Overfit ten samples before any real run, so wiring bugs show up early.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">The perceptron, and the wall it hit</div>
 <div class="card-body">A perceptron is a weighted sum passed through a threshold. Geometrically it draws one hyperplane and reports which side you are on — so it can learn any pattern that a single straight cut separates, and nothing else.</div>
@@ -15,7 +22,7 @@
 <tr><td>1, 0</td><td>0.5</td><td>0.0</td><td><strong>1</strong></td><td>1 ✓</td></tr>
 <tr><td>1, 1</td><td>1.5</td><td>0.5</td><td><strong>0</strong></td><td>0 ✓</td></tr>
 </table>
-<div class="card-body" style="margin-top:10px">Read what the hidden units learned to be: <strong>h₁ fires when <em>at least one</em> input is on, h₂ fires only when <em>both</em> are on.</strong> That is OR and AND — two linear separations — and XOR is then their difference. The hidden layer did not find a cleverer straight line; it built new features, and in that new space the problem became linearly separable. That is what every hidden layer does, and everything below is that idea repeated.</div><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#nnflow">Training a Neural Net, Step by Step</a>.</p></div>
+<div class="card-body" style="margin-top:10px">Read what the hidden units learned to be: <strong>h₁ fires when <em>at least one</em> input is on, h₂ fires only when <em>both</em> are on.</strong> That is OR and AND — two linear separations — and XOR is then their difference. The hidden layer did not find a cleverer straight line; it built new features, and in that new space the problem became linearly separable. That is what every hidden layer does, and everything below is that idea repeated.</div>
 </div>
 
 <div class="anim-wrap"><div class="anim-title">Multi-Layer Perceptron — forward pass signal flow</div>
@@ -176,10 +183,8 @@
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Lead with the collapse.</strong> "Without activations, W₃W₂W₁x is a single matrix — a 784-256-256-10 net has 269,322 parameters expressing something a 784×10 map expresses exactly, so all the depth is wasted. The non-linearity is what makes a layer a layer." Concrete, and it proves you understand the mechanism rather than the slogan.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why does depth help more than width?" — Universal approximation guarantees one hidden layer suffices but says nothing about width, and the width required can be exponential. A sawtooth with 1,024 teeth needs about 20 units arranged deep and about 1,024 arranged flat, because layers <em>compose</em> — each folds what the one below produced. Then add the qualification that separates people: depth is a representational win and an optimisation cost, which is why residuals and normalisation had to be invented before deep networks were trainable.</p>
-<p style="margin-top:8px"><strong>Have XOR ready.</strong> A single perceptron is one hyperplane, so XOR is impossible — not hard, impossible. Two hidden ReLU units solve it because they learn OR and AND, and XOR is their difference. Being able to state the units' roles shows you understand hidden layers as feature construction rather than as extra capacity.</p>
-<p style="margin-top:8px"><strong>The practical answer they want to hear:</strong> "On tabular data I benchmark XGBoost first, because trees are axis-aligned and piecewise-constant and tabular targets usually are too." And volunteer the debugging habit: <strong>overfit ten samples before launching a real run</strong> — if the network cannot memorise ten rows, it is a wiring bug, not a hyperparameter.</p>
+<p><strong>Lead with the collapse.</strong> "Without activations, W₃W₂W₁x is a single matrix, so all the depth is wasted. The non-linearity is what makes a layer a layer." Concrete, and it proves you understand the mechanism rather than the slogan. Then add the qualification that separates people: depth is a representational win and an optimisation cost.</p>
+<p><strong>Expect</strong> "why does depth beat width?", XOR, and "would you use an MLP on this spreadsheet?" — all three are in Check yourself below. <strong>Volunteer</strong> the debugging habit of overfitting ten samples before a real run. <strong>Do not claim</strong> that universal approximation makes one wide hidden layer a practical choice.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -240,4 +245,32 @@ print(&quot;with ReLU   :&quot;, np.allclose(nonlin, one),
       f&quot; max |diff| = {np.abs(nonlin - one).max():.1f}&quot;)</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A colleague deletes the activations from a 784 → 256 → 256 → 10 network "to make it train faster". What can the model now represent?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Exactly what one 784 × 10 linear map (plus a bias) can: the product of the weight matrices is a single matrix. It still stores and trains 269,322 parameters, but only 7,840 effective weights remain, so it cannot beat a multinomial logistic regression. Nothing errors; the symptom is a model that stalls at linear-model accuracy.</div></details></li>
+<li><div class="qa-q">Someone says a perceptron fails on XOR because its training rule is too weak, and a better optimiser would fix it. What is wrong with that, and what does the hidden layer actually do?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No optimiser can help: a perceptron is one hyperplane, and no straight line separates {(0,1), (1,0)} from {(0,0), (1,1)}, so no perceptron computing XOR exists. The two hidden ReLU units learn new features, OR (h₁) and AND (h₂). In (h₁, h₂) space the problem is linearly separable, and $y = 2h_1 - 6h_2$ is the cut.</div></details></li>
+<li><div class="qa-q">Universal approximation says one hidden layer can approximate any continuous function. So why does anyone build deep networks?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The theorem says nothing about how wide that layer must be, and the width can be exponential. Layers compose: each ReLU layer folds what the one below produced, so a sawtooth with 1,024 teeth needs about 20 units arranged 10 deep but about 1,024 in a single layer. The catch is that depth costs you in optimisation, which is why residuals, normalisation and careful initialisation were needed before deep stacks would train.</div></details></li>
+<li><div class="qa-q">A new model's loss is flat from the very first step. A teammate proposes adding two more layers for capacity. What do you do instead?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">A flat curve from step one is a bug, not missing capacity, and extra layers only hide it. Check for a missing non-linearity, dead ReLUs, unnormalised inputs and a near-zero learning rate. Then try to overfit ten examples: if the network cannot drive its loss to near zero on ten rows, the wiring is broken (misaligned labels, a frozen layer, a detached graph).</div></details></li>
+<li><div class="qa-q">You have a 20,000-row spreadsheet of customer features with some missing values. MLP or gradient-boosted trees, and why?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Trees, and the reason is inductive bias rather than tuning effort. Tree ensembles are axis-aligned and piecewise-constant, which matches tabular targets that jump at thresholds; an MLP imposes smoothness the data does not have and has no native handling of missing values or mixed types. An MLP earns its place when the input is perceptual, sequential or already an embedding, and there is enough data to pay for the flexibility.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-nn_basics"><div class="rel-h" id="rel-nn_basics">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#nnflow"></a><span class="rel-why">a full training step on one zoomable map, with a worked number at each stage</span></li>
+<li><a class="rel-link" href="#activations"></a><span class="rel-why">which non-linearity goes in the hidden layers, and which output g each task needs</span></li>
+<li><a class="rel-link" href="#loss"></a><span class="rel-why">why the last layer emits raw logits and the softmax lives inside the loss</span></li>
+<li><a class="rel-link" href="#backprop"></a><span class="rel-why">the backward pass for this network, written out by hand</span></li>
+<li><a class="rel-link" href="#xgb"></a><span class="rel-why">the tree model to benchmark first on tabular data</span></li>
+</ul></aside>
 </section>

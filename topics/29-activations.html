@@ -1,6 +1,13 @@
 <section class="section" id="sec-activations">
 <div class="sec-title">Activation Functions</div>
 <div class="sec-desc">Two jobs, and they pull in different directions. In the <strong>forward</strong> pass the activation supplies the non-linearity without which depth collapses. In the <strong>backward</strong> pass its derivative multiplies into every gradient that passes through it — so the choice decides whether a deep network trains at all. The history of this topic is the history of that second job being taken seriously.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>The non-linearity that stops depth collapsing into one matrix, and a derivative that multiplies into every gradient flowing back through it.</li>
+<li>Sigmoid's derivative peaks at 0.25, so ten layers pass at most $0.25^{10} \approx 10^{-6}$ of the gradient; ReLU's is exactly 1 for positive inputs.</li>
+<li>ReLU for CNNs, GELU for transformers, SwiGLU for LLMs. The output activation is fixed by the task: none, sigmoid or softmax.</li>
+<li>The trap: softmax on a multi-label output, or ReLU on a regression head. Both train without complaint and give wrong predictions.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Why sigmoid lost, in one multiplication</div>
 <div class="card-body">Backpropagation multiplies one activation derivative per layer into the gradient. So the derivative's <em>magnitude</em> compounds geometrically with depth, and that single fact decided which activations survived. This is the activation's share of the vanishing-gradient problem; the weights' share, and how to diagnose either in a training run, is in <a href="#backprop">Backpropagation &amp; Training Loop</a>.</div>
@@ -92,7 +99,7 @@
 <tr><td>2</td><td>0.977</td><td><strong>1.955</strong></td><td>2</td></tr>
 </table>
 <div class="card-body" style="margin-top:10px">Two properties matter. It is <strong>smooth everywhere</strong>, so there is no kink at zero where the derivative jumps — gentler for the second-order structure that adaptive optimisers estimate. And it is <strong>non-monotonic</strong>: it dips to −0.170 around x = −0.75 before returning toward zero, so a small negative pre-activation produces a small negative output rather than nothing. Both the zero-centring and the escape from dead units come for free.</div>
-<div class="card-body" style="margin-top:8px"><strong>SwiGLU</strong> is the current answer in large language models, and it earns its place with an accounting trick worth knowing. It splits the feed-forward input into two projections and uses one to gate the other — Swish(xW) ⊗ (xV) — which needs <em>three</em> weight matrices instead of two. To keep the parameter count unchanged, implementations shrink the hidden width from 4d to <strong>8d/3</strong>. At d = 4,096 that is 10,923 instead of 16,384, and the totals land at 134.21M against 134.22M — <strong>essentially identical parameters, measurably better loss.</strong> That is why LLaMA-family models have an oddly-shaped feed-forward block.</div></div>
+<div class="card-body" style="margin-top:8px"><strong>SwiGLU</strong> is the current answer in large language models, and it earns its place with an accounting trick worth knowing. It splits the feed-forward input into two projections and uses one to gate the other — Swish(xW) ⊗ (xV) — which needs <em>three</em> weight matrices instead of two. To keep the parameter count unchanged, implementations shrink the hidden width from 4d to <strong>8d/3</strong>. At d = 4,096 that is 10,923 instead of 16,384, and the totals land at 134,221,824 against 134,217,728 weights per block —<strong>essentially identical parameters, measurably better loss.</strong> That is why LLaMA-family models have an oddly-shaped feed-forward block.</div></div>
 
 <div class="card cb"><div class="card-title">Output activations are chosen by the task</div>
 <div class="card-body">Hidden activations are a judgement call. Output activations are not — the task determines them, and getting this wrong produces a model that trains without complaint and cannot express the right answer.</div>
@@ -132,10 +139,8 @@
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Answer "why ReLU over sigmoid" with the multiplication.</strong> "Backprop multiplies one activation derivative per layer. Sigmoid's peaks at 0.25, so ten layers give at most 0.25¹⁰ ≈ 10⁻⁶ — and that is the best case, at z = 0. ReLU's derivative is exactly 1 for positive inputs, so nothing compounds." A specific number beats "sigmoid causes vanishing gradients" by a wide margin.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "What is dying ReLU and how do you fix it?" — Negative pre-activation gives output 0 and gradient 0, so the unit is permanently removed, not merely slowed. Then be the candidate who measures: log the zero-activation fraction, because some sparsity is healthy. Fixes in order — He initialisation, lower learning rate or warmup, then Leaky ReLU. And volunteer the deeper issue: <strong>ReLU's output mean is 1/√(2π) ≈ 0.4, not 0</strong>, and that positive bias shift accumulating through depth is the real reason GELU and Swish were sought.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Softmax or sigmoid?" — Softmax normalises across classes, so it encodes mutual exclusivity: right for single-label, wrong for multi-label, where an image being both "cat" and "outdoors" needs two independent sigmoids. Add the numerical note — subtract the row max before exponentiating, since e⁷¹⁰ overflows float64 — and that you pass logits to the loss rather than probabilities.</p>
-<p style="margin-top:8px"><strong>Explain GELU as a soft gate:</strong> x·Φ(x) keeps the fraction of the input its magnitude justifies, rather than ReLU's all-or-nothing. It is smooth and non-monotonic — dipping to about −0.17 near x = −0.75 — which fixes both dead units and the mean-shift in one function.</p>
+<p><strong>Answer "why ReLU over sigmoid" with the multiplication.</strong> "Backprop multiplies one activation derivative per layer. Sigmoid's peaks at 0.25, so ten layers give at most about 10⁻⁶, and that is the best case. ReLU's derivative is exactly 1 for positive inputs, so nothing compounds." A specific number beats "sigmoid causes vanishing gradients" by a wide margin.</p>
+<p><strong>Expect</strong> dying ReLU, "softmax or sigmoid?" and "why GELU, if ReLU already fixed vanishing gradients?" — all three are in Check yourself below. <strong>Be the candidate who measures</strong> the zero-activation fraction before switching activations. <strong>Do not claim</strong> that a newer activation will rescue a struggling model.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -178,4 +183,31 @@ for f in (relu, leaky, elu, gelu, swish):
     print(f&quot;{f.__name__:6}&quot;, np.round(f(z), 3))</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">After a high-learning-rate start, 40% of a layer's ReLU units output zero on every validation example. A colleague wants to switch to Leaky ReLU at once. What has happened, and what do you try first?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The units have died: a large update drove their pre-activation negative for every input, and ReLU's gradient there is exactly 0, so they never update again. A few percent zeros is healthy sparsity; 40% is a real problem. Fix the cause first: He initialisation, then a lower learning rate or warmup, since most deaths happen in the first few hundred steps. Leaky ReLU is the fallback insurance, not the first move.</div></details></li>
+<li><div class="qa-q">A multi-label image tagger uses softmax over its tags. On a photo of a cat outdoors it reports about 0.5 for "cat" and 0.5 for "outdoors". Why, and what is the fix?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Softmax outputs must sum to 1, which encodes mutual exclusivity: more probability for one tag means less for another. The honest answer, 0.9 and 0.9, is unrepresentable, so the mass gets split and the model looks unsure about two things it is sure of. Use K independent sigmoids with a binary cross-entropy per tag.</div></details></li>
+<li><div class="qa-q">A hand-written softmax trains fine for a while, then the loss turns into NaN as the model grows confident. What is the bug?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The exponential overflows: float64 runs out just past e⁷⁰⁹, so a logit of 710 becomes <code>inf</code>, and inf/inf is <code>NaN</code>. Subtract the row maximum before exponentiating; the constant cancels top and bottom, so the result is unchanged, and the largest exponent becomes e⁰ = 1. Better still, hand raw logits to a framework loss that does this for you.</div></details></li>
+<li><div class="qa-q">ReLU already solved vanishing gradients with a derivative of exactly 1. So why did anyone bother inventing GELU and Swish?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">ReLU is not zero-centred: for a standard normal input its output mean is 1/√(2π) ≈ 0.4, and that shift builds up with depth. Positive inputs give all of a unit's weights gradients of the same sign, so they zig-zag instead of moving independently. GELU is a soft gate, x·Φ(x): it is smooth and dips to about −0.17 near x = −0.75, so small negative inputs give small negative outputs. That pulls the mean back toward zero and leaves no permanently dead region.</div></details></li>
+<li><div class="qa-q">A regression model predicting monthly profit, which can be negative, has a ReLU on its output layer. What goes wrong?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">It can never predict below zero, and for every example where the pre-activation is negative the gradient is 0, so those errors teach the model nothing. It trains quietly and only the predictions are wrong. An unbounded regression target needs no output activation (the identity), paired with MSE or Huber.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-activations"><div class="rel-h" id="rel-activations">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#backprop"></a><span class="rel-why">the weights' share of vanishing gradients, and how to diagnose either in a run</span></li>
+<li><a class="rel-link" href="#loss"></a><span class="rel-why">why the loss takes raw logits, and what double-applied softmax does to it</span></li>
+<li><a class="rel-link" href="#weightinit"></a><span class="rel-why">where He initialisation's variance of 2/n_in comes from</span></li>
+<li><a class="rel-link" href="#nn_basics"></a><span class="rel-why">the linear collapse that makes a non-linearity necessary at all</span></li>
+</ul></aside>
 </section>

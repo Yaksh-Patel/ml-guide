@@ -1,6 +1,13 @@
 <section class="section" id="sec-dtree">
 <div class="sec-title">Decision Trees</div>
 <div class="sec-desc">The only model you can hand to a risk committee and have them follow the reasoning without a translator — and the atom that every gradient-boosted ensemble is built from. Learn one split properly and Random Forest, XGBoost and LightGBM stop being black boxes and start being bookkeeping over a thing you already understand.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A sequence of greedy yes/no splits, each picked to remove the most impurity: readable at depth 3, and the building block of every tree ensemble.</li>
+<li>Gain = parent impurity minus the row-weighted child impurities. Summed over a feature's splits, that same training-time gain is its <code>feature_importances_</code>.</li>
+<li>Splits use only the order of a feature, so no scaling is needed. Use a single tree alone only when a human must read it (depth ≤ 4).</li>
+<li>The trap: one deep tree is unstable, its importances favour high-cardinality columns, and its predictions never leave the training range.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">One split, and the admission hiding inside it</div>
 <div class="card-body">A tree asks a sequence of yes/no questions, each carving the remaining data into two purer groups. Fitting is the search for those questions: at every node, try <em>every</em> feature crossed with <em>every</em> threshold, score each candidate by how much impurity it removes, and take the winner.</div>
@@ -104,7 +111,6 @@ I_R &= 1 - (0.125^2 + 0.875^2) = 0.2188 \\
 <li><strong>Shipping one deep tree.</strong> You take the interpretability penalty of a complex model and the accuracy penalty of a single unstable one. A tree is worth using alone only at depth ≤ 4, where a human genuinely reads it; past that, use an ensemble</li>
 <li><strong>Quoting a single tree's feature importances.</strong> Doubly unreliable — cardinality-biased by construction, and unstable across resamples because the tree itself is. Aggregate over a forest at minimum, and prefer permutation importance on held-out data</li>
 <li><strong>Expecting a tree to extrapolate.</strong> It returns a leaf mean, so predictions are bounded by the training range. Trending targets need detrending first</li>
-<li><strong>Arguing Gini versus entropy.</strong> They produce the same tree nearly always. Time spent here is time not spent on <code>min_samples_leaf</code>, which actually changes the model</li>
 <li><strong>Believing trees need no missing-value handling.</strong> sklearn's <code>DecisionTreeClassifier</code> historically raised on NaN, and surrogate splits are not implemented. LightGBM and XGBoost do learn a default direction per split; sklearn's tree is not the same animal, so check rather than assume</li>
 <li><strong>One-hot encoding a high-cardinality categorical.</strong> Each level becomes a binary column offering one weak split, so the tree must spend many levels reassembling a group it could have split once. Depth is consumed on bookkeeping. Prefer native categorical support or target encoding, fitted out-of-fold because the naive version leaks the label (see <a href="#featureeng">Feature Engineering</a>)</li>
 <li><strong>Reading the tree as causal.</strong> "Income &gt; 50K on the left branch" describes where the data separated, not what would happen if you raised someone's income. Correlated features also mean the runner-up split — nearly as good — tells a completely different story</li>
@@ -121,10 +127,8 @@ I_R &= 1 - (0.125^2 + 0.875^2) = 0.2188 \\
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Expect:</strong> "Why do decision trees have high variance?" — Give the mechanism, not the adjective. Splits are chosen greedily by comparing gains that can differ by less than sampling noise; when the runner-up wins the root on a resample, every subsequent split is fitted to a different partition, so the whole structure changes. The error compounds downward instead of averaging out — which is exactly why bagging pays off so well on trees and so little on linear models.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why is impurity feature importance biased?" — Because a continuous feature offers hundreds of candidate thresholds and a binary flag offers one, and the split search takes the maximum over candidates. It is multiple comparisons: more chances to fit noise, measured on training data. That is why a unique ID column ranks highly. Then give the fix — permutation importance on held-out data, or SHAP.</p>
-<p style="margin-top:8px"><strong>Have the worked split ready.</strong> Parent 50/50 has Gini 0.5; a split into 45/15 and 5/35 gives weighted impurity 0.6(0.375) + 0.4(0.219) = 0.3125, a gain of 0.1875. Being able to compute one live separates people who have used trees from people who have read about them.</p>
-<p style="margin-top:8px"><strong>Volunteer the extrapolation limit</strong> — a tree predicts a leaf mean, so it cannot forecast beyond its training range, and every tree ensemble inherits that. <strong>Do not say</strong> "trees need no preprocessing" without qualifying it (scaling genuinely does not matter; high-cardinality categoricals and missing values very much do), and do not spend time on Gini versus entropy.</p>
+<p><strong>Give the mechanism, not the adjective.</strong> "Why do decision trees have high variance?" is the usual opener. Root splits are chosen on gains that differ by less than sampling noise, so a resample flips the root and every split below is fitted to a different partition: the error compounds downward instead of averaging out. That is also why bagging pays off so well on trees and so little on linear models.</p>
+<p style="margin-top:8px"><strong>Expect</strong> "why is impurity importance biased?", a split worked live, and "can a tree forecast past its training range?" — all are in Check yourself below. <strong>Do not say</strong> "trees need no preprocessing" without qualifying it (scaling genuinely does not matter; high-cardinality categoricals and missing values very much do), and do not spend time on Gini versus entropy.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -152,4 +156,33 @@ print(&quot;gini([0,49,5])   =&quot;, round(gini([0, 49, 5]), 4))     # nearly p
 # whether or not they generalise. Use permutation importance to check.
 for n, imp in sorted(zip(names, tree.feature_importances_), key=lambda t: -t[1]):
     print(f&quot;  {n:22} {imp:.3f}&quot;)</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A parent node holds 100 rows at 50/50. A candidate split sends 60 rows (45 positive) left and 40 rows (5 positive) right. What is its Gini gain, and where else does that number end up?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The children have Gini 1 − (0.75² + 0.25²) = 0.375 and 1 − (0.125² + 0.875²) ≈ 0.219, so the weighted child impurity is 0.6(0.375) + 0.4(0.219) = 0.3125 and the gain is 0.5 − 0.3125 = <strong>0.1875</strong>. Weighted by the rows that reached the node, that same gain is added to the splitting feature's <code>feature_importances_</code>. Importance is summed training-time gain, which is why its biases are predictable.</div></details></li>
+<li><div class="qa-q">A <code>customer_id</code> column comes out top of a tree's <code>feature_importances_</code>. Is that a leak or an artefact of the method, and how do you tell?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Usually an artefact. A unique ID offers n − 1 thresholds, and the split search keeps the maximum gain over all of them, so it wins on opportunity; the gain is measured on training data, so nothing flags it. Run permutation importance on held-out data: an ID that only fitted noise drops to about zero. If it stays high, the IDs probably encode something real, such as sign-up order, and that is a leak to investigate.</div></details></li>
+<li><div class="qa-q">You drop 5% of the rows at random, refit a depth-8 tree, and get an almost completely different tree with the same validation score. Is something broken?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No, that is the tree's variance made visible. The top candidate splits had near-identical gains, the resample let the runner-up win the root, and every split below was then fitted to a different partition. It does mean "the tree says income is the key driver" describes one sample, not the data. For a stable answer, aggregate over an ensemble.</div></details></li>
+<li><div class="qa-q">A regression tree is trained on monthly revenue for a business that has grown steadily, and asked for next quarter. What does it predict, and what is the fix?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">It routes next quarter to its rightmost leaf and returns that leaf's mean, which is at or below the largest revenue it has seen, so it under-predicts every future period by a growing margin. A forest or boosted model does not help: a sum of staircases still has a flat last step. Remove the trend first, by modelling differences or ratios that stay inside the training range, or fit the trend with a linear model and let the tree fit the residual.</div></details></li>
+<li><div class="qa-q">A weak split at depth 3 is what makes two very strong splits below it possible, but a <code>max_depth</code> or minimum-gain rule blocks it. Which complexity control lets it through?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Cost-complexity pruning (<code>ccp_alpha</code>). It grows the full tree first, then evicts branches whose error reduction does not pay a rent of α per leaf. The weak split survives because the subtree beneath it pays for itself, which a stop-early rule can never find out. Choose α by cross-validation over the nested sequence of pruned trees.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-dtree"><div class="rel-h" id="rel-dtree">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#rf"></a><span class="rel-why">how averaging decorrelated trees turns this variance into an advantage</span></li>
+<li><a class="rel-link" href="#ensemble"></a><span class="rel-why">why bagging wants deep trees and boosting wants shallow ones</span></li>
+<li><a class="rel-link" href="#xgb"></a><span class="rel-why">gamma, min_child_weight and histogram binning as changes to this split search</span></li>
+<li><a class="rel-link" href="#explain"></a><span class="rel-why">permutation importance and SHAP instead of impurity importance</span></li>
+<li><a class="rel-link" href="#featureeng"></a><span class="rel-why">out-of-fold target encoding, and finding a leak with a depth-2 tree</span></li>
+<li><a class="rel-link" href="#compare"></a><span class="rel-why">the extrapolation gap measured across eight models</span></li>
+</ul></aside>
 </section>

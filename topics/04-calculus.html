@@ -1,6 +1,13 @@
 <section class="section" id="sec-calc">
 <div class="sec-title">Calculus &amp; Optimization</div>
 <div class="sec-desc">You never compute a derivative by hand in ML — a framework does it. What you do need is the ability to read a gradient and say why training stalled, exploded, or converged to something useless. That reading is what this topic is for.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>The gradient holds one slope per parameter and points uphill, so every training step is $\theta \leftarrow \theta - \alpha \nabla L$.</li>
+<li>Backpropagation is the chain rule: the gradient is a product of local derivatives (Jacobians), which is why deep stacks vanish or explode.</li>
+<li>Convexity decides whether a local minimum is global: linear models, ridge, logistic regression and SVMs yes; neural networks no. Lagrange and KKT handle constraints.</li>
+<li>The trap: expecting Newton's method at scale, judging curvature by the Hessian's diagonal, or reading "convex" as "exactly one answer".</li>
+</ul></div>
 
 <div class="g2">
 <div class="card cb"><div class="card-title">Derivatives: a local slope, nothing more</div>
@@ -249,7 +256,7 @@ h_i(x) &\le 0 && \text{primal feasibility} \\
 <li><strong>Forgetting the negative sign.</strong> The gradient points uphill. Descent subtracts it. Add it instead and the loss climbs smoothly — which looks like a bug in the data, not the sign</li>
 <li><strong>Assuming a differentiable loss where there is none.</strong> Accuracy, F1 and AUC have zero gradient almost everywhere — you cannot optimise them directly. That is precisely why cross-entropy exists as a differentiable surrogate</li>
 <li><strong>Ignoring the ReLU kink.</strong> ReLU is not differentiable at exactly 0. Frameworks pick a subgradient (usually 0) and move on. It is harmless in practice, but claiming ReLU is differentiable everywhere is a quick way to look careless</li>
-<li><strong>Reading "convex" as "one well-defined answer".</strong> Convex guarantees that any minimum you find is global, not that there is exactly one, or any. Lasso with more features than rows can have several tied solutions with different non-zero sets, and unregularised logistic regression on separable data has no minimiser at all: the loss keeps falling as the weights grow. Uniqueness needs strict convexity, existence needs something like a penalty</li>
+<li><strong>Reading "convex" as "one well-defined answer".</strong> Convex guarantees that any minimum you find is global, not that there is exactly one, or any. Uniqueness needs strict convexity, existence needs something like a penalty</li>
 </ul>
 <div class="card-body" style="margin-top:8px">The training-loop mistakes, such as a missing <code>zero_grad()</code>, are in <a href="#backprop">Backpropagation &amp; Training Loop</a>; the learning rate and its schedule are in <a href="#optim">Optimizers</a>.</div></div>
 
@@ -261,9 +268,7 @@ h_i(x) &\le 0 && \text{primal feasibility} \\
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>The question is almost always the chain rule.</strong> Say that backpropagation is the chain rule applied to a computation graph, that the gradient is a product of local derivatives, and that being a product is exactly why deep networks vanish or explode. Back it with one number, sigmoid's 0.25 ceiling compounded over ten layers (<a href="#activations">Activation Functions</a>): it turns a vague claim into a demonstration.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why not use Newton's method?" — The Hessian is n × n. Quote the number for a real model size, and say that practical optimisers keep at most one scaling per coordinate instead.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "What are the KKT conditions, and where do they show up?" — Stationarity, feasibility, non-negative multipliers, and complementary slackness: a constraint is either active or has a zero multiplier. Then cash it in: in the SVM dual that last condition makes αᵢ = 0 for every point off the margin, which is why only support vectors matter; and PCA is a Lagrange problem whose stationarity condition is the eigenvalue equation.</p>
-<p style="margin-top:8px"><strong>Also common:</strong> "Why can't we optimise accuracy directly?" — Zero gradient almost everywhere; cross-entropy is the differentiable surrogate.</p>
+<p style="margin-top:8px"><strong>Expect</strong> "why not use Newton's method?", "what are the KKT conditions, and where do they show up?" and "why can't we optimise accuracy directly?" — all three are in Check yourself below. For KKT, list the four conditions, then cash them in on SVM support vectors and on PCA's eigenvalue equation.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -314,4 +319,33 @@ px, py, mult = np.linalg.solve(A, [0, 0, 3])
 print(f&quot;constrained optimum ({px:.1f}, {py:.1f}), multiplier {mult:.1f}, f = {px**2 + 2*py**2:.1f}&quot;)</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">The business cares about accuracy, so a colleague proposes training the classifier on accuracy directly instead of cross-entropy. What happens?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Nothing useful. Accuracy only changes when a prediction crosses the threshold, so it is a step function of the weights: its gradient is zero almost everywhere and undefined at the jumps, and gradient descent gets no signal about which way to move. Cross-entropy is a smooth, differentiable surrogate that rewards moving every prediction towards its label; train on it and report accuracy.</div></details></li>
+<li><div class="qa-q">Newton's method takes a perfectly scaled step and converges in a handful of iterations on a quadratic. Why does nobody train a 7-billion-parameter model with it?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The Hessian is n × n: at 7 billion parameters that is 4.9 × 10¹⁹ entries, which cannot be stored, let alone inverted at O(n³). Practical optimisers keep at most one number per coordinate (Adam's running scale), a very loose stand-in for curvature. On mini-batch gradients an exact Newton step would also be fitting the noise of one batch.</div></details></li>
+<li><div class="qa-q">At a critical point of f = x² + 3xy + y², both diagonal entries of the Hessian are 2, so each axis curves upward. Is the origin a minimum?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No, it is a saddle. The Hessian is [[2, 3], [3, 2]], with eigenvalues 5 and −1; equivalently its determinant is 4 − 9 = −5 &lt; 0. Along u = (1, −1)/√2 the function is −t²/2, which goes down. The diagonal only tells you the curvature along the axes; the eigenvalues give it along every direction.</div></details></li>
+<li><div class="qa-q">Unregularised logistic regression on linearly separable data keeps lowering its loss while the weights grow without limit. The loss is convex, so how can it fail to converge?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Convexity says any minimum you find is global; it does not promise a minimum exists. On separable data, scaling up a separating weight vector pushes every prediction closer to its label, so the loss approaches 0 without reaching it, like eˣ heading towards 0. An L2 penalty fixes it: the objective becomes strictly convex and grows as the weights do, so it has exactly one minimiser.</div></details></li>
+<li><div class="qa-q">A linear SVM is trained on 10,000 points, of which 300 lie on or inside the margin. You delete 2,000 of the others, all far from the boundary, and retrain. What changes?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Nothing. Complementary slackness says each margin constraint is either active or has a zero multiplier, so every point strictly outside the margin has αᵢ = 0 and contributes nothing to w. The remaining solution still satisfies all the KKT conditions, and for this convex problem that makes it the optimum. Only the support vectors define the boundary; moving one of those would change it.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-calc"><div class="rel-h" id="rel-calc">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#backprop"></a><span class="rel-why">the chain rule run over a real computation graph, gradient-norm diagnostics and clipping</span></li>
+<li><a class="rel-link" href="#activations"></a><span class="rel-why">sigmoid's 0.25 ceiling compounded over many layers, worked through</span></li>
+<li><a class="rel-link" href="#optim"></a><span class="rel-why">learning rates, schedules, and how loosely Adam resembles a diagonal Newton step</span></li>
+<li><a class="rel-link" href="#svm"></a><span class="rel-why">the dual derived in full: kernels and support vectors from the KKT conditions</span></li>
+<li><a class="rel-link" href="#reg"></a><span class="rel-why">ridge and lasso as constraint budgets with a multiplier λ</span></li>
+<li><a class="rel-link" href="#dimred"></a><span class="rel-why">PCA as a Lagrange problem whose answer is the top eigenvector</span></li>
+</ul></aside>
 </section>

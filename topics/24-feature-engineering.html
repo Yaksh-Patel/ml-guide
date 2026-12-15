@@ -1,6 +1,13 @@
 <section class="section" id="sec-featureeng">
 <div class="sec-title">Feature Engineering &amp; Data Processing</div>
 <div class="sec-desc">The stage where domain knowledge actually enters the model — and where essentially every leak is introduced, because the useful features are aggregates and every aggregate is a chance to let the label or the future into the input. A model that leaks scores beautifully offline and loses money in production, so the discipline here is worth more than the cleverness.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Turning raw columns into inputs that carry domain knowledge: ratios, lags, rolling counts, cyclical time, missingness flags and encodings for categoricals.</li>
+<li>Target encoding swaps a category for its smoothed target mean, $(n_c\bar{y}_c + m\bar{y})/(n_c + m)$, computed out of fold so no row sees its own label.</li>
+<li>Every aggregate is a chance to leak. Ask of each feature: would it exist at prediction time, and would it have this value?</li>
+<li>The trap: fitting an encoder, scaler or selector before the split. Put every step in a <code>Pipeline</code> so it refits inside each fold.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Target encoding: the highest-leverage feature and the easiest leak</div>
 <div class="card-body">Replace a category with the mean of the target for that category. It collapses a 10,000-level column into one dense, informative number and it routinely beats every alternative on tabular data. It is also the fastest way to leak the label into a feature, and the failure is not subtle once you see it.</div>
@@ -154,9 +161,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Lead with leakage, not with cleverness.</strong> Anyone can list encodings. Say that your first pass on any feature is the two-part test — would this value exist at prediction time, and would it have this value — and that you fit every transform inside the CV fold via a <code>Pipeline</code>. That answer is what distinguishes someone who has shipped a model from someone who has trained one.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "How do you encode a high-cardinality categorical?" — Target encoding, then immediately name the trap: a singleton category's encoding <em>is</em> its own label. Fix with smoothing toward the global mean, weighted by category count, and with out-of-fold computation so a row never contributes to its own feature. Quoting the smoothing formula and a number (5% prior, m = 20, one default → 0.095 not 1.0) settles the question.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "You have 500 features, what do you do?" — Variance filter, correlation prune above 0.95, SHAP rank, then trim from the bottom while watching CV. Then volunteer the part most candidates miss: <strong>selection is model fitting, so doing it outside the fold contaminates the score</strong> — select 20 of 5,000 pure-noise columns first and validate second, and CV reports 0.892 AUC on data with no signal.</p>
-<p style="margin-top:8px"><strong>Good things to volunteer:</strong> that a missingness indicator is often stronger than the imputed column; that cyclical features need sin/cos or midnight is 23 hours from 11pm; and that trees cannot extrapolate, so for trending targets you engineer differences rather than levels.</p>
+<p style="margin-top:8px"><strong>Expect</strong> "how do you encode a high-cardinality categorical?" (target encoding, then name the singleton trap before they do) and "you have 500 features, what do you do?" (the order in the selection card, then volunteer that <strong>selection is model fitting</strong>, so it belongs inside the fold). Both traps are in Check yourself below. <strong>Do not claim</strong> that imputing without a missingness flag is neutral: the gap is often the strongest signal in the column.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -191,4 +196,32 @@ t = pd.Series(rng.integers(0, 24, 5000))
 df[&#x27;hour_sin&#x27;], df[&#x27;hour_cos&#x27;] = np.sin(2*np.pi*t/24), np.cos(2*np.pi*t/24)
 x = pd.Series(rng.lognormal(size=5000))
 df[&#x27;x_clipped&#x27;] = x.clip(x.quantile(.01), x.quantile(.99))</code></pre></div>
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A colleague target-encodes <code>city</code> (5,000 cities over 10,000 rows) on the full dataset. CV looks superb and production is a coin flip. What happened, and what is the fix?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Many cities are singletons, and a singleton's "mean target" is computed from its own row, so its encoding <em>is</em> its label. You need both fixes: smoothing toward the global mean (with a 5% prior and m = 20, one default encodes as 0.095 instead of 1.0), and out-of-fold computation so a row never contributes to its own feature. The encoder must also sit inside the CV pipeline, or the validation rows' labels still reach the training rows.</div></details></li>
+<li><div class="qa-q">Before any modelling, you fit a depth-2 tree on the full feature set and it reaches 0.99 AUC. What do you conclude, and what do you do next?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Almost certainly a leak. A depth-2 tree makes at most three splits, so it cannot get there by combining many weak signals; one column is a near-copy of the label. Read the root split to find it, then put that column through the two-part test: would it exist at prediction time, and would it have this value then?</div></details></li>
+<li><div class="qa-q"><code>account_status</code> is definitely available when the model scores an application. Is it safe to train on?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Not necessarily. It passes the first half of the test (it exists at scoring time) and can fail the second: the value in your training table is today's status, not the status as of each decision, so a defaulted account already reads "closed". You need the value as it was at time t, which is the point-in-time correctness that feature stores exist to provide.</div></details></li>
+<li><div class="qa-q">You pick the 20 best of 5,000 columns on all 200 rows, then cross-validate a model on those 20 and get 0.892 AUC. The columns are pure noise. Where did the score come from?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">From the selection step, which read every row, including the ones each fold later validates on. The true AUC is 0.50. Selection is model fitting, so it belongs inside the fold: with the selector inside the <code>Pipeline</code> the same experiment scores 0.557, close to chance.</div></details></li>
+<li><div class="qa-q">A gradient-boosted model forecasts weekly sales, which grow every year. It keeps predicting below last year's peak. Why, and what feature change fixes it?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Tree models cannot extrapolate: every prediction is a leaf mean from the training range, so a level higher than anything seen is unreachable. Engineer differences and lags (change since last week or last year) instead of raw levels, because a difference stays inside the training range even as the level keeps growing.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-featureeng"><div class="rel-h" id="rel-featureeng">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#crossval"></a><span class="rel-why">the run that measures how much a selector or encoder fitted outside the fold inflates CV</span></li>
+<li><a class="rel-link" href="#pipelines"></a><span class="rel-why">point-in-time joins, feature stores and train/serve skew in the data pipeline</span></li>
+<li><a class="rel-link" href="#xgb"></a><span class="rel-why">the λ in a leaf's denominator, the same shrink-thin-evidence idea as smoothing</span></li>
+<li><a class="rel-link" href="#explain"></a><span class="rel-why">SHAP importance, used here to rank features for selection</span></li>
+<li><a class="rel-link" href="#reg"></a><span class="rel-why">L1 penalties, which do feature selection as a by-product of fitting</span></li>
+<li><a class="rel-link" href="#timeseries"></a><span class="rel-why">lags, rolling windows and splits that respect time</span></li>
+</ul></aside>
 </section>

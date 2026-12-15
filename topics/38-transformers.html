@@ -1,6 +1,13 @@
 <section class="section" id="sec-transformers">
 <div class="sec-title">Transformers</div>
 <div class="sec-desc">Attention explains why the architecture works. This topic is about what it costs to build and serve one — because every design choice that distinguishes a 2017 transformer from a 2024 one is a response to an arithmetic problem: attention is quadratic in sequence length, the KV cache can exceed the model itself, and the naive implementation is bound by memory bandwidth rather than compute.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A stack of identical pre-norm blocks: multi-head attention, then a d → 4d → d feed-forward network, each inside a residual connection.</li>
+<li>Each layer holds 12d² parameters, two thirds of them in the feed-forward network. Attention scores grow with T²; the KV cache with context times batch.</li>
+<li>Decoder-only for generation, encoder-only for understanding and embeddings, encoder-decoder when input and output differ, as in translation.</li>
+<li>The trap: judging cost by parameter count. At batch 32 and 4K context a 7B model's KV cache is nearly five times its weights.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">The block, and where its parameters go</div>
 <div class="card-body">A transformer layer is two sublayers, multi-head self-attention and then a position-wise feed-forward network (d → 4d → d, with a GELU between), each wrapped in a residual connection and a normalisation. The input is a T × d matrix, one row per token, and each sublayer returns the same shape, which is what lets the residual add work. That is the whole architecture — the depth comes from stacking it: 12 layers in BERT-base, 96 in GPT-3.</div>
@@ -16,7 +23,7 @@ x &\leftarrow x + \text{FFN}\big(\text{LN}(x)\big)
 <tr><td>Feed-forward — d → 4d → d</td><td>8d²</td><td><strong>2/3</strong></td></tr>
 <tr><td><strong>Per layer</strong></td><td><strong>12d²</strong></td><td></td></tr>
 </table>
-<div class="card-body" style="margin-top:10px"><strong>Two thirds of a transformer is the feed-forward network, not attention.</strong> That surprises people, and it explains why mixture-of-experts targets the FFN specifically — it is where the parameters are, and where much of what the model knows appears to be stored (the FFN layers behave like key-value memories; Geva et al., 2021). At d = 4,096 that is 201M parameters per layer, so 32 layers gives 6.4B, which lands about where a "7B" model does once embeddings are included. Being able to do that estimate in your head is genuinely useful for judging whether a claimed configuration is plausible.</div><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#transformerflow">Transformer Forward Pass, Step by Step</a>.</p></div>
+<div class="card-body" style="margin-top:10px"><strong>Two thirds of a transformer is the feed-forward network, not attention.</strong> That surprises people, and it explains why mixture-of-experts targets the FFN specifically — it is where the parameters are, and where much of what the model knows appears to be stored (the FFN layers behave like key-value memories; Geva et al., 2021). At d = 4,096 that is 201M parameters per layer, so 32 layers gives 6.4B, which lands about where a "7B" model does once embeddings are included. Being able to do that estimate in your head is genuinely useful for judging whether a claimed configuration is plausible.</div>
 </div>
 
 <div class="anim-wrap" style="margin-top:10px"><div class="anim-title">Transformer Encoder-Decoder — encoder processes input, decoder generates output</div>
@@ -152,7 +159,7 @@ x &\leftarrow x + \text{FFN}\big(\text{LN}(x)\big)
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>Assuming a bidirectional encoder can generate.</strong> BERT-style models see the whole sequence, so they cannot produce tokens left to right. Encoder-only for understanding, decoder-only for generation — this is architectural, not a matter of tuning</li>
-<li><strong>Reasoning about cost from parameter count alone.</strong> Inference is dominated by the KV cache and memory bandwidth, not by weight count — a batch of 32 at 4K context carries more cache than model</li>
+<li><strong>Reasoning about cost from parameter count alone.</strong> Inference is dominated by the KV cache and memory bandwidth, not by weight count</li>
 <li><strong>Quoting one latency number.</strong> Prefill is compute-bound and parallel; decode is bandwidth-bound and serial. They optimise differently and must be reported separately</li>
 <li><strong>Expecting attention weights to be an explanation.</strong> They show where the model looked, which is not why it decided. Attention maps are appealing and weak evidence — the literature on this is explicit</li>
 <li><strong>Fine-tuning without matching the pretraining format.</strong> Tokeniser, special tokens, prompt template. A mismatch degrades quality in ways that look like a data problem</li>
@@ -171,10 +178,8 @@ x &\leftarrow x + \text{FFN}\big(\text{LN}(x)\big)
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Know where the parameters are.</strong> "Per layer it is 4d² for attention and 8d² for the feed-forward network, so <strong>two thirds of a transformer is the FFN</strong> — which is why mixture-of-experts targets it. At d = 4,096 that is 201M per layer, so 32 layers is about 6.4B." Most candidates assume attention dominates, and the estimate itself is a useful skill.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why is long context hard?" — Answer with memory rather than FLOPs, because that is where the real constraint is. The T × T score matrix at 4K with 32 heads is 1.07 GB for one sequence in one layer, and the operation is bandwidth-bound. FlashAttention keeps the same FLOPs and tiles the computation so the matrix is never materialised — O(T) memory instead of O(T²). And 2K → 8K is 4× the context for 16× the attention work.</p>
-<p style="margin-top:8px"><strong>The answer that signals production experience: the KV cache.</strong> For a 7B model at 4K context it is 2.1 GB per sequence — at batch 32, 68.7 GB, nearly five times the 14 GB of weights. That is why grouped-query attention is standard (8 KV heads instead of 32 cuts it 4×) and why paged attention exists. Follow with the prefill/decode asymmetry: compute-bound and parallel versus bandwidth-bound and serial, so batching helps one far more than the other.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why RoPE over sinusoidal or learned?" — It rotates Q and K inside every attention operation rather than adding to the input once, so position cannot dilute with depth, and it is relative by construction. Crucially the angles can be interpolated to extend context beyond the trained length, which a learned absolute table cannot do because position 8,192 has no vector. <strong>Do not say</strong> attention weights explain the model's decision, and do not quote a single latency number.</p>
+<p><strong>Lead with cost, not the block diagram.</strong> "Per layer it is 4d² for attention and 8d² for the feed-forward network, so <strong>two thirds of a transformer is the FFN</strong> — which is why mixture-of-experts targets it. At serving time the binding constraint is memory: the KV cache, and the bandwidth to read it." Most candidates assume attention dominates and that FLOPs are the problem.</p>
+<p style="margin-top:8px"><strong>Expect</strong> a parameter estimate from d and the layer count, "why is long context hard?", the KV cache at batch size, prefill against decode, and "why RoPE?" — all in Check yourself below. <strong>Do not say</strong> attention weights explain the model's decision, and do not quote a single latency number.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -209,4 +214,33 @@ attn_p = sum(p.numel() for p in blk.attn.parameters())
 mlp_p  = sum(p.numel() for p in blk.mlp.parameters())
 print(f&quot;attn {attn_p/1e6:.2f}M   mlp {mlp_p/1e6:.2f}M   ratio {mlp_p/attn_p:.1f}x&quot;)
 # 12 layers of this is roughly GPT-2 small (124M with embeddings)</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A vendor describes a model with d = 4,096 and 32 layers as "13B parameters". Is that plausible?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. Each layer holds about 12d² parameters (4d² in attention, 8d² in the feed-forward network): 201M at d = 4,096, so 32 layers is about 6.4B, which lands near 7B with embeddings. Reaching 13B takes more width or depth: d = 5,120 with 40 layers gives about 12.6B before embeddings.</div></details></li>
+<li><div class="qa-q">You serve a 7B model (32 layers, 32 heads, head dimension 128, fp16) at 4K context. The weights are 14 GB, yet batch 32 runs out of memory. Why, and what architectural change helps most?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The KV cache: 2 × 32 × 32 × 128 × 4,096 × 2 bytes ≈ 2.1 GB per sequence, so 68.7 GB at batch 32, nearly five times the weights. Grouped-query attention lets several query heads share each key/value head: 8 KV heads cuts the cache 4×, to 537 MB per sequence, at little quality cost. Paged attention then stops pre-allocated, half-used caches from wasting the rest.</div></details></li>
+<li><div class="qa-q">FlashAttention made long contexts affordable. Did it make attention cheaper in FLOPs?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No, the arithmetic is unchanged. Attention was waiting on memory: the T × T score matrix (1.07 GB for 32 heads at T = 4,096 in one layer) was written out and read straight back by the softmax. FlashAttention tiles the work in on-chip SRAM with a running softmax, so the matrix is never materialised and attention memory drops from O(T²) to O(T). The compute is still quadratic: 2K to 8K tokens is 16× the attention work.</div></details></li>
+<li><div class="qa-q">One team complains about the wait before the first token on long prompts; another about slow streaming once output starts. Is this one problem?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No, two. The wait is prefill: all prompt tokens processed in parallel, compute-bound, and it grows with prompt length. The streaming speed is decode: one token at a time against the whole cache, memory-bandwidth-bound and serial. Batching helps decode a lot, because it shares each read of the weights across sequences, and helps prefill much less. Report time-to-first-token and tokens per second separately.</div></details></li>
+<li><div class="qa-q">Why can you stretch a RoPE model trained at 4K to a longer context, but not a BERT-style model with learned absolute positions?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">A learned absolute table has one vector per trained position; past 512 in BERT's case there is simply no vector to look up. RoPE encodes position as a rotation angle applied to Q and K inside every attention operation, so the angles can be scaled down to fit more positions into the range the model saw in training. It works, but quality across the stretched window is uneven, so test retrieval in the middle.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-transformers"><div class="rel-h" id="rel-transformers">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#transformerflow"></a><span class="rel-why">the whole forward pass on one zoomable map, with a worked number at every step</span></li>
+<li><a class="rel-link" href="#attention"></a><span class="rel-why">the operation inside the block: queries, keys, values and the √dₖ divisor</span></li>
+<li><a class="rel-link" href="#nnreg"></a><span class="rel-why">what LayerNorm does, and why sequence models normalise per token</span></li>
+<li><a class="rel-link" href="#activations"></a><span class="rel-why">the gated SwiGLU activation in modern feed-forward layers</span></li>
+<li><a class="rel-link" href="#rnn"></a><span class="rel-why">the fixed-size recurrent state that still wins where the KV cache cannot fit</span></li>
+<li><a class="rel-link" href="#llm"></a><span class="rel-why">working with long context windows that are not used uniformly</span></li>
+</ul></aside>
 </section>

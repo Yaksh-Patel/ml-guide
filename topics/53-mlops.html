@@ -1,6 +1,13 @@
 <section class="section" id="sec-mlops">
 <div class="sec-title">MLOps &amp; Deployment</div>
 <div class="sec-desc">A model becomes a service when four things exist: a <strong>pinned artifact</strong> you can identify and rebuild, a <strong>contract at the edge</strong> that rejects bad input loudly, a <strong>monitor</strong> that can wake someone up, and a <strong>rollback you have actually executed</strong>. Everything else in this topic is a variation on those four. The reason MLOps is harder than ordinary deployment is that a model is a function of data as well as code, so it can break while every test passes, every service stays green, and nothing in the logs changes — the failure mode is silence, and the discipline is about converting silence into signal.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Turning a trained model into a service: a pinned artifact, a validated input contract, a monitor that can page someone, and a rehearsed rollback.</li>
+<li>A model is a function of data as well as code, so CI needs a data gate before training and a metric gate after it.</li>
+<li>Batch is the default; serve in real time only when a person or a transaction waits on the answer. Then latency tails and memory decide the design.</li>
+<li>The trap: drift alerts on p-values. At production volume everything is significant, so alert on effect size (KS statistic or PSI bands).</li>
+</ul></div>
 
 <!-- PART 1 -->
 <div class="card-title">Serving patterns &amp; infrastructure</div>
@@ -305,7 +312,7 @@
   <li><strong>Unpinned dependency ranges in the image.</strong> A container built from loose requirements is a different container next month — the exact problem containers were adopted to solve. Lockfile, and pin the base image by digest</li>
   <li><strong>A liveness probe shorter than model load time.</strong> Kubernetes kills the Pod mid-load, restarts it, and the deployment never converges. Use a startup probe</li>
   <li><strong>Autoscaling GPU inference on CPU utilisation.</strong> The GPU saturates at 30% CPU, the HPA never fires, latency doubles. Scale on QPS, queue depth or GPU metrics — and pre-scale for known spikes, since a new Pod needs minutes to load weights</li>
-  <li><strong>Assuming percentiles add.</strong> Ten dependencies at 1% slow each means about 10% of requests are slow. Cut hops — one multi-get instead of a loop — before optimising any single call</li>
+  <li><strong>Assuming percentiles add.</strong> A request inherits the tails of every call it waits on. Cut hops — one multi-get instead of a loop — before optimising any single call</li>
   <li><strong>Drift alerts wired to p-values.</strong> At production volumes every feature is significantly different every day. Alert on effect size — KS statistic or PSI bands — or the alarm gets muted</li>
   <li><strong>Waiting for performance metrics to detect breakage.</strong> Label delay makes them a lagging indicator. Prediction drift is available today and catches most upstream failures</li>
   <li><strong>An evaluation gate that only checks the headline metric.</strong> A model that adds 0.002 AUC, doubles P99 and regresses a subgroup should fail. Gate on latency, schema and subgroup metrics too</li>
@@ -326,8 +333,7 @@
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Open with why ML deployment is not ordinary deployment.</strong> "A model is a function of data as well as code, so it can break while every test passes and every service is green — the failure mode is silence. That is why the pipeline needs two gates software CI does not have: a data gate before training and a metric gate after it, and why reproducibility means pinning three things — git SHA, dataset version, environment."</p>
 <p style="margin-top:8px"><strong>Name training–serving skew as the top failure and say what actually fixes it.</strong> Give a concrete case (the NULL-versus-0.0 example in <a href="#pipelines">Data Engineering for ML</a>), then the fix: "a single feature definition used by both paths — and a feature store only delivers that if the training set is built with its point-in-time API, not a hand-written latest-value join."</p>
-<p style="margin-top:8px"><strong>Have the tail-at-scale number.</strong> "Percentiles do not add. Ten sequential dependencies each slow 1% of the time make about 10% of requests slow — the service's P90 is set by its dependencies' P99. So reduce hops before optimising any single call: one batched multi-get instead of a loop, and a timeout with a default feature value, which converts a long tail into a slightly worse prediction."</p>
-<p style="margin-top:8px"><strong>For the 70B serving follow-up, do the memory arithmetic out loud.</strong> "FP16 weights are 140 GB, so it does not fit on an 80 GB A100 — either tensor-parallel across two cards or quantise to INT4 at 35 GB. But the interesting part is the KV cache: with GQA it is about 0.33 MB per token, so 32 concurrent 4k sequences is 43 GB — <em>larger than the quantised weights</em>. Concurrency exhausts the GPU, not model size. That is what PagedAttention addresses: no per-sequence over-allocation, and the reclaimed memory becomes more concurrent sequences."</p>
+<p style="margin-top:8px"><strong>Have the tail-at-scale number and the 70B memory budget ready.</strong> "Percentiles do not add" and "concurrency, not model size, exhausts the GPU" are the two lines interviewers probe; both are worked in Check yourself below, so do the arithmetic out loud rather than quoting the conclusion.</p>
 <p style="margin-top:8px"><strong>What not to say.</strong> Do not say "MLOps is deploying the model" — the loop is monitor, detect drift, retrain, gate, canary, monitor. Do not propose real-time serving by default; batch is the correct default and real-time is an escalation when someone is blocked on the answer. Do not claim a feature store prevents leakage on its own. Do not alert on drift p-values at production volume. And do not describe a rollback you have not rehearsed — if it requires a redeploy and a code change, it is not a rollback.</p>
 </div>
 
@@ -380,4 +386,32 @@ print(drift_report(train, live))
 #    traffic in steps. Keep the previous version warm and switchable by config,
 #    not by redeploy -- an untested rollback is not a rollback.
 ROUTING = {&#x27;champion&#x27;: 0.9, &#x27;challenger&#x27;: 0.1}</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A scoring service calls ten backends in sequence, and each one is slow on 1% of calls. Roughly what share of requests is slow, and what is the cheapest fix?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">$1 - 0.99^{10} \approx 9.6\%$: about one request in ten, so the service's P90 is set by its dependencies' P99. Speeding up any one backend barely moves that. Cut the number of sequential hops instead (one batched multi-get rather than a loop of gets), and add a timeout that falls back to a default feature value, which turns a slow request into a slightly worse prediction.</div></details></li>
+<li><div class="qa-q">You quantise a 70B model to INT4 so it fits on one 80 GB A100, then plan for 32 concurrent 4,096-token sequences. Does it fit, and what is the binding constraint?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Only just: 35 GB of weights plus about 43 GB of KV cache (0.33 MB per token × 4,096 × 32) is 78 GB of 80. The weights are a fixed cost; the KV cache grows with every concurrent sequence, so concurrency is what runs out first. That is why PagedAttention helps: it allocates cache pages on demand instead of reserving the maximum length per sequence, and the memory saved becomes more concurrent requests.</div></details></li>
+<li><div class="qa-q">Your drift monitor alerts whenever a KS test gives p &lt; 0.05. After a month it fires on almost every feature every day, and the team mutes it. What was wrong with the design?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">A p-value measures how sure you are that the distributions differ, not how much. At production volumes even a trivial shift is "significant", so the alarm fires all the time. Alert on effect size instead: the KS statistic itself, or PSI with its bands (below 0.10 stable, 0.10–0.25 investigate, above 0.25 act). In the worked example a PSI of 0.164 lands in the investigate band, with p &lt; 1e-6 reported but not used.</div></details></li>
+<li><div class="qa-q">A GPU model server's P99 latency has doubled under load, but the Horizontal Pod Autoscaler, set to scale at 70% CPU, has not added a single Pod. Why not?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The bottleneck is the GPU, and a GPU-bound server can sit at 30% CPU while the GPU is saturated, so the CPU trigger never fires. Scale on a metric that tracks the real bottleneck: requests per second, queue depth, or GPU use through a custom metrics adapter. A new Pod also takes minutes to pull the image and load weights, so pre-scale before known spikes.</div></details></li>
+<li><div class="qa-q">A 5% canary ran for a week and showed no significant difference in conversion against the champion. Is it fair to call the new model "equivalent"?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. A canary is sized to limit damage, not to measure a small lift, so it is usually underpowered for the business metric; "no significant difference" here means "nothing exploded". Showing equivalence or a small improvement needs a properly powered comparison, with a sample size worked out in advance.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-mlops"><div class="rel-h" id="rel-mlops">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#pipelines"></a><span class="rel-why">the NULL-versus-0.0 skew example and how point-in-time joins work</span></li>
+<li><a class="rel-link" href="#systemdesign"></a><span class="rel-why">the replica arithmetic, and where a latency budget comes from</span></li>
+<li><a class="rel-link" href="#creditrisk"></a><span class="rel-why">the PSI formula and where the 0.10 and 0.25 bands come from</span></li>
+<li><a class="rel-link" href="#transformers"></a><span class="rel-why">the KV cache and grouped-query attention behind the 0.33 MB per token</span></li>
+<li><a class="rel-link" href="#abtest"></a><span class="rel-why">the sample size a real champion-challenger comparison needs</span></li>
+</ul></aside>
 </section>

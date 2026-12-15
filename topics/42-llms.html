@@ -1,6 +1,13 @@
 <section class="section" id="sec-llm">
 <div class="sec-title">LLMs: Scaling, Alignment &amp; Use</div>
 <div class="sec-desc">How a next-token predictor becomes a usable assistant, and how to use one well: what scaling laws say about model size against training data, how RLHF, DPO and ORPO change what the model optimises for, how temperature and top-p shape every output, and how prompting, long contexts, hallucination and evaluation behave in practice. Retrieval and agents build on this in their own topics.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A decoder-only Transformer pretrained on next-token prediction, then made into an assistant by supervised fine-tuning and preference training (RLHF, DPO or ORPO).</li>
+<li>Chinchilla: compute $C \approx 6ND$ is spent best at about 20 tokens per parameter, but models you will serve are deliberately overtrained far past that.</li>
+<li>Temperature and top-p shape every output: T = 0 for one right answer, T ≈ 0.7–1.0 with top-p 0.9–0.95 for open writing.</li>
+<li>The traps: rising reward is not improvement, T = 0 is not deterministic through an API, and a bigger context is not better recall.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">From next-token predictor to assistant</div>
 <div class="card-body">A pretrained language model predicts likely next tokens, which is not the same as being useful, truthful or safe, and more pretraining does not close that gap because the objective mentions none of those things. Three stages turn it into an assistant:</div>
@@ -9,7 +16,7 @@
   <li><strong>Supervised fine-tuning (SFT)</strong>: train on (prompt, good response) demonstrations, tens of thousands rather than trillions. This teaches the format: follow the instruction, answer, stop.</li>
   <li><strong>Alignment</strong>: train on preferences, "response A is better than B", with RLHF, DPO or ORPO. This teaches which of several plausible answers people actually want.</li>
 </ol>
-<div class="card-body" style="margin-top:8px">The last two stages are cheap and change behaviour a lot: in InstructGPT (2022), labellers preferred a 1.3B-parameter model after SFT and RLHF over the 175B GPT-3 base model. The network itself is a decoder-only Transformer with RoPE, grouped-query attention, RMSNorm and SwiGLU; how each of those works is in <a href="#transformers">Transformers</a>, and what it costs to serve (KV cache, quantisation, batching) is in <a href="#mlops">MLOps &amp; Deployment</a>.</div><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#transformerflow">Transformer Forward Pass, Step by Step</a>.</p></div>
+<div class="card-body" style="margin-top:8px">The last two stages are cheap and change behaviour a lot: in InstructGPT (2022), labellers preferred a 1.3B-parameter model after SFT and RLHF over the 175B GPT-3 base model. The network itself is a decoder-only Transformer with RoPE, grouped-query attention, RMSNorm and SwiGLU; how each of those works is in <a href="#transformers">Transformers</a>, and what it costs to serve (KV cache, quantisation, batching) is in <a href="#mlops">MLOps &amp; Deployment</a>.</div>
 </div>
 
 <!-- PART 1 -->
@@ -210,10 +217,8 @@ D_\text{opt} &\approx 20\,N
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>What to say:</strong> "The LLM training pipeline: pretraining (next-token prediction at scale) → SFT (teach instruction format from demonstrations) → alignment (RLHF or DPO, teach preferences from comparison pairs). DPO is now the default for most fine-tuning — no reward model, just preference pairs, single-stage offline optimisation. Hallucination is the core failure mode — mitigated by retrieval grounding, structured outputs and self-consistency sampling."</p>
-<p style="margin-top:8px"><strong>Common mistake to avoid saying:</strong> "Chinchilla says 20 tokens per parameter, so that is how a model should be trained." — Chinchilla minimises training compute; a model you will serve for years is cheaper overall when it is smaller and trained far longer, which is what Llama 3 8B (~1,900 tokens per parameter) does.</p>
-<p style="margin-top:8px"><strong>Expect the follow-up:</strong> "When would you choose DPO over PPO?" — Answer: DPO for most fine-tuning use cases — no reward model to train and maintain, offline optimisation from existing preference pairs, single GPU feasible. PPO when you need to generate new rollouts online (the model can improve on trajectories it generates itself), when the reward signal is complex (multi-dimensional), or when you need maximum alignment performance at frontier scale where online RL signal drives the last 5–10% of quality.</p>
-<p style="margin-top:8px"><strong>On RLHF, lead with the KL term:</strong> the reward model is learned and has holes, so rising reward is not evidence of improvement past a point; β keeps the policy where the reward model is still meaningful.</p>
+<p><strong>Lead with the pipeline and what each stage teaches.</strong> "Pretraining gives knowledge, SFT gives the format, preference training chooses among plausible answers. Hallucination is the core failure mode, and facts that must be right belong in retrieval, not in the weights." That one framing answers half the follow-ups.</p>
+<p><strong>Expect</strong> "is 20 tokens per parameter how a model should be trained?", "DPO or PPO?" and "why does RLHF need the KL term?" — all in Check yourself below. <strong>Do not claim</strong> temperature 0 makes an API call reproducible.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -262,4 +267,33 @@ for beta in (0.1, 0.5):
 # DPO removes the reward model entirely and optimises preferences directly.</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">You are training an 8B model that will serve millions of requests a day. A colleague says Chinchilla settles it: train on 160B tokens (20 per parameter). What is the flaw?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Chinchilla minimises <em>training</em> compute for a given loss. A deployed model's lifetime cost is dominated by inference, which depends on parameter count and not on how many tokens it saw. So it pays to train a small model far longer and serve it cheaply: Llama 3 8B was trained on about 15T tokens, roughly 1,900 per parameter, about 94× the Chinchilla ratio.</div></details></li>
+<li><div class="qa-q">During RLHF the reward-model score keeps climbing, but the outputs are getting longer, more hedged and more flattering. What is happening, and which knob do you reach for?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Reward hacking: the policy is exploiting holes in a learned reward model, so the rising score is evidence of exploitation, not improvement. Raise β on the KL penalty, which keeps the policy close to the reference model, inside the region where the reward model was trained and is meaningful. In the code card, raising β from 0.1 to 0.5 turns drift from paying off to being penalised.</div></details></li>
+<li><div class="qa-q">You have a fixed set of preference pairs and one GPU. DPO or PPO, and when would the answer flip?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">DPO: it fits the KL-constrained objective directly from the pairs with an ordinary supervised loss, with no reward model and no sampling loop, so it needs two models in memory rather than PPO's four. Its weakness is being offline: it only sees responses already in the dataset. PPO wins when on-policy rollouts matter, so the model can improve on responses it generates itself, or when the reward is complex and you are chasing the last quality at frontier scale.</div></details></li>
+<li><div class="qa-q">Your regression test calls an API at temperature 0 with a fixed seed and asserts byte-identical output. It fails intermittently. Why, and how should the test be written?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The server batches your request with others, and batch size changes the order of floating-point sums, so logits differ in the last bits. When the top two tokens are nearly tied the argmax flips, and every later token diverges. A seed fixes sampling randomness, not arithmetic. Test parsed structure or a judged property, pin the model version, and log prompts and outputs.</div></details></li>
+<li><div class="qa-q">A team pastes 100K tokens of loosely relevant documents into every prompt "so the model has everything". What will they see?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Slower and dearer calls, since the whole prompt is processed before the first output token, and often worse answers: models use material at the start and end of a long context best and the middle least (the lost-in-the-middle U-shape). Retrieve the 2–3K tokens that matter and put the key material and instructions at the start or end.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-llm"><div class="rel-h" id="rel-llm">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#transformerflow"></a><span class="rel-why">the decoder forward pass on one zoomable map, with a worked number at each step</span></li>
+<li><a class="rel-link" href="#transformers"></a><span class="rel-why">how RoPE, grouped-query attention, RMSNorm and SwiGLU work</span></li>
+<li><a class="rel-link" href="#rag"></a><span class="rel-why">choosing what goes into the context, and retrieve versus fine-tune</span></li>
+<li><a class="rel-link" href="#agents"></a><span class="rel-why">ReAct, tool calls and managing an agent's growing history</span></li>
+<li><a class="rel-link" href="#mlops"></a><span class="rel-why">serving cost: KV cache, quantisation and batching</span></li>
+<li><a class="rel-link" href="#transfer"></a><span class="rel-why">LoRA fine-tuning and distilling a large model into an SLM</span></li>
+</ul></aside>
 </section>

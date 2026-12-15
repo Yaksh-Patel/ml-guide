@@ -201,4 +201,14 @@
 <li><strong>Logging <code>loss</code> instead of <code>loss.item()</code>.</strong> Keeping the tensor keeps its graph alive, and memory grows every batch.</li>
 </ul>
 <div class="box warn"><div class="bl">state_dict() is not a copy</div><p><code>best_state = model.state_dict()</code> holds references to the live weights, so the "best" checkpoint keeps changing as training goes on. In the example, one more SGD step moves W₂[0, 2] from 0.5 to 0.4903 and the saved dict reads 0.4903 too. Save with <code>copy.deepcopy(model.state_dict())</code> or <code>torch.save(model.state_dict(), path)</code>.</p></div></div>
+
+<aside class="related" aria-labelledby="rel-nnflow"><div class="rel-h" id="rel-nnflow">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#backprop"></a><span class="rel-why">the backward pass on this map, derived and checked against finite differences</span></li>
+<li><a class="rel-link" href="#optim"></a><span class="rel-why">the optimizer step: momentum, Adam, and learning-rate schedules</span></li>
+<li><a class="rel-link" href="#loss"></a><span class="rel-why">choosing the loss at the top of the loop, and what its gradient does</span></li>
+<li><a class="rel-link" href="#nnreg"></a><span class="rel-why">early stopping, weight decay, dropout and normalisation inside the epoch loop</span></li>
+<li><a class="rel-link" href="#frameworks"></a><span class="rel-why">the same loop written in PyTorch and Keras, and the bugs that break it silently</span></li>
+<li><a class="rel-link" href="#transformerflow"></a><span class="rel-why">a sibling map: the forward pass of the network this loop most often trains</span></li>
+</ul></aside>
 </section>

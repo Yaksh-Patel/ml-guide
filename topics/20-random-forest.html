@@ -1,6 +1,13 @@
 <section class="section" id="sec-rf">
 <div class="sec-title">Random Forest</div>
 <div class="sec-desc">Bagging plus one deliberately strange idea: handicap every tree by hiding most of the features from it at each split. Each tree gets measurably worse, and the average gets much better. Understanding why a handicap improves the ensemble is the whole topic — and it is one formula.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Bagged, fully grown decision trees, where every split may only look at a random handful of features, so the trees stop agreeing with each other.</li>
+<li>The average of B trees has variance $\rho\sigma^2 + (1-\rho)\sigma^2/B$: more trees shrink only the second term, so lowering the correlation ρ is the lever.</li>
+<li>The first strong baseline on tabular data: near-optimal defaults, parallel training, and a free validation score from out-of-bag rows.</li>
+<li>The trap: capping depth or fearing more trees. Tune <code>max_features</code> instead, and recalibrate the probabilities before you treat them as risk.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">The formula that explains the entire algorithm</div>
 <div class="card-body">Average B trees, each with variance σ² and pairwise correlation ρ with the others. The variance of the average is not σ²/B — that is only true if the trees are independent, and trees fitted to the same data are anything but.</div>
@@ -14,7 +21,7 @@
 </table>
 <div class="card-body" style="margin-top:10px"><strong>Same trees, same data, same 500 of them — less than half the variance.</strong> The only change is that each split may only look at a random handful of features. That single line of arithmetic is the argument for Random Forest over bagging, and it is what to reach for when someone asks why the feature subsampling matters.</div>
 <div class="box warn"><div class="bl">why hobbling each tree wins</div>
-<p>Restricting features raises each individual tree's error — σ² goes <em>up</em> a little, because a tree denied its best feature must settle for a worse split. But ρ falls a lot, because trees can no longer all seize the same dominant feature at the root and end up as near-copies. <strong>The ensemble trades a small rise in the term that averages away for a large fall in the term that never does.</strong> With one strong predictor and many weak ones, bagged trees nearly all split on it first and you have effectively averaged 500 copies of one tree.</p></div><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#rfflow">Random Forest, Step by Step</a>.</p></div>
+<p>Restricting features raises each individual tree's error — σ² goes <em>up</em> a little, because a tree denied its best feature must settle for a worse split. But ρ falls a lot, because trees can no longer all seize the same dominant feature at the root and end up as near-copies. <strong>The ensemble trades a small rise in the term that averages away for a large fall in the term that never does.</strong> With one strong predictor and many weak ones, bagged trees nearly all split on it first and you have effectively averaged 500 copies of one tree.</p></div>
 </div>
 
 <div class="card cg"><div class="card-title">Two sources of randomness, and the 63.2% nobody derives</div>
@@ -188,10 +195,8 @@
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Lead with the variance formula.</strong> "Averaging B correlated trees gives ρσ² + (1−ρ)σ²/B. The second term vanishes as you add trees; the first does not. So beyond a few hundred trees the only remaining lever is the correlation between them — and that is exactly what per-split feature subsampling attacks." Then the numbers: ρ = 0.7 for bagging versus 0.3 for a forest is 0.70 against 0.30 variance at 500 trees. This answer is the topic.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why 63.2%?" — Derive it rather than recite it: the chance a row survives n draws with replacement is (1 − 1/n)ⁿ → 1/e ≈ 0.368 left out, so 63.2% in. Follow with why OOB is slightly pessimistic — each row is scored by only ~37% of the trees, each trained on 63% of the data.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Can Random Forest overfit with more trees?" — No, and say why: more trees only shrink the (1−ρ)σ²/B term toward an asymptote. The question is usually probing whether you know that boosting, unlike a forest, does overfit as trees are added (<a href="#ensemble">Ensemble Methods</a>).</p>
-<p style="margin-top:8px"><strong>The one that separates people:</strong> "Should I limit max_depth?" — No. Averaging removes variance, not bias, so you want low-bias base learners and let the ensemble do its job. <strong>Do not claim</strong> RF probabilities are calibrated.</p>
+<p><strong>Lead with the variance formula.</strong> "Averaging B correlated trees gives ρσ² + (1−ρ)σ²/B. The second term vanishes as you add trees; the first does not. So beyond a few hundred trees the only remaining lever is the correlation between them — and that is exactly what per-split feature subsampling attacks." This answer is the topic.</p>
+<p><strong>Expect</strong> the 63.2% derivation, "can more trees overfit?" and "should I limit max_depth?" — all three are in Check yourself below. <strong>Do not claim</strong> RF probabilities are calibrated.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -221,4 +226,33 @@ for mf in (&#x27;sqrt&#x27;, &#x27;log2&#x27;, 0.5, 1.0):
 perm = permutation_importance(rf, Xte, yte, n_repeats=10, random_state=0)
 top = perm.importances_mean.argsort()[::-1][:5]
 print(&quot;top by permutation:&quot;, [load_breast_cancer().feature_names[i] for i in top])</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A forest's OOB score has flattened out at 300 trees. A colleague wants to go to 3,000 to push the variance down further. What will happen?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Almost nothing, apart from a slower, bigger model. Extra trees only shrink the (1−ρ)σ²/B term, which is already tiny at 300; the ρσ² floor does not depend on B. It will not overfit either: more trees can only move the variance toward the floor, never past it. To go lower you have to lower ρ, which means tuning <code>max_features</code>.</div></details></li>
+<li><div class="qa-q">Someone sets <code>max_features=1.0</code> on a dataset with one dominant feature. What have they built, and what happens to the variance of the average?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Plain bagging. Every tree can pick the dominant feature at the root, so the trees come out as near-copies and ρ stays high. In the worked example (σ² = 1, B = 500) that is ρ ≈ 0.70 and a variance of 0.7006, against 0.3014 for √d features per split: more than double, from the same trees and data.</div></details></li>
+<li><div class="qa-q">"My forest overfits, so I'll cap <code>max_depth</code> at 5." Why is that the wrong fix, when shallow trees are exactly right for boosting?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Averaging removes variance, not bias. A forest wants low-bias, high-variance base learners (fully grown trees) and lets the averaging clean up the variance; a depth cap adds bias that no number of trees can remove. Boosting is the opposite: each tree corrects the ones before it, so it reduces bias and wants weak, shallow trees. If deep trees really hurt on noisy data, raise <code>min_samples_leaf</code>.</div></details></li>
+<li><div class="qa-q">Why does the OOB estimate read a little worse than the full forest's real test error, and when should you not trust it at all?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Each row is out-of-bag for only about 36.8% of the trees (about 184 of 500), and each of those trees saw 63.2% of the rows. You are grading a smaller forest trained on less data, so OOB is slightly pessimistic. On time-ordered data it is meaningless: the bootstrap shuffles the timeline, so trees are scored on rows older than ones they trained on. Use a forward-chaining split there.</div></details></li>
+<li><div class="qa-q">You want expected loss = P(default) × loan amount, using a forest's <code>predict_proba</code>. What do you check first?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Calibration. A forest's score is a vote share, and averaging bounded votes pulls it away from 0 and 1, so it is under-confident at the extremes. That is fine for ranking, but not for multiplying by money: fit a calibrator (Platt or isotonic) on held-out data first and check the reliability curve.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-rf"><div class="rel-h" id="rel-rf">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#rfflow"></a><span class="rel-why">every step of training and prediction on one zoomable map, with a worked number at each</span></li>
+<li><a class="rel-link" href="#dtree"></a><span class="rel-why">the base learner: greedy splits, impurity, and why one deep tree overfits</span></li>
+<li><a class="rel-link" href="#ensemble"></a><span class="rel-why">bagging against boosting side by side, and why boosting wants shallow trees</span></li>
+<li><a class="rel-link" href="#xgb"></a><span class="rel-why">where boosting beats a forest: peak accuracy on large tabular data</span></li>
+<li><a class="rel-link" href="#explain"></a><span class="rel-why">why impurity importance misleads, and permutation importance or TreeSHAP instead</span></li>
+<li><a class="rel-link" href="#calibration"></a><span class="rel-why">turning under-confident vote shares into probabilities you can price</span></li>
+</ul></aside>
 </section>

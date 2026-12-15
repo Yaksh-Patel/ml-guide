@@ -1,6 +1,13 @@
 <section class="section" id="sec-metrics">
 <div class="sec-title">Evaluation Metrics</div>
 <div class="sec-desc">Choosing the metric: what each classification number is blind to, ROC-AUC against PR-AUC, regression and ranking metrics, and how the decision downstream picks one. The metric is not a reporting detail chosen at the end — it is the objective, and picking it decides which model wins. How the numbers are computed from a confusion matrix and move with the threshold is the next topic, <a href="#confusion">Confusion Matrix &amp; ROC</a>.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>The metric is the objective, so work backwards from what acts on the prediction: a review queue, a credit limit, a page of results.</li>
+<li>Precision: how many flags were real. Recall: how many real ones were caught. F₁ is their harmonic mean and ignores true negatives.</li>
+<li>With rare positives use PR-AUC, whose baseline is the positive rate; ROC-AUC flatters because FPR has a huge denominator.</li>
+<li>The trap: accuracy on imbalanced data. At 3% fraud, flagging nothing scores 97%.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Classification: what each number is blind to</div>
 <div class="formula math-formula">$$\begin{aligned}
@@ -74,7 +81,7 @@ R^2 &= 1 - \frac{\sum (y-\hat{y})^2}{\sum (y-\bar{y})^2}
 <li><strong>MAPE</strong> is scale-free and explodes near zero — never use it on a target that can be small</li>
 <li><strong>R²</strong> is the fraction of variance explained, and can go negative when the model is worse than predicting the mean</li>
 </ul>
-<div class="card-body" style="margin-top:8px">Errors of 1, 1, 1, 10: MAE = 3.25, RMSE = 5.15. The gap between the two <em>is</em> your outlier problem, quantified. If they diverge, decide deliberately whether those outliers are the thing you care about or noise you want to ignore.</div></div>
+<div class="card-body" style="margin-top:8px">Errors of 1, 1, 1, 10: MAE = 3.25, RMSE = 5.07. The gap between the two <em>is</em> your outlier problem, quantified. If they diverge, decide deliberately whether those outliers are the thing you care about or noise you want to ignore.</div></div>
 
 <div class="card cp"><div class="card-title">Ranking: position matters</div>
 <div class="card-body">For search, feeds and recommendations, being right about item 1 is worth more than being right about item 40. Pointwise metrics cannot express that.</div>
@@ -119,9 +126,7 @@ R^2 &= 1 - \frac{\sum (y-\hat{y})^2}{\sum (y-\bar{y})^2}
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Never answer "which metric" without asking what the prediction is used for.</strong> Handed "we're detecting fraud", ask how many alerts can be reviewed per day, and what a missed fraud costs versus a false alarm. Then name the metric. The question is testing whether you connect metrics to decisions.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why is accuracy a bad metric for fraud?" — Give the do-nothing model from the accuracy box above. Concrete numbers end that question immediately.</p>
-<p style="margin-top:8px"><strong>Then:</strong> "ROC-AUC or PR-AUC?" — Answer from the table: PR-AUC when positives are rare, and say why (FPR's denominator), then that its baseline is the positive rate.</p>
-<p style="margin-top:8px"><strong>Strong close:</strong> distinguish ranking from <a href="#calibration">calibration</a> and say when each matters. It is the fastest way to show you have shipped a model into a decision system.</p>
+<p><strong>Expect</strong> "why is accuracy bad for fraud?" (answer with the do-nothing model's numbers) and "ROC-AUC or PR-AUC?" — Check yourself below covers both. <strong>Strong close:</strong> distinguish ranking from <a href="#calibration">calibration</a> and say when each matters. It is the fastest way to show you have shipped a model into a decision system.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -146,4 +151,32 @@ for thr in (0.5, 0.3, 0.15):
 print(&quot;roc_auc &quot;, round(roc_auc_score(y, p), 4))
 print(&quot;pr_auc  &quot;, round(average_precision_score(y, p), 4))   # baseline = prevalence
 print(&quot;brier   &quot;, round(brier_score_loss(y, p), 4))          # calibration, not ranking</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A fraud team can review 500 alerts a day. A colleague proposes choosing between models by ROC-AUC. What would you use instead, and why?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Precision@500: of the 500 cases the team actually sees, how many are fraud. The fixed review capacity sets both the metric and the threshold. ROC-AUC averages over every pair of a positive and a negative, and most of those pairs sit deep in the ranking where no analyst ever looks, so a model can win on AUC and still fill the queue with false alarms.</div></details></li>
+<li><div class="qa-q">In the code panel, the same scores give ROC-AUC 0.89 and PR-AUC 0.19, with 3% positives. Is the model good or bad, and which number goes in the report?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Both numbers are correct; they answer different questions. 0.89 says a random fraud case usually outranks a random legitimate one. 0.19 is about six times the 0.03 baseline, so the ranking has real signal, but precision stays low: at a 0.5 cut only 0.24 of flags are real. With rare positives that matter, report PR-AUC together with the base rate.</div></details></li>
+<li><div class="qa-q">Model A has PR-AUC 0.4 on a dataset with 3% positives. Model B has PR-AUC 0.4 on a dataset with 40% positives. Which is stronger?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Model A, by a long way. PR-AUC's baseline is the positive rate: a random ranking scores about 0.03 on the first dataset and 0.40 on the second. So A is far above chance and B is roughly at chance. PR-AUC cannot be compared across datasets with different base rates; quote it next to its baseline.</div></details></li>
+<li><div class="qa-q">Errors of 1, 1, 1 and 10 give MAE 3.25 and RMSE 5.07. A demand forecaster has to pick one of the two to optimise. What should drive the choice?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Whether the large misses are what matters. RMSE squares errors, so the single miss of 10 dominates and the model is pushed toward the conditional mean; MAE weights every unit of error equally and targets the median. The gap between the two numbers is the outlier problem measured. If over- and under-stocking cost different amounts, a quantile loss states that directly.</div></details></li>
+<li><div class="qa-q">A credit model has AUC 0.85, and its scores will feed expected loss = P(default) × exposure. Is the AUC enough to sign it off?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. AUC measures ranking only and does not change under any monotone rescaling of the scores, so a model can rank perfectly and still say 0.30 where the true rate is 0.10. When the probability is multiplied by money, check calibration too: Brier score or log loss, and a reliability curve.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-metrics"><div class="rel-h" id="rel-metrics">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#confusion"></a><span class="rel-why">how each number comes out of a confusion matrix and moves with the threshold</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">deriving the threshold from the cost ratio or the review capacity</span></li>
+<li><a class="rel-link" href="#calibration"></a><span class="rel-why">probability quality, the property AUC cannot see</span></li>
+<li><a class="rel-link" href="#abtest"></a><span class="rel-why">guardrail metrics, and checking an offline gain against the business online</span></li>
+<li><a class="rel-link" href="#systemdesign"></a><span class="rel-why">NDCG@k in a real ranking system, where only the top of the list is seen</span></li>
+</ul></aside>
 </section>

@@ -1,6 +1,13 @@
 <section class="section" id="sec-cnn">
 <div class="sec-title">Convolutional Neural Networks (CNNs)</div>
 <div class="sec-desc">A convolution is a fully-connected layer with two constraints imposed on it: each output may only look at a small neighbourhood, and every output must use the <em>same</em> weights. Both constraints are assumptions about images — that nearby pixels are related, and that a feature means the same thing wherever it appears. They cost you generality and buy a factor of a hundred million in parameters, which is the whole trade.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A dense layer restricted to small neighbourhoods, with one set of weights reused everywhere: nearby pixels are related, and an edge is an edge anywhere.</li>
+<li>Output size is $\lfloor (W-K+2P)/S \rfloor + 1$. Stacked 3 × 3 kernels grow the receptive field cheaply; striding lets it reach the whole image.</li>
+<li>The default for images, almost always fine-tuned from a pretrained backbone; residual connections are what make 100+ layers trainable.</li>
+<li>The trap: convolution is translation equivariant, not rotation or scale invariant. Those come only from augmentation.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">What weight sharing is worth</div>
 <div class="card-body">Take a 224 × 224 RGB image and produce 64 feature maps at the same resolution. Do it with a dense layer and then with a 3 × 3 convolution:</div>
@@ -197,8 +204,7 @@
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>Training from scratch when pretrained weights exist.</strong> ImageNet features transfer remarkably well even to X-rays and satellite imagery, because the early layers learn edges and textures that are genuinely universal. Fine-tuning is far cheaper and usually more accurate. On 10,000 images, from-scratch training is almost never right</li>
-<li><strong>Large kernels instead of stacked 3 × 3.</strong> Two 3 × 3 beat one 5 × 5 on parameters, non-linearity and receptive field simultaneously</li>
-<li><strong>Flatten instead of global average pooling.</strong> The 74%-of-VGG number is the argument. GAP is fewer parameters, position-invariant, and a regulariser</li>
+<li><strong>Flatten instead of global average pooling.</strong> GAP is far fewer parameters, position-invariant, and a regulariser</li>
 <li><strong>Trusting BatchNorm where its batch statistics are noise.</strong> Detection and segmentation at high resolution often force a few images per GPU — use GroupNorm or frozen BatchNorm there — and forgetting <code>model.eval()</code> makes a prediction depend on what else is in the request. Both are covered in <a href="#nnreg">Normalization &amp; Regularization for Deep Nets</a></li>
 <li><strong>Normalising with the wrong statistics.</strong> A pretrained backbone expects the mean and standard deviation its weights were trained with. Using your own dataset's statistics with ImageNet weights quietly degrades everything</li>
 <li><strong>Augmenting in ways that destroy the label.</strong> Horizontal flips are free on natural images and wrong for text or for medical scans where laterality is diagnostic. The augmentation set encodes what you claim is invariant — get it wrong and you are training the model to ignore signal</li>
@@ -216,10 +222,8 @@
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Frame convolution as a constrained dense layer.</strong> "It is a fully-connected layer with locality and weight sharing imposed. On a 224 × 224 × 3 input to 64 feature maps, dense would need 4.8 × 10¹¹ weights and a 3 × 3 conv needs 1,792 — about 270 million times fewer. It works because the constraints are true of images." That answer explains both what a convolution is and why it exists.</p>
-<p style="margin-top:8px"><strong>Be able to compute output shapes live:</strong> ⌊(W − K + 2P)/S⌋ + 1, and know that P = (K−1)/2 gives "same" padding for odd K. Then the receptive-field point that most candidates miss: with stride-1 3 × 3 convs the field grows as 2L + 1, so covering 224 pixels would take 112 layers — <strong>downsampling exists to make the receptive field reachable</strong>, not mainly to provide invariance.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why did ResNet enable deeper networks?" — The gradient becomes ∂L/∂y · (1 + ∂F/∂x). Since the gradient reaching an early layer is a product of per-layer factors, that "+1" guarantees a path multiplying by exactly 1, so the product cannot vanish. Add the learning-side framing: if the best action is to do nothing, F only has to output zero, so extra depth cannot hurt.</p>
-<p style="margin-top:8px"><strong>Two things that read as real experience:</strong> that 74% of VGG16's parameters are in its first FC layer, which is why everything now ends in global average pooling; and that convolution is translation <em>equivariant</em> while pooling supplies approximate <em>invariance</em> — and neither gives you rotation or scale, so that has to come from augmentation.</p>
+<p><strong>Frame convolution as a constrained dense layer.</strong> "It is a fully-connected layer with locality and weight sharing imposed. That cuts the weights by a factor of hundreds of millions, and it works because the constraints are true of images." That answer explains both what a convolution is and why it exists.</p>
+<p><strong>Expect</strong> a live output-shape calculation, "why does downsampling exist?", "why did ResNet enable deeper networks?" and "why does everything end in global average pooling?" — all in Check yourself below. <strong>Do not claim</strong> a CNN is rotation or scale invariant: convolution is translation <em>equivariant</em>, pooling adds approximate invariance to small shifts, and the rest has to come from augmentation.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -252,4 +256,32 @@ block = nn.Sequential(nn.Conv2d(3, 64, 7, stride=2, padding=3, bias=False),
                       nn.BatchNorm2d(64), nn.ReLU(inplace=True),
                       nn.MaxPool2d(3, stride=2, padding=1))
 print(&quot;torch out&quot;, block(torch.randn(1, 3, 224, 224)).shape)   # [1, 64, 56, 56]</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A U-Net works on 224 × 224 images and crashes on 225 × 225 at the first skip connection. The downsampling layer is a 3 × 3 convolution with P = 1, S = 2. What went wrong?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Run the formula ⌊(W − K + 2P)/S⌋ + 1. At 224 it gives ⌊223/2⌋ + 1 = 112, and upsampling by 2 returns exactly 224. At 225 it gives ⌊224/2⌋ + 1 = 113, and upsampling gives 226, which no longer matches the 225-pixel skip it has to be concatenated with. Stride is where the floor division stops being exact: pad or crop inputs to a multiple of the total stride.</div></details></li>
+<li><div class="qa-q">A defect detector built from 20 stride-1 3 × 3 convolutions keeps missing scratches about 200 pixels long. Why, and is adding more layers the right fix?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The receptive field after L stride-1 3 × 3 layers is 2L + 1 = 41 pixels, so no unit ever sees a whole scratch. Getting to 200 that way would take 100 layers, all at full resolution. Add stride-2 downsampling instead: each one doubles the growth rate in input pixels and quarters the compute of the layers after it. This is arithmetic to do before training, not something more epochs fix.</div></details></li>
+<li><div class="qa-q">A colleague replaces every pair of stacked 3 × 3 convolutions with one 5 × 5 to make the network shallower. The receptive field is unchanged, so what has been lost?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Two things. The 5 × 5 needs 25 weights per channel pair against 18 for two 3 × 3 layers, so the model got bigger. And it has one non-linearity where the stack had two, so it got less expressive. Same view of the input, more parameters and less non-linearity: a strict loss, which is why modern nets are built from 3 × 3.</div></details></li>
+<li><div class="qa-q">A 56-layer plain CNN has a higher <em>training</em> error than a 20-layer one. Is that overfitting? How does a residual connection change it?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No: overfitting would show low training error. It is an optimisation failure. The gradient reaching an early layer is a product of one factor per layer, so it decays exponentially with depth. With y = F(x) + x each factor becomes (1 + ∂F/∂x), so there is always a path that multiplies by exactly 1. And if a block's best move is to do nothing, F only has to output zero, so extra depth stops being able to hurt.</div></details></li>
+<li><div class="qa-q">You are fine-tuning VGG16 and the checkpoint is 138M parameters. Where are most of them, and what would you change?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">About 74% (102,760,448) sit in the first fully-connected layer, which maps the flattened 7 × 7 × 512 map to 4,096 units, after all the convolutional work is done. Replace flatten plus FC with global average pooling and a 512 → 1,000 layer: 512,000 weights, a 200× cut. It usually generalises better too, because it drops the position sensitivity that flatten adds.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-cnn"><div class="rel-h" id="rel-cnn">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#backprop"></a><span class="rel-why">why a product of per-layer factors vanishes, the problem the residual "+1" solves</span></li>
+<li><a class="rel-link" href="#nnreg"></a><span class="rel-why">batchnorm, groupnorm for small detection batches, and the model.eval() trap</span></li>
+<li><a class="rel-link" href="#transfer"></a><span class="rel-why">fine-tuning a pretrained backbone, which is how CNNs are actually shipped</span></li>
+<li><a class="rel-link" href="#rnn"></a><span class="rel-why">the same weight sharing, applied across time instead of space</span></li>
+<li><a class="rel-link" href="#transformers"></a><span class="rel-why">the block a vision transformer runs on image patches with no convolution at all</span></li>
+</ul></aside>
 </section>

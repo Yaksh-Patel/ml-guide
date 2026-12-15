@@ -2,6 +2,14 @@
 <div class="sec-title">Bipartite Graphs &amp; Recommendation</div>
 <div class="sec-desc">A recommender starts from a bipartite graph: users on one side, items on the other, an edge wherever someone clicked, bought or rated. Two kinds of thing with edges only between the kinds sounds like a triviality about graph colouring, and it is the reason recommendation has the algorithms it has. With no user–user edges, "similar users" is not something you can look up; it has to be <em>inferred through the items they share</em>, which is a two-hop walk, which is collaborative filtering. This topic is the home of that idea and what grew from it — the rating matrix and why it is over 98% empty, matrix factorisation, collaborative filtering, the propagation models that generalise both, and cold start — plus the other thing bipartiteness buys: matching and assignment that are exactly solvable here while the general-graph versions need far heavier machinery.</div>
 
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A graph with two node sets and edges only between them: in recommendation, users and items, with an edge wherever someone interacted.</li>
+<li>Similar users are found only through shared items: $A^2$ splits into $RR^T$ and $R^TR$, so user- and item-based CF are one operator.</li>
+<li>Rating matrices are over 98% empty, so fit matrix factorisation on observed entries only, with ALS or SGD, and evaluate a ranking rather than RMSE.</li>
+<li>The trap: calling it SVD, or trusting degree normalisation to remove popularity bias. Cold start is a degree-zero node with nothing to propagate.</li>
+</ul></div>
+
 <div class="card cb"><div class="card-title">The definition, and the equivalence you will be asked to justify</div>
 <div class="card-body">A graph $G = (U \cup V, E)$ is bipartite when the nodes split into two disjoint sets and every edge has one endpoint in each. No edge inside $U$, none inside $V$. Three statements are equivalent, and the interview question is usually "why":</div>
 <div class="formula math-formula">$$\begin{aligned}
@@ -183,7 +191,7 @@ def is_bipartite(graph, n):
 <li><strong>2-colouring from a single source.</strong> Loop over all components, or you will certify a graph bipartite because you never reached the odd cycle</li>
 <li><strong>Assuming Hopcroft–Karp handles weights.</strong> Cardinality and cost are different problems; weighted matching is Hungarian</li>
 <li><strong>Assuming your graph is bipartite because it has two node types.</strong> If any user–user or item–item edge exists — a social follow, a "bought together" link — it is not bipartite, the parity argument stops holding, and code that relies on 2-colouring will be quietly wrong rather than loudly broken</li>
-<li><strong>Ignoring degree normalisation, then blaming the model for popularity bias.</strong> Raw path counts rank by degree almost by construction, as the worked example above shows — and normalising dampens it rather than fixing it, so plan for explicit debiasing</li>
+<li><strong>Ignoring degree normalisation, then blaming the model for popularity bias.</strong> Raw path counts rank by degree almost by construction, and normalising dampens it rather than fixing it, so plan for explicit debiasing</li>
 </ul></div>
 
 <div class="card" style="border-left:3px solid var(--amber)"><div class="card-title">How It's Used at Top Companies</div>
@@ -196,11 +204,8 @@ def is_bipartite(graph, n):
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Lead with the consequence, not the definition.</strong> "Bipartite means edges only ever cross between two disjoint node sets, and the thing that follows is that similarity within a set is not stored anywhere — you have to infer it through shared neighbours. Squaring the adjacency matrix makes that exact: $A^2$ has $RR^T$ in one block and $R^TR$ in the other, so user-based and item-based collaborative filtering are literally the same operator applied at the two ends of the graph."</p>
-<p style="margin-top:8px"><strong>Have the sparsity number and its consequence.</strong> "Netflix was 1.18% dense and MovieLens-25M is 0.26%, so it cannot be SVD: SVD needs a complete matrix, and completing this one means asserting values you do not have. The objective sums over observed entries only — matrix factorisation solved with ALS or SGD, not a decomposition." For implicit feedback, add that the loss then runs over every cell with confidence weights, which is why ALS is the default solver.</p>
-<p style="margin-top:8px"><strong>Frame cold start as degree zero.</strong> "A new node has no edges, so there is nothing to propagate; at degree one the regulariser decides and the prediction collapses to popularity." Then split it: new users get popularity or onboarding picks, new items get content features and an exploration budget, and only exploration creates new information rather than borrowing it.</p>
-<p style="margin-top:8px"><strong>For the algorithms round, say why bipartite is easy.</strong> "Odd cycles are the only obstruction to 2-colouring, so the test is one BFS over <em>every</em> component. Matching is easy because the bipartite matching LP has integral optima, which general graphs lack. König gives the certificate: a vertex cover of the same size proves the matching maximum." And keep Hopcroft–Karp (unweighted) apart from Hungarian (weighted).</p>
-<p style="margin-top:8px"><strong>What not to say.</strong> Do not call matrix factorisation "SVD" without immediately noting why it is not. Do not offer RMSE as the recommender metric — the deployed question is ranking, so recall@k and NDCG@k, and the offline/online gap comes from missing-not-at-random data. Do not claim degree normalisation solves popularity bias; in the worked example above the popular item still wins after it. And do not assume two node types imply bipartite: one social follow edge between users breaks the parity argument, and everything built on 2-colouring becomes quietly wrong instead of visibly broken.</p>
+<p><strong>Lead with the consequence, not the definition.</strong> "Bipartite means edges only ever cross between two disjoint node sets, so similarity within a set is not stored anywhere — you infer it through shared neighbours. Squaring the adjacency makes that exact: user-based and item-based collaborative filtering are the same operator applied at the two ends of the graph." For the algorithms round, say why bipartite is easy: odd cycles are the only obstruction to 2-colouring, and the matching LP has integral optima.</p>
+<p><strong>Expect</strong> "why not SVD?", "why did the offline gain vanish in the A/B test?", "why does a new user only see popular items?", "does normalisation fix popularity bias?" and "which matching algorithm?" — all in Check yourself below. <strong>Do not assume</strong> two node types imply bipartite: one social follow edge between users breaks the parity argument, and everything built on 2-colouring becomes quietly wrong instead of visibly broken.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -254,4 +259,32 @@ print(f&quot;norm v4/v3 = {norm[0, v4] / norm[0, v3]:.3f}&quot;)   # 1.768
 # it suits u1. Normalisation DAMPENS popularity bias, it does not remove it.</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A colleague fills the empty cells of the MovieLens rating matrix with zeros and runs SVD. What is wrong with that, and what should they fit instead?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">At 0.26% density they have invented values for 99.7% of the cells, and zero claims "not watched" means "rated 0", which drags every embedding toward the unpopular. SVD needs a complete matrix, so it is the wrong tool. Fit matrix factorisation with the squared loss summed over observed entries only (plus regularisation), solved by ALS or SGD.</div></details></li>
+<li><div class="qa-q">An MF model cuts offline RMSE noticeably, but the A/B test shows no lift. Give two likely reasons.</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">First, RMSE over observed cells measures how well you predict ratings on items users already chose to watch; the missingness is not random, and the product question is which unseen items to rank first, so measure recall@k or NDCG@k over the catalogue. Second, a random split lets a user's later interactions shape their own embedding before scoring earlier ones; split by time or hold out each user's most recent interaction.</div></details></li>
+<li><div class="qa-q">A user with exactly one rating gets nothing but the globally popular items. A bug?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No, it is the objective working as written. One rating constrains a $k$-dimensional user vector with one equation, so the regulariser decides, and $\lambda\|\mathbf{p}_u\|^2$ pulls the vector toward zero, leaving only the item bias: popularity. Give the node more degree (onboarding picks) or an embedding from content features.</div></details></li>
+<li><div class="qa-q">Raw 3-hop path counts from $u_1$ recommend $v_4$ (2 paths) over $v_3$ (1 path). A teammate says GCN-style $1/\sqrt{d_u d_v}$ normalisation will fix the popularity bias. Does it?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Only partly. $v_4$ wins on paths because it has degree 2 against $v_3$'s 1. After normalisation the scores are 0.208 against 0.118, so the advantage shrinks from 2.00× to 1.77× but $v_4$ still wins. Degree normalisation dampens popularity bias rather than removing it, so production systems also debias at negative sampling and re-ranking.</div></details></li>
+<li><div class="qa-q">A ride-hailing team wants to assign waiting riders to nearby drivers so that total pickup time is minimised, and reaches for Hopcroft–Karp. Right tool?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. Hopcroft–Karp maximises the <em>number</em> of matched pairs and ignores weights. Minimising total cost is the assignment problem, solved by the Hungarian algorithm in $O(n^3)$. Before using either, check the graph really has two sides: kidney exchange, for instance, is not bipartite.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-bipartite"><div class="rel-h" id="rel-bipartite">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#gnns"></a><span class="rel-why">LightGCN and PinSage, the propagation models built on this graph</span></li>
+<li><a class="rel-link" href="#systemdesign"></a><span class="rel-why">candidate generation, ranking, position bias and latency in a real recommender</span></li>
+<li><a class="rel-link" href="#linalg"></a><span class="rel-why">SVD proper, the complete-matrix decomposition that matrix factorisation is misnamed after</span></li>
+<li><a class="rel-link" href="#metrics"></a><span class="rel-why">recall@k and NDCG@k, the ranking metrics a recommender ships on</span></li>
+<li><a class="rel-link" href="#coding"></a><span class="rel-why">BFS and the other graph patterns behind the 2-colouring test</span></li>
+</ul></aside>
 </section>

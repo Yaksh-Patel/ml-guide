@@ -246,4 +246,13 @@
 </ul>
 <div class="box warn"><div class="bl">faithful is not the same as correct</div>
 <p>A common misreading of the evaluation band is that a high faithfulness score means the answer is right. Faithfulness only asks whether each claim is supported by the chunks that were retrieved. If retrieval returned an outdated policy page, an answer that repeats it exactly scores 1.0 and is wrong. That is why faithfulness is read together with context recall against a reference answer, and why a drop in answer quality is diagnosed from the retrieval side first.</p></div></div>
+
+<aside class="related" aria-labelledby="rel-ragflow"><div class="rel-h" id="rel-ragflow">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#rag"></a><span class="rel-why">the full topic: chunking, hybrid retrieval, reranking and evaluation</span></li>
+<li><a class="rel-link" href="#vectordb"></a><span class="rel-why">the index behind the retrieve step: HNSW, recall and memory</span></li>
+<li><a class="rel-link" href="#tokenization"></a><span class="rel-why">embeddings, and why chunk sizes are counted in tokens</span></li>
+<li><a class="rel-link" href="#agents"></a><span class="rel-why">when one retrieval pass is not enough and the model calls tools in a loop</span></li>
+<li><a class="rel-link" href="#transformerflow"></a><span class="rel-why">a sibling map: the forward pass that generates the answer</span></li>
+</ul></aside>
 </section>

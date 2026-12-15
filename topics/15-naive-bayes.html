@@ -1,6 +1,13 @@
 <section class="section" id="sec-naivebayes">
 <div class="sec-title">Naive Bayes Classifier</div>
 <div class="sec-desc">A model that is demonstrably wrong about how the data was generated and reliably right about which class it belongs to. That gap is the whole lesson: an assumption can be false and still be worth making, if what it buys you is the ability to estimate anything at all from the data you actually have. Trains in one pass, predicts in microseconds, and remains the honest baseline for text when labels are scarce.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Bayes' rule plus the assumption that features are independent given the class, so each class score is a prior times one simple count per feature.</li>
+<li>Predict $\arg\max_y [\log P(y) + \sum_i \log P(x_i \mid y)]$: sum logs, because the raw product underflows to 0.0 on any real document.</li>
+<li>The fast baseline for text when labels are scarce: one pass to train, microseconds to predict, exact incremental updates.</li>
+<li>The trap: quoting its probabilities. Correlated evidence is counted more than once, so scores pile up near 0 and 1; use the ranking, and always smooth.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Where the assumption comes from — and what it buys</div>
 <div class="card-body">Start with Bayes' rule. You want the probability of a class given the observed features; what you can count from data is the reverse.</div>
@@ -93,7 +100,7 @@
 <li><strong>Training is one pass and a division.</strong> Count how often each feature co-occurs with each class, divide, take logs. There is no optimiser, no learning rate, no epochs — nothing to converge and nothing to diverge. O(n · d̄) where d̄ is the average number of non-zero features per row</li>
 <li><strong>Prediction is one dot product per class</strong> over the non-zero features of the query. Microseconds on CPU, no GPU, no batching. This is why it persists as a first-pass filter in front of expensive models</li>
 <li><strong>It is trivially incremental.</strong> <code>partial_fit</code> is exact rather than approximate — you are adding to counts. New labelled data updates the model without a retrain, which is unusual and genuinely useful for streaming</li>
-<li><strong>It works at small n</strong> better than almost anything else. Twenty parameters per class per feature can be estimated from hundreds of documents; that is the regime where it beats a fine-tuned transformer not on accuracy ceiling but on the accuracy you can actually reach with the labels you have</li>
+<li><strong>It works at small n</strong> better than almost anything else. One parameter per feature per class can be estimated from hundreds of documents; that is the regime where it beats a fine-tuned transformer not on accuracy ceiling but on the accuracy you can actually reach with the labels you have</li>
 </ul>
 <div class="card-body" style="margin-top:8px">The flip side is a hard ceiling: <strong>the model cannot represent a feature interaction.</strong> "Free" and "money" together being more suspicious than the sum of each alone is exactly what independence forbids. Give it enough data and any interaction-capable model overtakes it — which is why the sensible framing is "the baseline you must beat", not "the model you ship".</div></div>
 </div>
@@ -101,8 +108,6 @@
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>No smoothing.</strong> One unseen word sends a class to −∞ and the prediction is decided by vocabulary coverage rather than evidence. Setting <code>alpha=0</code> to "avoid biasing the estimates" restores exactly this bug</li>
-<li><strong>Multiplying raw probabilities.</strong> Underflows to 0.0 for every class on any document of realistic length, and then predicts a constant label with no error raised. Sum logs</li>
-<li><strong>Quoting its probabilities.</strong> 0.98 from Naive Bayes does not mean 98%. The independence violation compounds the log-odds, so scores bunch at the extremes. Fine for ranking or thresholding; never multiply one by a dollar amount</li>
 <li><strong>Gaussian NB on bag-of-words.</strong> Wrong distribution for the data. Multinomial for counts and TF-IDF, Bernoulli for presence on short text</li>
 <li><strong>Forgetting the smoothed denominator.</strong> Adding α to the numerator without adding α·V to the denominator gives you something that is not a probability distribution. Easy to get wrong in a from-scratch implementation and it barely shows in the accuracy</li>
 <li><strong>Reading "naive" as "bad".</strong> It refers to the independence assumption about features, not the quality of the model. It is competitive on small-sample text and it is the standard comparator in the literature for a reason</li>
@@ -121,8 +126,8 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>The question is always some form of "why does it work when the assumption is false".</strong> Answer with the argmax argument: "classification needs the right class to win, not the probabilities to be accurate. The independence violation inflates the magnitude of the log-odds because correlated evidence gets counted twice, but it rarely flips the sign — so the ranking survives and the calibration does not. It is a well-ordered, badly-calibrated model."</p>
-<p style="margin-top:8px"><strong>Then give the reason the assumption exists</strong>, which most candidates skip: the full joint over 20 binary features is 2²⁰ ≈ a million parameters per class, and independence reduces that to 20. It is a deliberate bias-for-variance trade, not laziness. This is the answer that sounds like someone who has thought about it.</p>
-<p style="margin-top:8px"><strong>Expect the two implementation probes.</strong> Smoothing: without it one unseen word zeroes an entire class, so add-α turns an infinite veto into a finite penalty — and remember α·V in the denominator. Log space: a 200-word document multiplies out to about 10⁻⁸⁰⁰, float64 stops at 10⁻³⁰⁸, so the naive product is 0.0 for every class and the classifier silently returns a constant.</p>
+<p style="margin-top:8px"><strong>Then give the reason the assumption exists</strong>, which most candidates skip: the full joint is not estimable, so independence is a deliberate bias-for-variance trade, not laziness.</p>
+<p style="margin-top:8px"><strong>Expect the two implementation probes</strong>, smoothing and log space; both are in Check yourself below.</p>
 <p style="margin-top:8px"><strong>Do not say</strong> "it's too simple to be useful" — it is the standard baseline and a live production filter. <strong>Do volunteer</strong> the ceiling: it cannot represent feature interactions, which is precisely why more data eventually favours a model that can.</p>
 </div>
 
@@ -144,10 +149,38 @@ model = make_pipeline(CountVectorizer(min_df=2), MultinomialNB(alpha=1.0)).fit(t
 print(&quot;accuracy&quot;, accuracy_score(te.target, model.predict(te.data)).round(4))
 
 # Words are obviously not independent given the class (&quot;space shuttle&quot;),
-# yet the argmax survives because errors in the product tend to cancel.
+# yet the argmax survives: double-counting inflates the log-odds, rarely flips them.
 vec, nb = model.named_steps[&#x27;countvectorizer&#x27;], model.named_steps[&#x27;multinomialnb&#x27;]
 vocab = np.array(vec.get_feature_names_out())
 llr = nb.feature_log_prob_[1] - nb.feature_log_prob_[0]
 print(&quot;most sci.space :&quot;, vocab[llr.argsort()[-6:]][::-1])
 print(&quot;most rec.autos :&quot;, vocab[llr.argsort()[:6]])</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A from-scratch Naive Bayes multiplies the word probabilities directly. On long documents it predicts the same class every time and raises no error. Why?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Underflow. A 200-word document with P(wᵢ | y) ≈ 10⁻⁴ per word has a likelihood of 10⁻⁸⁰⁰, far below the float64 floor near 10⁻³⁰⁸, so it is stored as 0.0 for every class. With every score tied at zero, the argmax returns whichever class comes first. Sum log-probabilities instead (−1842 is easily representable), and use log-sum-exp if you need the posterior back on a 0–1 scale.</div></details></li>
+<li><div class="qa-q">The word "invoice" never appeared in any ham email during training. A new email contains 199 strongly ham words and "invoice". What does an unsmoothed model do, and what does add-1 smoothing change?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Unsmoothed, P("invoice" | ham) = 0, so log P = −∞ and ham is eliminated no matter what the other 199 words say: a veto from vocabulary coverage, not evidence. Add-1 smoothing turns that into a finite penalty (in the topic's example, 1/15,000 and a log of −9.6), which the ham words can outweigh. Remember to add α·V to the denominator, and do not set <code>alpha=0</code>: that restores the veto.</div></details></li>
+<li><div class="qa-q">A Naive Bayes spam filter scores an email at 0.98. Finance wants to multiply that score by the cost of a missed spam to budget for review staff. What do you tell them?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">0.98 does not mean 98%. Correlated words are counted as independent evidence, which inflates the log-odds: in the topic's example an honest 0.60 becomes 0.96 when three correlated words are triple-counted. The ranking and the decision usually survive, the probability does not. Fit Platt scaling on held-out data first if you need numbers to multiply.</div></details></li>
+<li><div class="qa-q">A feature-engineering bug appends an exact copy of the "free" column. How does this affect Naive Bayes, compared with logistic regression trained on the same features?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Naive Bayes treats the copy as independent evidence, so the word's log-likelihood ratio is added twice and its influence doubles. Logistic regression fits the weights jointly, so it splits the weight between the two copies and its predictions barely move. In Naive Bayes, redundant features materially change the output.</div></details></li>
+<li><div class="qa-q">With 300 labelled clinical notes, Naive Bayes beats a fine-tuned transformer. With 300,000 the transformer wins clearly. Why both?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Bias–variance. At 300 notes the high-capacity model's variance dominates, while Naive Bayes only needs one count per feature per class, which a few hundred documents can estimate. Its bias is a hard ceiling, though: independence forbids feature interactions, such as "free" and "money" together being worse than each alone. With enough data an interaction-capable model overtakes it.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-naivebayes"><div class="rel-h" id="rel-naivebayes">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#prob"></a><span class="rel-why">Bayes' rule and conditional independence, the two ideas the model is built from</span></li>
+<li><a class="rel-link" href="#biasvar"></a><span class="rel-why">why a false assumption that kills variance can still win on small data</span></li>
+<li><a class="rel-link" href="#calibration"></a><span class="rel-why">turning scores bunched at 0 and 1 into probabilities with Platt scaling</span></li>
+<li><a class="rel-link" href="#linlog"></a><span class="rel-why">the discriminative alternative that can share credit between correlated features</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">the wider toolbox behind Complement NB on a skewed corpus</span></li>
+</ul></aside>
 </section>

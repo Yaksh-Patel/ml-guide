@@ -1,6 +1,13 @@
 <section class="section" id="sec-crossval">
 <div class="sec-title">Cross-Validation</div>
 <div class="sec-desc">Every model-selection decision you make consumes a little of your test set's credibility. Cross-validation is how you make those decisions without spending the one honest estimate you have left — and how you find out that your excellent score was leakage, before someone else does.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Train on k−1 folds, score the one left out, rotate. Report the mean and the fold standard deviation: the spread says how far to trust the mean.</li>
+<li>Every fitted step belongs inside the fold. Feature selection on pure noise scores 0.892 AUC fitted on all the data, and 0.557 inside a <code>Pipeline</code>.</li>
+<li>Choose the splitter from the data: stratify for imbalance, group by the unit you predict for, never shuffle time-ordered rows.</li>
+<li>The trap: quoting a tuned CV score as the final number. Use nested CV, or a test set you touch once.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">k-fold, and what the number it gives you actually is</div>
 <div class="card-body">Split the data into k parts. Train on k−1, validate on the one left out, rotate, and average. Every row is used for validation exactly once and for training k−1 times.</div>
@@ -175,7 +182,6 @@
 <li><strong>Ignoring groups.</strong> Same patient, user or session on both sides of the split. Extremely common in medical and clickstream data</li>
 <li><strong>Oversampling before splitting.</strong> SMOTE on the full dataset synthesises validation rows from training rows and vice versa. It must go inside the pipeline, and <code>imblearn</code>'s pipeline exists precisely for this; <a href="#imbalanced">Imbalanced Datasets</a> covers it</li>
 <li><strong>Reporting the mean without the spread.</strong> Two models at 0.83 are indistinguishable if the fold standard deviation is 0.04. Picking the higher mean is then noise-chasing, not model selection</li>
-<li><strong>Selecting features on the whole dataset.</strong> "I picked the top 20 features by correlation with the target, then cross-validated" — the selection already used every label. This one produces the most spectacular leakage: 0.892 AUC on pure noise against a true 0.50</li>
 <li><strong>Tuning until CV improves.</strong> Enough attempts and you will overfit the validation folds themselves. Track how many configurations you have tried; it is a real budget</li>
 </ul></div>
 
@@ -189,10 +195,8 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Lead with the leak.</strong> Asked to describe cross-validation, describe it in two lines and then spend your answer on what invalidates it: preprocessing outside the fold, temporal order, and groups. That ordering shows you have debugged a suspiciously good score rather than only read the definition.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Your CV score is 0.95 and production is 0.71. What happened?" — Work through it out loud: leakage from preprocessing or feature selection, a group appearing on both sides, temporal shuffling, or genuine distribution shift since training. Naming all four and saying which you would check first is the answer.</p>
-<p style="margin-top:8px"><strong>Tell the noise story.</strong> "Two hundred rows, five thousand pure-noise features, random labels — true AUC 0.50. Select the best 20 features on the full data and then cross-validate and you get 0.892. Put the selection inside a <code>Pipeline</code> and you get 0.557. The selection step saw the validation labels. And it's worth being precise about the risk: fitting a scaler on all the data moved the number by 0.001, but anything <em>supervised</em> is catastrophic — which is why the rule is 'every step in the pipeline' rather than a list of exceptions."</p>
-<p style="margin-top:8px"><strong>Also common:</strong> "Why not leave-one-out?" — Nearly unbiased, high variance, and n fits. k = 5 or 10 is the practical trade.</p>
-<p style="margin-top:8px"><strong>Strong close:</strong> mention nested CV and that a tuned CV score is optimistic. Most candidates never separate selection from estimation.</p>
+<p><strong>Tell the noise story</strong> from the leak card rather than reciting the rule: it shows you know the risk scales with how much a step uses the labels. <strong>Expect</strong> "CV says 0.95 and production says 0.71, what happened?" and "why not leave-one-out?" — both are in Check yourself below.</p>
+<p><strong>Strong close:</strong> mention nested CV and that a tuned CV score is optimistic. Most candidates never separate selection from estimation.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -256,4 +260,32 @@ print(&quot;clean   &quot;, cross_val_score(pipe, X, y, cv=5).mean().round(4))
 print(&quot;stratified&quot;, cross_val_score(pipe, X, y, cv=StratifiedKFold(5, shuffle=True,
                                                                   random_state=0)).mean().round(4))
 print(&quot;temporal  &quot;, cross_val_score(pipe, X, y, cv=TimeSeriesSplit(5)).mean().round(4))</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">Your cross-validated AUC is 0.95; in production the model scores 0.71. List the likely causes, and say which you would check first.</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Four candidates: a step fitted outside the folds (feature selection, target encoding, resampling), the same entity on both sides of the split, shuffled time order, or genuine distribution shift since training. Check the cheap, code-level ones first: is every fitted step inside the <code>Pipeline</code>, and does the splitter match the unit you predict for and the time order? Only then compare training and live feature distributions for shift.</div></details></li>
+<li><div class="qa-q">A dataset has 50,000 rows from 3,000 users. Plain 5-fold CV looks excellent. Why might it be misleading, and what do you use instead?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">KFold puts the same user's rows in both training and validation, so the model can score well by recognising users ("user 1,417 tends to convert"), which is useless for a new user. Use <code>GroupKFold</code> grouped by user, or <code>StratifiedGroupKFold</code> if the classes are also imbalanced. The rule: group by the unit you will actually predict for.</div></details></li>
+<li><div class="qa-q">A colleague points out that fitting <code>StandardScaler</code> on all the data moved the CV score by only 0.001, so selecting features on all the data before CV must be fine too. What is wrong with the argument?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Leakage scales with how much the step uses the labels. A scaler never sees them, and a mean estimated with 40 extra rows barely changes. Feature selection chooses columns by their correlation with the labels, including the held-out ones: on pure noise it scores 0.892 AUC, against 0.557 when it runs inside the pipeline. Put every step in the pipeline rather than reasoning about exceptions.</div></details></li>
+<li><div class="qa-q">Why is k = 5 or 10 the default rather than leave-one-out, which uses almost all the data for every fit?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Leave-one-out is nearly unbiased, but its n training sets overlap almost completely, so the fold scores are highly correlated and the average has high variance. It also costs n fits. Small k has the opposite problem: each model trains on less data, so the estimate is pessimistic. k = 5 or 10 is the practical balance.</div></details></li>
+<li><div class="qa-q">You tried 100 hyperparameter configurations and the best scored 0.81 in CV. You report 0.81 as the expected performance. What is wrong?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">0.81 is the maximum of 100 noisy estimates, and a maximum is biased upward even if all the configurations are really identical: for best-of-100 it overstates by about 2.5 fold standard deviations. Score the chosen setup with nested CV (the inner loop tunes, the outer loop estimates), or on a test set held out from the start and touched once.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-crossval"><div class="rel-h" id="rel-crossval">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#featureeng"></a><span class="rel-why">target encoding, the worst single-column leak, and its out-of-fold fix</span></li>
+<li><a class="rel-link" href="#hyperparam"></a><span class="rel-why">how far best-of-n overstates, for 10, 100 and 1,000 trials</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">why SMOTE must sit inside the CV fold</span></li>
+<li><a class="rel-link" href="#boosting"></a><span class="rel-why">the optimistic validation score that early stopping leaves behind</span></li>
+<li><a class="rel-link" href="#timeseries"></a><span class="rel-why">forward-chaining validation for time-ordered data, and the rolling-window leak</span></li>
+</ul></aside>
 </section>

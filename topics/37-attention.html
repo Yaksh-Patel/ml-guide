@@ -1,6 +1,13 @@
 <section class="section" id="sec-attention">
 <div class="sec-title">Attention</div>
 <div class="sec-desc">Attention was not invented to build transformers — it was a patch for a specific failure: a sequence-to-sequence model had to squeeze an entire input sentence through one fixed-size vector, and long sentences broke. This topic follows the patch in order: Bahdanau's alignment weights, then scaled dot-product attention with queries, keys and values, why it divides by √dₖ, self-, cross- and masked attention, and multi-head attention. That one operation is what a transformer is built from; the block around it is the next topic.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Each position's output is a weighted average of every position's values, with the weights set by how well its query matches their keys.</li>
+<li>$\text{softmax}(QK^T/\sqrt{d_k})\,V$. Dividing by $\sqrt{d_k}$ keeps the logits at unit scale, so the softmax does not saturate into an argmax.</li>
+<li>It removed seq2seq's one-vector bottleneck and links any two positions in one hop, which is why transformers could drop recurrence altogether.</li>
+<li>The trap: a missing causal mask lets a decoder read the answer off its input. Training loss looks spectacular; generation is incoherent.</li>
+</ul></div>
 
 <!-- ══════════════════════════════════════════════════════════════
      PART 1 — THE PROBLEM: SEQUENCE MODELLING BEFORE ATTENTION
@@ -17,7 +24,6 @@
 &\text{Problem: entire source sentence} \rightarrow \text{one vector } c \rightarrow \text{bottleneck}
 \end{aligned}$$</div></div></details>
 <div class="box warn"><div class="bl">The Bottleneck Problem</div><p>Translating "The cat sat on the mat because it was tired" requires knowing that "it" refers to "the cat" — but by the time the decoder generates "it", that information has been diluted through many LSTM steps into the single vector c. Quality degrades sharply for sentences longer than ~20 words.</p></div>
-<div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#transformerflow">Transformer Forward Pass, Step by Step</a>.</p></div>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════
@@ -181,8 +187,7 @@ d_k &= \text{key/query dimension (scale factor prevents softmax saturation)}
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Tell it as a sequence of fixes, not a list of parts.</strong> "Seq2seq forced the whole input through one fixed vector, so long sentences failed. Attention removed that bottleneck by letting the decoder look at every encoder state and weight them per step. Once you have attention, the recurrence is no longer carrying the information — so you delete it, and you get parallel training plus an O(1) path between any two positions." That narrative answers "why transformers" and "why not RNNs" in one go.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why divide by √dₖ?" — Do not call it a trick. A dot product over dₖ unit-variance components has variance dₖ, so logits arrive with standard deviation √dₖ. At dₖ = 64 that is 8, and a logit gap of 8 puts <strong>0.9997</strong> of the softmax weight on one position with a gradient of 0.00034 — about <strong>587× smaller</strong> than the 0.197 you get after scaling. The softmax has become an argmax and stopped being teachable.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "What does multi-head buy?" — Each head attends in its own learned subspace, so one can track syntactic agreement while another tracks coreference, in parallel rather than as a compromise in a single attention distribution. Note the constraint that follows: heads split the model width, so dₖ = d_model/h, and past a point more heads means each is too narrow to represent anything — dₖ ≈ 64 is the usual floor.</p>
+<p style="margin-top:8px"><strong>Expect</strong> "why divide by √dₖ?", "what does multi-head buy, and can you have too many heads?" and the mask questions — all in Check yourself below. <strong>Do not call</strong> the √dₖ divisor a trick or a tuning choice: it follows from the variance of a dot product.</p>
 </div>
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
@@ -401,4 +406,31 @@ print(&quot;row 2 attends to:&quot;, A_causal[2].round(2))       # zeros after i
 print(&quot;scores for T=4096:&quot;, 4096**2 * 2 / 1e9, &quot;GB per head at fp16&quot;)</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">Someone drops the √dₖ divisor from an attention layer with dₖ = 64. What happens to training, and why?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">With roughly unit-variance components, a dot product over 64 of them has variance 64, so logits arrive with a standard deviation of 8. A logit gap of 8 puts 0.9997 of the softmax weight on one position, and the gradient p(1−p) is 0.00034, about 587× smaller than the 0.197 you get after scaling the gap to 1. The softmax has become an argmax, so the layer stops learning which positions to attend to.</div></details></li>
+<li><div class="qa-q">A model with d_model = 512 goes from 8 heads to 32 heads. What is the scaling divisor in each head now, and what might go wrong?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Heads split the width, so dₖ = 512/32 = 16 and the divisor is √16 = 4 (it was √64 = 8). The divisor follows the head dimension, not the model width. The risk is that a 16-dimensional head is too narrow to represent much: more heads is not automatically better, and dₖ ≈ 64 is the usual floor. Fewer, wider heads often win.</div></details></li>
+<li><div class="qa-q">A new decoder's training loss falls to almost zero within an epoch, but its generations are gibberish. What do you check first?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The causal mask. Without the lower-triangular mask every position can attend to the tokens after it, so the model learns to copy the next token off the input instead of predicting it. At generation time those future tokens do not exist, and the output falls apart. The padding mask is a separate requirement; a decoder needs both.</div></details></li>
+<li><div class="qa-q">Bahdanau's model still runs an LSTM encoder and decoder. What exactly did attention fix, and what did it leave unfixed?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">It fixed the bottleneck: instead of one context vector c = h<sub>T</sub> for the whole sentence, the decoder builds a fresh context c<sub>t</sub> at each step as a weighted sum over all encoder states, so long sentences stop collapsing. It left training sequential, because the LSTMs still step through time. The transformer removed the recurrence, and then had to add position back explicitly, since attention alone ignores word order.</div></details></li>
+<li><div class="qa-q">Where do Q, K and V come from in encoder self-attention, in decoder self-attention, and in cross-attention?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">In encoder self-attention all three are projections of the same sequence, and every token sees every other. Decoder self-attention is the same but with a causal mask, so each position sees only itself and earlier positions. In cross-attention the queries come from the decoder and the keys and values from the encoder output, which is how each generated token looks up the relevant source positions.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-attention"><div class="rel-h" id="rel-attention">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#transformerflow"></a><span class="rel-why">the whole forward pass on one zoomable map, with a worked number at every step</span></li>
+<li><a class="rel-link" href="#rnn"></a><span class="rel-why">the recurrent models attention patched, and why their gradients fade</span></li>
+<li><a class="rel-link" href="#transformers"></a><span class="rel-why">the block built around attention: positions, variants and serving cost</span></li>
+<li><a class="rel-link" href="#bert"></a><span class="rel-why">bidirectional encoder self-attention put to work on understanding tasks</span></li>
+</ul></aside>
 </section>

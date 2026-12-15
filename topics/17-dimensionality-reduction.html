@@ -1,6 +1,13 @@
 <section class="section" id="sec-dimred">
 <div class="sec-title">Dimensionality Reduction</div>
 <div class="sec-desc">Two unrelated jobs share this chapter: <strong>compressing features</strong> so a model trains on less noise, and <strong>projecting to two dimensions</strong> so a human can look at the data. PCA does the first and can do the second; t-SNE does only the second and is routinely misused for the first. Keeping the two apart is most of what there is to get right here — a t-SNE plot is a picture, not a feature space.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Two different jobs: compress features so a model sees less noise (PCA), or project to two dimensions so a human can look (t-SNE, UMAP).</li>
+<li>PCA rotates onto the eigenvectors of the covariance matrix, ordered by variance; keep enough components to reach a stated share of explained variance.</li>
+<li>Standardise first and fit inside the CV fold. Use Truncated SVD on sparse data, and UMAP when a non-linear map must transform new rows.</li>
+<li>The trap: feeding t-SNE coordinates to a model, or reading cluster sizes and gaps off its plot. It is a picture, not a feature space.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">PCA is a rotation you choose by variance</div>
 <div class="card-body">Find the direction in which the data is most spread out and make it your first axis. Then the most spread-out direction perpendicular to that, and so on. You end up with the same data in a rotated coordinate system, ordered so that the early axes carry the most variation — and you compress by keeping the first few and discarding the rest.</div>
@@ -130,8 +137,6 @@
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>Fitting PCA before the train/test split.</strong> The components encode the test set's covariance. Same leak as a prematurely fitted scaler, equally invisible, and it inflates every number downstream</li>
-<li><strong>Not standardising.</strong> Without it PCA sorts features by unit magnitude — see the 2.56 × 10¹⁰ table. The result looks like a successful reduction and is a rescaled copy of your widest column</li>
-<li><strong>Using t-SNE output as features.</strong> No <code>transform</code> exists, the coordinates are run-specific, and the separation is partly manufactured</li>
 <li><strong>Interpreting a t-SNE layout quantitatively.</strong> "These two clusters are far apart so they are very different" and "this cluster is large" are both unsupported. Only local neighbourhood membership survived the projection</li>
 <li><strong>Assuming PCA improves model performance.</strong> It is unsupervised — it maximises variance with no knowledge of your target, so <strong>if the signal lives in a low-variance direction, PCA discards exactly the thing you needed</strong>. It is a preprocessing hypothesis to be tested on validation, never a free win. Boosted trees in particular usually do worse on principal components than on raw features, because rotating destroys the axis-aligned splits they rely on</li>
 <li><strong>PCA on one-hot or binary columns.</strong> Variance on a binary column is a function of its base rate, so components end up ordered by category frequency. Use MCA for categoricals, or reconsider whether reduction is what you need</li>
@@ -151,9 +156,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Separate the two purposes in your first sentence.</strong> "PCA is a linear rotation into variance-ordered axes — I use it to decorrelate and compress features, and it inverts, so reconstruction error is measurable. t-SNE and UMAP are visualisation: they preserve local neighbourhoods and nothing else." That framing pre-empts most of the follow-ups.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "What does a principal component represent?" — A direction in the original feature space, chosen to maximise variance subject to being orthogonal to all previous components. The loadings say which original features make it up, and the eigenvalue is the variance along it. Add that you would read the loadings before claiming a component means something.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "How many components?" — Cumulative explained variance to a stated threshold, or the scree elbow, and never a round number without the variance attached. Then volunteer the caveat that separates people: <strong>PCA is unsupervised, so the highest-variance directions are not necessarily the predictive ones</strong> — it is a hypothesis you validate, and it frequently hurts tree models because it destroys the axis-aligned structure they split on.</p>
-<p style="margin-top:8px"><strong>Two things that read as real experience:</strong> that PCA should be computed by SVD of X rather than by eigendecomposing XᵀX, because forming XᵀX squares the condition number; and that Truncated SVD exists for sparse data because mean-centring would destroy the sparsity. <strong>Do not say</strong> you used t-SNE features, and do not read distances or cluster sizes off a t-SNE plot.</p>
+<p style="margin-top:8px"><strong>Expect</strong> "what does a principal component represent?" (a direction, its loadings and its variance), "how many components?" and "will PCA improve my model?" — the last two, and the sparse-data trap, are in Check yourself below. <strong>Do not say</strong> you used t-SNE features, and do not read distances or cluster sizes off a t-SNE plot.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -180,4 +183,32 @@ print(&quot;reconstruction mse&quot;, round(recon_err, 4))
 # not for feeding a model. Distances between clusters are not meaningful either.
 emb = TSNE(n_components=2, perplexity=30, init=&#x27;pca&#x27;, random_state=0).fit_transform(Xs)
 print(&quot;tsne output&quot;, emb.shape, &quot;| has transform():&quot;, hasattr(TSNE(), &#x27;transform&#x27;))</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">An analyst runs PCA on raw income (in dollars) and credit utilisation (0–1) and reports that PC1 explains nearly 100% of the variance. Is that a great compression?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. Variance carries the square of the units: income's variance (1.6 × 10⁹) is 2.56 × 10¹⁰ times utilisation's (0.0625), so PC1 is just income rescaled and every other feature is invisible. Standardise first, which makes PCA work on the correlation matrix. The exception is features already in one meaningful unit whose relative variances are the signal, such as asset returns.</div></details></li>
+<li><div class="qa-q">Five features have eigenvalues 4.0, 2.5, 1.5, 0.8 and 0.2. How many components clear 95% of the variance, and what does that say about the data?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Four: the cumulative shares are 44.4%, 72.2%, 88.9% and then 97.8%. Keeping four of five is only a 20% reduction, which says the features are not very correlated: PCA compresses by exploiting redundancy, and a gentle scree slope means there is little to remove. Report the count with its variance figure, never a bare number.</div></details></li>
+<li><div class="qa-q">A t-SNE plot shows clean class separation, so a colleague feeds the two t-SNE coordinates to a classifier. Name three problems.</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">There is no <code>transform</code>: the layout is an optimisation over this specific set of points, so new rows cannot be mapped. The coordinates are run-specific and change with the seed and perplexity. And the separation is partly manufactured, because t-SNE tends to exaggerate gaps between groups. For low-dimensional features use PCA, UMAP or an autoencoder.</div></details></li>
+<li><div class="qa-q">Adding PCA in front of a gradient-boosted model lowers validation AUC. Why is that not surprising?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">PCA is unsupervised: it keeps high-variance directions with no knowledge of the target, so if the signal sits in a low-variance direction it gets discarded. Trees also split on one feature at a time, and rotating the axes mixes every feature into every component, destroying the axis-aligned structure they rely on. PCA is a preprocessing hypothesis to test on validation, not a free win.</div></details></li>
+<li><div class="qa-q">PCA on a sparse 1,000,000 × 100,000 TF-IDF matrix runs out of memory, although the matrix itself fits comfortably. What happened, and what do you use instead?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">PCA mean-centres the data first, and subtracting a column mean turns every zero into a non-zero, so the sparse matrix becomes dense. Truncated SVD skips the centring and works on the sparse matrix directly, which is why text and recommender pipelines use it (as LSA) instead of PCA.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-dimred"><div class="rel-h" id="rel-dimred">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#linalg"></a><span class="rel-why">eigenvectors, the SVD, and why forming XᵀX squares the condition number</span></li>
+<li><a class="rel-link" href="#knn"></a><span class="rel-why">the curse of dimensionality that reducing first attacks</span></li>
+<li><a class="rel-link" href="#clustering"></a><span class="rel-why">the step that usually follows PCA to 50 and UMAP to 2</span></li>
+<li><a class="rel-link" href="#crossval"></a><span class="rel-why">why PCA, like a scaler, must be fitted inside each fold</span></li>
+<li><a class="rel-link" href="#dtree"></a><span class="rel-why">the axis-aligned splits that a PCA rotation scrambles</span></li>
+</ul></aside>
 </section>

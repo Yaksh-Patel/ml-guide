@@ -1,6 +1,13 @@
 <section class="section" id="sec-abtest">
 <div class="sec-title">A/B Testing &amp; Experimentation</div>
 <div class="sec-desc">A randomised experiment is the one way to get a causal answer without assuming anything about what you did not measure, and it is easy to run one that answers nothing. This topic is the arithmetic of running one honestly: how much traffic a given effect costs and why a smaller effect costs so much more, what checking a dashboard daily or reading twenty metrics does to a 5% error rate, the sample-ratio check that comes before any analysis, CUPED and the other ways to buy sensitivity without buying traffic, and what breaks when one user's treatment leaks into another user's outcome.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Random assignment balances every covariate, measured or not, so a clean experiment answers a causal question with a plain two-sample test.</li>
+<li>Sample size is $n \approx 2(z_{\alpha/2}+z_\beta)^2\sigma^2/\delta^2$: halving the minimum detectable effect roughly quadruples the traffic.</li>
+<li>Fix the sample size and one primary metric before launch, check sample ratio mismatch before any analysis, and use CUPED to cut variance.</li>
+<li>The trap: peeking. Checking a two-week test daily and stopping at p &lt; 0.05 turns a 5% false-positive rate into about 20%.</li>
+</ul></div>
 
 <div class="card ca"><div class="card-title">Why randomised experiments are the gold standard</div>
 <div class="card-body">Random assignment makes treatment and control identical in expectation on every covariate — including the ones you never measured and the ones you never thought of. That last clause is the whole value proposition, and it is the one thing no observational method can replicate.</div>
@@ -17,7 +24,7 @@
 <tr><td>+1.0 pp (10% → 11%)</td><td>14,745</td><td>29,490</td><td>5.9 days</td></tr>
 <tr><td>+0.5 pp (10% → 10.5%)</td><td><strong>57,756</strong></td><td>115,512</td><td><strong>23 days</strong></td></tr>
 </table>
-<div class="card-body" style="margin-top:10px"><strong>Halving the MDE multiplies the sample by about four</strong> (3.85× in the rows above — not exactly 4, because the variance term also shifts as the rate moves). This is the single most useful fact in experiment planning, and it runs both ways: a team that cannot afford 23 days is not choosing to be sloppy, it is discovering that a 0.5 pp effect is not measurable at its traffic. The honest response is to say so up front rather than run underpowered and report a null as "no effect".</div>
+<div class="card-body" style="margin-top:10px"><strong>Halving the MDE multiplies the sample by about four</strong> (3.8–3.9× in the rows above — not exactly 4, because the variance term also shifts as the rate moves). This is the single most useful fact in experiment planning, and it runs both ways: a team that cannot afford 23 days is not choosing to be sloppy, it is discovering that a 0.5 pp effect is not measurable at its traffic. The honest response is to say so up front rather than run underpowered and report a null as "no effect".</div>
 <div class="g2" style="margin-top:10px">
 <div>
 <pre class="formula">from scipy import stats
@@ -261,13 +268,9 @@ n = sample_size_per_group(0.10, 0.02, 0.05, 0.80)
 <!-- Common mistakes -->
 <div class="card ca"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
-  <li><strong>Peeking, then reporting nominal α.</strong> The peeking table above is what a daily dashboard does to a 5% error rate. If you want to stop early, use a method designed for it, mSPRT or alpha spending, rather than the same t-test applied more often</li>
-  <li><strong>No pre-registered primary metric.</strong> With twenty metrics on the dashboard, a neutral change is more likely than not to light up one of them (the multiple-testing table above). Slicing by country, device and cohort until one segment is significant is the same problem in disguise: decide the segments before you look</li>
-  <li><strong>Analysing before checking SRM.</strong> A broken split is a bug, not noise, and every downstream estimate is void until it is explained</li>
+  <li><strong>Slicing until a segment wins.</strong> Cutting by country, device and cohort until one segment is significant is multiple testing in disguise: decide the segments before you look, as you did the primary metric</li>
   <li><strong>Statistical significance read as business significance.</strong> At n = 10M a 0.01 pp lift is significant and worthless. Report the effect size and its confidence interval; decide against the MDE you committed to beforehand</li>
   <li><strong>Underpowered null read as "no effect".</strong> Absence of evidence is not evidence of absence. Quote the confidence interval, and if it spans effects you would have shipped, the honest conclusion is that the test could not tell</li>
-  <li><strong>Ignoring SUTVA in networked or marketplace products.</strong> The control group is damaged by the treatment, so the lift is partly cannibalisation. Cluster-randomise or switchback</li>
-  <li><strong>CUPED on a covariate measured after assignment.</strong> It is no longer pre-experiment, so it reintroduces the bias randomisation removed, and nothing in the output looks wrong</li>
 </ul></div>
 
 <!-- Used at scale -->
@@ -283,9 +286,8 @@ n = sample_size_per_group(0.10, 0.02, 0.05, 0.80)
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Design an A/B test in five steps.</strong> "Pick one primary metric and the MDE worth detecting. Power-analyse: <em>n scales as 1/δ²</em>, so halving the MDE roughly quadruples the traffic, and I would say up front if the effect we care about is not measurable at our traffic. Randomise, by cluster if the product has network effects. Run to the pre-registered n. Then analyse: <strong>check sample ratio mismatch first</strong>, then the effect size with a confidence interval, not just a p-value."</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "The test has run a week and just hit p = 0.04. Do you ship?" The right answer starts with a question: was the sample size fixed in advance? If not, this is peeking and the number is not trustworthy. Then be exact about why: the running estimate wanders, so enough looks will cross a fixed boundary by chance, and the fix is a boundary built for looking (mSPRT or alpha spending), not more discipline. The same arithmetic across metrics is why the primary metric is designated before launch.</p>
-<p style="margin-top:8px"><strong>On making a test more sensitive, give the formula rather than the folklore.</strong> Most candidates say "more data", and √n makes traffic an expensive lever. Say CUPED: "variance drops by $1-\rho^2$, where ρ is the metric's correlation with its own pre-experiment value. It changes nothing about randomisation, but the covariate must be strictly pre-assignment, or I have conditioned on a post-treatment variable and put the bias back."</p>
-<p style="margin-top:8px"><strong>What not to say.</strong> Do not report a null from an underpowered test as "no effect", and do not say a p-value is the probability the hypothesis is true.</p>
+<p><strong>Expect</strong> "the test just hit p = 0.04 after a week, do you ship?" and "how would you make the test more sensitive?" — both are in Check yourself below. For the second, give the CUPED formula rather than the folklore of "more data".</p>
+<p><strong>What not to say.</strong> Do not report a null from an underpowered test as "no effect", and do not say a p-value is the probability the hypothesis is true.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -318,4 +320,31 @@ post = rho*pre + np.sqrt(1 - rho**2)*rng.normal(size=n)    # this month
 theta = np.cov(post, pre)[0, 1] / np.var(pre, ddof=1)
 cuped = post - theta*(pre - pre.mean())
 print(f&quot;variance kept by CUPED: {cuped.var()/post.var():.3f}  (1 - rho^2 = {1 - rho**2:.2f})&quot;)</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A test has run for a week of its planned two, and the dashboard has just hit p = 0.04. The product manager wants to ship. What do you say?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">First ask whether the sample size was fixed in advance. If people have been checking daily and would have stopped at the first p &lt; 0.05, this is peeking: the running estimate wanders and, given enough looks, crosses the line by chance. Ten looks push the false-positive rate from 5% to about 20%. Run to the planned n, or switch to a method built for early stopping (mSPRT, alpha spending) next time.</div></details></li>
+<li><div class="qa-q">A 50/50 test logged 101,000 users in treatment and 99,000 in control. An analyst calls a 1% imbalance harmless and starts on the results. Should they?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. A chi-square test on that split gives p ≈ 8×10⁻⁶, so it is not chance: something is dropping or adding users in one arm (a redirect losing slow clients, a bot filter on one side, an SDK failing on old devices). Until it is explained, every downstream number is suspect, because the arms are no longer comparable. Sample ratio mismatch is a gate before analysis.</div></details></li>
+<li><div class="qa-q">A ride-hailing company tests a new dispatch algorithm on half its drivers, randomised by driver, and sees trips per driver up 4%. Why might that be misleading, and what design would you use?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Treated and control drivers compete for the same riders, so the treated half can win trips at the control half's expense. That breaks SUTVA: the control group is damaged by the treatment, and part of the lift is cannibalisation that disappears when everyone gets the algorithm. Randomise by city or region, or run a switchback that alternates the whole market between versions over time.</div></details></li>
+<li><div class="qa-q">You need more sensitivity but cannot get more traffic. The metric is monthly spend, which correlates 0.7 with the same user's spend last month. What do you do, and what does it buy?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">CUPED: subtract the part of this month's spend that last month's spend predicts. Variance falls by a factor of $1-\rho^2 = 0.51$, which is worth about 1.96 times the sample, with no change to how users are assigned. The covariate must be measured strictly before assignment, or you condition on a post-treatment variable and reintroduce bias, and new users with no history gain nothing.</div></details></li>
+<li><div class="qa-q">With a 5% baseline and 5,000 users per group, a test of a change with a true +1 pp effect comes back not significant. What can you conclude?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Very little. That design has only about 59% power, so it misses a real 1 pp lift two times in five; about 8,159 per group would be needed for 80%. Report the confidence interval: if it still includes effects you would have shipped, the honest conclusion is that the test could not tell, not that there is no effect.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-abtest"><div class="rel-h" id="rel-abtest">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#stats"></a><span class="rel-why">p-values, Welch's t-test, the two error types, and what a p-value is not</span></li>
+<li><a class="rel-link" href="#causal"></a><span class="rel-why">what you can still do when randomising is impossible, and what each method assumes</span></li>
+<li><a class="rel-link" href="#metrics"></a><span class="rel-why">choosing the primary metric from the decision, and why offline gains need an online check</span></li>
+<li><a class="rel-link" href="#mlops"></a><span class="rel-why">champion-challenger tests for models in production</span></li>
+</ul></aside>
 </section>

@@ -1,6 +1,13 @@
 <section class="section" id="sec-confusion">
 <div class="sec-title">Confusion Matrix &amp; ROC</div>
 <div class="sec-desc">The mechanics behind every classification number: four counts in a matrix, the ratios built from them, and what happens to those ratios as the threshold moves — ROC and PR curves, KS, why AUC flatters rare positives, and how a multi-class matrix collapses to one score. Which metric to report is the previous topic; this one is how they are computed and where they mislead.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Four counts: TP, FP, FN, TN. Recall divides along the actual-positive row, precision along the predicted-positive column, FPR by all actual negatives.</li>
+<li>The ROC curve is the matrix recomputed at every threshold; AUC is the probability a random positive outscores a random negative.</li>
+<li>Credit teams quote KS, which names the best-separating cutoff, and Gini = 2·AUC − 1.</li>
+<li>The trap: with a million negatives, an FPR of 0.01 is still 10,000 false alarms, and precision is 0.083.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">The matrix, and deriving everything from it</div>
 <div class="card-body">Predictions against truth. The naming is mechanical once you see it: the second word is what you <em>predicted</em>, the first is whether you were right. A false positive is a positive prediction that was wrong.</div>
@@ -179,8 +186,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Derive, do not recite.</strong> Asked for precision and recall, draw the four cells and say "recall divides along the actual-positive row, precision along the predicted-positive column". Deriving them takes ten seconds and is impossible to get backwards.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Your fraud model has 0.97 AUC. Are you happy?" — Not yet. Ask the base rate, then walk the million-negative confusion matrix from "Why AUC flatters rare-positive problems" out loud, FPR against precision. Doing that arithmetic in front of them is the strongest possible answer.</p>
-<p style="margin-top:8px"><strong>Also common:</strong> "What does AUC actually mean?" — The probability a random positive outranks a random negative: a ranking measure, not a probability-quality one.</p>
+<p><strong>Expect</strong> "your fraud model has 0.97 AUC, are you happy?" and "what does AUC actually mean?" — both are in Check yourself below. Doing the FPR-against-precision arithmetic out loud is the strongest answer to the first.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -202,4 +208,31 @@ fpr, tpr, thr = roc_curve(y, p)
 for f, t, th in zip(fpr, tpr, thr):
     print(f&quot;thr={th:&gt;5.2f}  FPR={f:.2f}  TPR={t:.2f}&quot;)
 print(&quot;AUC =&quot;, round(auc(fpr, tpr), 3))</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">Your fraud model has an ROC-AUC of 0.97. Your manager asks if you are happy. What do you ask, and what arithmetic do you do?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Ask the base rate first. With a million legitimate transactions and a thousand frauds, an operating point at TPR 0.90 and FPR 0.01 looks superb on the ROC plot, yet it means 10,000 false alarms against 900 catches: precision 0.083, about 11 innocents reviewed per fraud. Report PR-AUC and the precision at the threshold you will actually use before calling it good.</div></details></li>
+<li><div class="qa-q">A colleague says: "Our false positive rate is 1%, so 99% of our alerts are real." What is wrong?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">They have confused FPR with 1 − precision. FPR divides the false alarms by all actual negatives; the share of alerts that are real is precision, which divides by everything flagged. Under heavy imbalance the two differ by orders of magnitude: in the worked example an FPR of 1% left 91.7% of the queue as noise.</div></details></li>
+<li><div class="qa-q">A model's AUC comes out at 0.38. Is it worse than useless?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No, it ranks systematically backwards, which means there is real signal: the labels or the sign of the score are flipped somewhere. Inverting the scores gives an AUC of 1 − 0.38 = 0.62. A model with no signal sits at 0.5, not below it.</div></details></li>
+<li><div class="qa-q">You halve every score a model outputs. What happens to its AUC, and to its usefulness for an expected-loss calculation?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">AUC is unchanged: it depends only on the order of the scores, and any monotonic rescaling keeps the order. But every probability is now half what it was, so an expected-loss figure built on them is badly wrong. That is why AUC says nothing about calibration, which has to be checked separately.</div></details></li>
+<li><div class="qa-q">On a three-class problem, micro-averaged F1 is 0.90 and macro-averaged F1 is 0.55. What is the model probably doing?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Doing well on the frequent classes and badly on a rare one. Micro pools all the counts, so it is dominated by the frequent classes (for single-label problems it equals accuracy); macro gives each class an equal vote, so one poor rare class drags it down. Look at the off-diagonal cells to see which classes are being confused, and say which average you report.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-confusion"><div class="rel-h" id="rel-confusion">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#metrics"></a><span class="rel-why">which of these numbers to report, worked back from the decision</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">replacing the 0.5 default with a threshold derived from error costs</span></li>
+<li><a class="rel-link" href="#calibration"></a><span class="rel-why">whether the scores are honest probabilities, which AUC never checks</span></li>
+<li><a class="rel-link" href="#creditrisk"></a><span class="rel-why">KS and Gini at work in scorecard development</span></li>
+</ul></aside>
 </section>

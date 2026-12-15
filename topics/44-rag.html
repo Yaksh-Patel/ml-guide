@@ -1,6 +1,13 @@
 <section class="section" id="sec-rag">
 <div class="sec-title">RAG &amp; Retrieval</div>
 <div class="sec-desc">A language model cannot tell you what it does not know, and it cannot tell you that it does not know. RAG addresses both by putting the answer in the context window rather than hoping it is in the weights — which turns a knowledge problem into a <em>retrieval</em> problem. That is a real improvement, and it relocates the failure: almost every disappointing RAG system is retrieving the wrong chunks, and the model is faithfully summarising them.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Retrieval-augmented generation puts the relevant passages in the prompt, so facts come from an index you can update and cite rather than from the weights.</li>
+<li>Chunk along structure with overlap, retrieve wide (ANN plus BM25, fused by rank), rerank with a cross-encoder, send the best 3–5 chunks.</li>
+<li>Use it for current, proprietary or cited facts; fine-tune (LoRA) for style and behaviour, and combine the two when you need both.</li>
+<li>The trap: most bad answers are retrieval failures. Log the retrieved chunks and measure retrieval separately from generation.</li>
+</ul></div>
 
 <!-- Why RAG -->
 <div class="g2">
@@ -11,7 +18,7 @@
   <li><strong>No sourcing</strong> — base LLMs can't cite where a fact came from; RAG retrieves the source document</li>
   <li><strong>Privacy</strong> — sensitive company data can't go into model training; RAG keeps it in a controlled retrieval layer</li>
   <li><strong>Cost</strong> — retrieving and injecting 3–5 relevant passages is vastly cheaper than a 128K-token context</li>
-</ul><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#ragflow">RAG Pipeline, Step by Step</a>.</p></div>
+</ul>
 </div>
 
 <div class="card cg"><div class="card-title">RAG vs fine-tuning decision</div>
@@ -288,11 +295,8 @@
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>What is RAG?</strong> "RAG grounds LLM outputs in retrieved knowledge. At query time: embed the question, run ANN search over indexed document embeddings, retrieve top-k chunks, inject them into the LLM context, generate a grounded answer. The key insight: the LLM's parametric memory is unreliable for facts — retrieval provides real, current, citable information."</p>
-<p style="margin-top:8px"><strong>How do you evaluate a RAG pipeline?</strong> "I use RAGAS: faithfulness (are claims supported by context?), context recall (did retrieval find the necessary info?), and answer relevance (does the answer address the question?). I build a golden dataset of 50–100 QA pairs from the actual corpus and run these metrics on every pipeline change. Faithfulness is the first metric to check — it's the hallucination measure."</p>
-<p style="margin-top:8px"><strong>Do the chunking arithmetic out loud.</strong> A 10,000-word document is ~13,300 tokens; at 512-token chunks with 20% overlap that is 33 chunks, at 128 it is 130 — so quartering chunk size quadruples the index. And with an 8K window minus ~1K for prompt and answer you fit only about 14 chunks of 512, so chunk size and top-k are one decision. Then give the resolution: <strong>retrieve on small chunks and pass the surrounding parent passage.</strong></p>
-<p style="margin-top:8px"><strong>Why hybrid search, and how to fuse it.</strong> Dense retrieval misses exact identifiers, BM25 misses paraphrase, and their errors are close to uncorrelated, so combining them beats either. Cosine and BM25 are not on the same scale so you cannot add them — reciprocal rank fusion uses ranks only, 1/(60 + rank) summed across retrievers. It rewards consensus: rank 5 in both scores 0.0308 and beats rank 1 plus rank 50 at 0.0255, deliberately, because agreement between methods with different failure modes is better evidence than one confident hit.</p>
-<p style="margin-top:8px"><strong>The diagnostic that matters most:</strong> log retrieved chunks with every answer. Retrieval failure and generation failure look completely different and have disjoint fixes, and teams that cannot separate them spend weeks tuning a prompt to fix a chunking problem.</p>
+<p><strong>Lead with where the failure moves.</strong> "RAG turns a knowledge problem into a retrieval problem. Most disappointing systems retrieve the wrong chunks and the model faithfully summarises them, so I evaluate the two halves separately: retrieval recall on a golden set of 50–100 questions from the real corpus, then faithfulness and answer relevance with RAGAS on every pipeline change."</p>
+<p><strong>Expect</strong> "what chunk size?", "why hybrid search, and how do you combine the scores?", "RAG or fine-tuning?" and "the answers are wrong: where do you look?" — all in Check yourself below. <strong>Do not claim</strong> RAG eliminates hallucination: the model can still ignore its context.</p>
 </div>
 
 
@@ -341,4 +345,33 @@ print(&quot;fused &quot;, rrf([dense_rank, sparse_rank]))
 
 # 4. RERANK the top ~50 with a cross-encoder, then send ~5 to the model.
 #    Retrieve wide, rerank hard, generate narrow.</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A colleague cuts chunk size from 512 to 128 tokens to make retrieval more precise. What else changes, and what is usually the better move?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Quartering the chunk size quadruples the vectors to store, index and rerank: a 10,000-word document goes from 33 chunks to 130 at 20% overlap. Small chunks also split claims from their qualifiers, so answers lose completeness. The usual fix is to stop coupling the two: retrieve on small chunks and pass the model the larger parent passage around each hit.</div></details></li>
+<li><div class="qa-q">Document A ranks 1st in dense search and 50th in BM25; document B ranks 5th in both. Which does reciprocal rank fusion (k = 60) put first, and why is that the intended behaviour?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">B: 1/65 + 1/65 ≈ 0.0308 against 1/61 + 1/110 ≈ 0.0255 for A. The two retrievers fail in different ways, so agreement between them is stronger evidence than one confident hit, which is more often that method's artefact. RRF uses ranks because cosine and BM25 scores sit on different scales and cannot simply be added.</div></details></li>
+<li><div class="qa-q">Users report wrong answers. How do you tell a retrieval failure from a generation failure, and why does it matter?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Look at the chunks that were retrieved for each answer, which means logging them. If the right chunk is missing, it is retrieval: a fluent answer about the wrong thing, or "no information" when the document exists. Fix that with chunking, hybrid search or reranking. If the right chunk was in the context and the answer contradicts it, it is generation: fix the prompt, the model or enforce citations. Without the logs, teams tune prompts to fix chunking problems.</div></details></li>
+<li><div class="qa-q">A team wants to fine-tune a model on their product documentation so it "knows" the products. What do you advise?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Put the documentation in a retrieval layer instead. Fine-tuning shapes behaviour and format, not reliable knowledge: injected facts fail on paraphrased questions, go stale when the docs change, cannot be cited, and every refresh is another training run. Fine-tune with LoRA only if they also need a particular style or task behaviour, and combine it with RAG.</div></details></li>
+<li><div class="qa-q">You add a strong cross-encoder reranker, but the share of questions answered correctly barely moves. What should you measure?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">First-stage recall at the rerank depth, say recall@50. A reranker can only reorder what retrieval handed it, so if the right chunk is not in the top 50, no reranker brings it back. Improve the first stage (hybrid search, better chunking, a domain embedder, query rewriting) before tuning the reranker.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-rag"><div class="rel-h" id="rel-rag">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#ragflow"></a><span class="rel-why">the whole pipeline on one zoomable map, with a worked number at each step</span></li>
+<li><a class="rel-link" href="#vectordb"></a><span class="rel-why">index choice, memory and filtered search under the retriever</span></li>
+<li><a class="rel-link" href="#bert"></a><span class="rel-why">why a bi-encoder retrieves and a cross-encoder reranks</span></li>
+<li><a class="rel-link" href="#llm"></a><span class="rel-why">lost in the middle, and why a bigger context is not better recall</span></li>
+<li><a class="rel-link" href="#agents"></a><span class="rel-why">retrieval as a tool inside a multi-step agent loop</span></li>
+<li><a class="rel-link" href="#transfer"></a><span class="rel-why">LoRA, for the style half of RAG plus fine-tuning</span></li>
+</ul></aside>
 </section>

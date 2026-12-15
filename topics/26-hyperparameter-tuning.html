@@ -1,6 +1,13 @@
 <section class="section" id="sec-hyperparam">
 <div class="sec-title">Hyperparameter Tuning</div>
 <div class="sec-desc">The cheapest way to make a model better, and the easiest place to fool yourself. Every score you <em>select on</em> becomes optimistic, so the important discipline is not which search algorithm you pick — it is knowing which data you are allowed to look at, and whether the difference you just chased is bigger than your own measurement noise.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Choosing the settings fitting cannot learn (learning rate, λ, depth, C) by scoring candidates on validation folds, never on the test set.</li>
+<li>Random beats grid: n draws hit the top 5% of the one knob that matters with probability $1 - 0.95^n$, so 60 trials give 95% in any dimension.</li>
+<li>Sample multiplicative knobs on a log scale, prune losing trials with successive halving, and keep Bayesian search for trials that are expensive.</li>
+<li>The trap: the best of 100 noisy CV scores overstates by about 2.5 fold standard deviations. Report a nested or untouched score instead.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Why random search beats grid search — the actual argument</div>
 <div class="card-body">"Random is about ten times more efficient" is repeated without the reasoning, and the reasoning is what makes it usable. It rests on one empirical fact: <strong>in almost every model, a couple of hyperparameters matter enormously and the rest barely matter at all.</strong></div>
@@ -161,7 +168,7 @@
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>Tuning on the test set.</strong> The test set is touched once, at the end, to produce one number. Everything else happens on validation folds. Selecting on the test set makes your reported score a best-of-n maximum — see the table above for how much that is worth</li>
-<li><strong>Reporting the tuned CV score as the model's performance.</strong> Even without touching test data, the best-of-100 validation score is optimistic by roughly 2.5 fold-standard-deviations. Nested CV or a held-out set</li>
+<li><strong>Reporting the tuned CV score as the model's performance.</strong> Even without touching test data, the best validation score is that same biased maximum. Nested CV or a held-out set</li>
 <li><strong>Linear grids on multiplicative parameters.</strong> Guarantees the small-value region is unexplored, and produces the conclusion "regularisation does not help"</li>
 <li><strong>Chasing differences smaller than the fold noise.</strong> Always print the standard deviation across folds. If it exceeds the gap between your top configurations, the ranking is arbitrary and the honest move is to take the simpler model</li>
 <li><strong>Bayesian optimisation with 15 trials.</strong> Below the warm-up it is random search plus overhead. Either commit to 50+ trials or use random search</li>
@@ -182,9 +189,8 @@
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Have the random-versus-grid argument, not the slogan.</strong> "Only a few hyperparameters matter. A 5 × 5 grid spends 25 trials on 5 distinct values of the one that matters; 25 random trials give 25 distinct values. And the probability of hitting the top 5% of a dimension is 1 − 0.95ⁿ regardless of dimensionality — 60 trials gets you to 95%, whether the space has 2 knobs or 20." That last independence-from-dimension point is the whole result.</p>
-<p style="margin-top:8px"><strong>Describe pruning, because it is where real speedups live.</strong> Successive halving on 81 configurations at η = 3 costs 405 epochs versus 6,561 to train them all fully — 16×. Then name its assumption and failure: early performance must predict final performance, which breaks for configurations with a long warmup, and Hyperband hedges by running several bracket sizes.</p>
-<p style="margin-top:8px"><strong>The answer that separates people:</strong> volunteer that the tuned score is biased. "Best-of-100 is the maximum of 100 noisy estimates, so it overstates by roughly 2.5 fold-standard-deviations even if every config is identical — same multiple-comparisons effect as a tree's split search. So I nest the tuning inside an outer CV loop, or keep a test set I touch once." Very few candidates raise this, and it is the reason tuned models disappoint in production.</p>
+<p><strong>Have the random-versus-grid argument, not the slogan.</strong> Only a few hyperparameters matter, and the chance of a random draw landing in the top 5% of the one that does is the same however many knobs the space has. That independence from dimension is the whole result.</p>
+<p style="margin-top:8px"><strong>Then volunteer the two points most candidates miss.</strong> Pruning is where real speedups live, and its assumption (early performance predicts final) is worth naming before they ask. And the tuned score is biased upward, the same multiple-comparisons effect as a tree's split search, so you nest the search or keep a test set you touch once. Both follow-ups are in Check yourself below.</p>
 <p style="margin-top:8px"><strong>Do not say</strong> you grid-searched <code>n_estimators</code> (early stopping determines it), or that you tuned learning rate over [0.1, 0.5, 1.0] (wrong scale and wrong range). <strong>Do say</strong> that you check whether the winning margin exceeds the fold-to-fold standard deviation before believing it.</p>
 </div>
 
@@ -220,4 +226,32 @@ outer = cross_val_score(RandomizedSearchCV(rf, {&#x27;max_features&#x27;: loguni
                         n_iter=8, cv=3, random_state=0), X, y,
                         cv=StratifiedKFold(3), n_jobs=-1)
 print(f&quot;nested honest estimate {outer.mean():.4f} +/- {outer.std():.4f}&quot;)</code></pre></div>
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A colleague plans a grid of ten values for each of five hyperparameters. You suggest 60 random trials instead. Make the case.</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The grid is 100,000 trials, and it still tests only ten values of the one or two knobs that actually matter. Each random trial independently has a 5% chance of landing in the top 5% of the important knob, so 60 trials succeed with probability 1 − 0.95<sup>60</sup> ≈ 95%, and that figure does not depend on how many knobs there are. The grid re-tests the same few values against irrelevant changes.</div></details></li>
+<li><div class="qa-q">A learning-rate search spaced five points evenly on [0.0001, 0.1] and concluded that small learning rates do not help. What is wrong with the conclusion?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Linear spacing put only one of the five points below 0.01, so two whole decades were tested once. A learning rate matters by order of magnitude, so it must be sampled on a log scale, which puts three of the five points below 0.01. The small-value region was never really explored, which is the most common reason a search "found nothing".</div></details></li>
+<li><div class="qa-q">You have 100 cores, an afternoon, and a budget of 15 trials. Is Bayesian optimisation the right choice?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. Its surrogate needs 10 to 20 essentially random warm-up trials before it can guide anything, so 15 trials is random search with extra machinery. It is also sequential: each suggestion waits for the previous results, while random search runs all its trials at once on the cores. Bayesian optimisation pays off when single trials are so expensive that you can only afford a few, and you have at least about 50.</div></details></li>
+<li><div class="qa-q">Successive halving with 81 configurations, η = 3 and one epoch to start throws out a small-learning-rate configuration in round 1. Later you find it would have won. What went wrong, and what was the method's payoff?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Halving assumes early performance predicts final performance, and slow-starting configurations (small learning rate, long warmup) break that assumption: they look bad for a few epochs and win later. Hyperband hedges by running brackets with longer starting budgets, or you set the pruner's grace period past the warmup. The payoff is budget: 405 epochs to explore 81 configurations and fully train the winner, against 6,561 to train all of them, a 16× saving.</div></details></li>
+<li><div class="qa-q">After 100 trials the best configuration scores 0.912 in CV, the runner-up 0.909, and the fold-to-fold standard deviation is 0.01. What do you report, and which do you ship?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Not 0.912. The best of 100 noisy estimates overstates by about 2.5σ, roughly 0.025 here, even if every configuration were identical; report a nested-CV score or a test set scored once. A gap of 0.003 is well inside the 0.01 noise, so you have not learned which is better. Ship the simpler or cheaper of the two.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-hyperparam"><div class="rel-h" id="rel-hyperparam">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#crossval"></a><span class="rel-why">why the selected score is biased, and how nested CV removes the bias</span></li>
+<li><a class="rel-link" href="#boosting"></a><span class="rel-why">the full tuning order and ranges for gradient boosting</span></li>
+<li><a class="rel-link" href="#rf"></a><span class="rel-why">why max_features is the forest's one knob and depth is left alone</span></li>
+<li><a class="rel-link" href="#optim"></a><span class="rel-why">the learning rate, the hyperparameter that matters most in a network</span></li>
+<li><a class="rel-link" href="#svm"></a><span class="rel-why">C and γ, the coupled pair that must be tuned together</span></li>
+<li><a class="rel-link" href="#reg"></a><span class="rel-why">what λ trades off, and why it is searched on a log scale</span></li>
+</ul></aside>
 </section>

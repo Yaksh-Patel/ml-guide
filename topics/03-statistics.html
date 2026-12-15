@@ -1,6 +1,13 @@
 <section class="section" id="sec-stats">
 <div class="sec-title">Statistics &amp; Inference</div>
 <div class="sec-desc">How to say something about a population when all you have is a sample: the sampling distribution of a mean, the intervals and tests built on it, and how to know when you are not entitled to the claim. Every experiment result, every "the model improved", every confidence number in a report is an inference claim, and a surprising share of them are made slightly wrong.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Inference is what a sample entitles you to claim about a population: a mean's sampling distribution, and the intervals and tests built on it.</li>
+<li>By the central limit theorem a mean is roughly $\mathcal{N}(\mu, \sigma^2/n)$, so the standard error is $\sigma/\sqrt{n}$ and halving an interval takes four times the data.</li>
+<li>Report the effect with its interval: t cut-offs when σ is estimated, Welch's test for two groups, the bootstrap when no formula exists.</li>
+<li>The trap: reading p as P(H₀ | data), peeking until p &lt; 0.05, and treating "not significant" as "no effect".</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">The p-value, stated correctly once</div>
 <div class="card-body">A p-value is the probability of seeing data <em>at least this extreme</em>, assuming the null hypothesis is true. That is the whole definition, and every common misuse comes from dropping the second half of it.</div>
@@ -147,7 +154,6 @@
 <ul class="bul">
 <li><strong>Peeking.</strong> Checking significance as the data arrive and stopping the first time it crosses 0.05 means taking many tests and keeping the luckiest, so the false-positive rate ends up well above the 5% you set (<a href="#abtest">A/B Testing &amp; Experimentation</a> has the numbers). Either fix the sample size in advance, or use a sequential test built for continuous monitoring</li>
 <li><strong>p-hacking by segment or by metric.</strong> Slicing by country, device and cohort until something is significant, or scanning ten guardrail metrics for one that moved, is the multiple-testing problem from the Type I card in disguise. Decide the segments and the primary metric before you look</li>
-<li><strong>Assuming equal variances.</strong> Student's t-test assumes them and Welch's does not (the test card above). Use Welch by default — in scipy it is one argument</li>
 <li><strong>Confusing statistical and practical significance.</strong> At n = 10 million a 0.01% lift is significant and irrelevant</li>
 <li><strong>Reading non-significance as proof of no effect.</strong> "We did not detect it" is not "it is not there", especially at 80% power. An interval that spans zero <em>and</em> spans a large effect means inconclusive, not negative</li>
 </ul></div>
@@ -162,9 +168,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Define the p-value precisely, unprompted</strong>, then say what it is not (the first card). Interviewers ask this specifically because so many candidates state the conditional backwards.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "The A/B test has run a week and just hit p = 0.04. Do you ship?" — The right answer starts with a question: was the sample size fixed in advance? If not, this is peeking and the number is not trustworthy. That reply is the thing being tested.</p>
-<p style="margin-top:8px"><strong>Also common:</strong> "How would you get a confidence interval for a median?" — Bootstrap. Naming it immediately signals practical experience.</p>
-<p style="margin-top:8px"><strong>Strong close:</strong> when asked how to make a test more sensitive, most candidates say "more data". Say CUPED or stratification, and explain that √n makes traffic an expensive lever.</p>
+<p style="margin-top:8px"><strong>Expect</strong> "the test just hit p = 0.04 after a week, do you ship?", "how would you get an interval for a median?" and "how would you make the test more sensitive?" — all three are in Check yourself below. On the last, most candidates say "more data"; naming CUPED or stratification is the strong close.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -188,4 +192,31 @@ print(f&quot;median 95% CI    [{np.percentile(boot, 2.5):.2f}, {np.percentile(bo
 y = rng.lognormal(1.15, 0.8, 280)
 t, p = stats.ttest_ind(x, y, equal_var=False)
 print(f&quot;Welch t={t:.2f}  p={p:.4f}&quot;)</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">An A/B test has run for a week, the dashboard has been checked daily, and it has just hit p = 0.04. Do you ship?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">First ask whether the sample size was fixed in advance. If the team has been looking every day and would have stopped at the first p &lt; 0.05, that is many tests with the luckiest one kept, and the real false-positive rate is well above 5%. Either run to the pre-planned sample size and test once, or use a sequential test designed for continuous monitoring.</div></details></li>
+<li><div class="qa-q">A colleague reports a 95% interval from five load-test runs as mean ± 1.96 × s/√5. What is wrong, and how big is the error?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">σ was estimated from the same five points, so the standardised mean follows a t with 4 degrees of freedom, not a normal. The right cut-off is 2.776, which makes the interval 42% wider; the 1.96 version, for normal data, covers the true mean only 87.8% of the time. By n ≈ 100 the difference is about 1%, which is why large tests get away with z.</div></details></li>
+<li><div class="qa-q">Group A has 10 users with SD 3, group B has 40 users with SD 1, and the true means are equal. Why would Student's pooled t-test be a bad choice here?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The pooled test assumes one shared variance, and the pooled estimate is dominated by the large, quiet group, so it understates the noise in the small, noisy one. The statistic swings too far and the test rejects far too often: about 25% of the time in simulation, against the 5% you set. Welch's test estimates each variance separately, stays at 5%, and agrees with the pooled test when the variances really are equal, so use it by default.</div></details></li>
+<li><div class="qa-q">You need a 95% interval for median order value, and later for median latency from a week of per-minute readings. What do you use, and what changes between the two?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The bootstrap: resample with replacement a few thousand times, recompute the median each time, and take the 2.5th and 97.5th percentiles. There is no simple formula for a median's standard error, and the bootstrap does not need one. For the latency series the minutes are not independent, since neighbouring readings move together, so a plain bootstrap gives an interval that is too narrow; resample contiguous blocks instead (a block bootstrap).</div></details></li>
+<li><div class="qa-q">A test needs its interval halved to be decisive. How much more traffic does that take, and what would you try first instead?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Four times the traffic, because the standard error falls only as 1/√n. Variance reduction is usually cheaper: CUPED uses each user's pre-experiment value of the metric as a covariate and removes a ρ² share of the variance, so a pre-period correlation of 0.7 cuts the variance by 49%, worth about twice the traffic, without one extra user. Stratification and paired designs work on the same principle.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-stats"><div class="rel-h" id="rel-stats">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#abtest"></a><span class="rel-why">sample-size formulas, peeking and multiple-testing numbers, and CUPED on real experiments</span></li>
+<li><a class="rel-link" href="#prob"></a><span class="rel-why">the conditional-probability inversion behind every p-value misreading</span></li>
+<li><a class="rel-link" href="#crossval"></a><span class="rel-why">comparing models on several folds instead of trusting one split</span></li>
+<li><a class="rel-link" href="#causal"></a><span class="rel-why">what to do when you cannot randomise and the comparison is observational</span></li>
+</ul></aside>
 </section>

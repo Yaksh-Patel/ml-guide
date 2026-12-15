@@ -1,6 +1,13 @@
 <section class="section" id="sec-pipelines">
 <div class="sec-title">Data Engineering for ML</div>
 <div class="sec-desc">The two failures that kill more production models than any modelling mistake are <strong>training–serving skew</strong> and <strong>point-in-time leakage</strong>, and they are the same bug wearing different clothes: the offline job can see the future and across the whole dataset, while the live service sees one row at one instant. Almost everything here — feature stores, as-of joins, table formats with time travel, idempotent partitioned writes — exists to make the offline world obey the constraints the online world cannot escape. Get that right and the modelling is the easy part; get it wrong and you ship a model with a beautiful offline score and no production value.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>The pipelines that turn raw events into training sets and live features, built so the offline job sees only what the live service could see.</li>
+<li>Training–serving skew and point-in-time leakage are one bug. The fix is one feature definition for both paths, plus an as-of join on availability time.</li>
+<li>Add layers (Spark, dbt, Delta, a feature store) as the pain arrives: a scheduled job writing partitioned parquet with a schema assertion goes a long way.</li>
+<li>The trap: <code>groupby(user).last()</code> attaches a June score of 700 to a March label. The backward as-of join gives 610, the only value that existed.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Why data engineering is an ML bottleneck</div>
 <ul class="bul">
@@ -407,7 +414,7 @@ if not results.success:
   <li><strong>Two implementations of one feature.</strong> They diverge on the cases nobody wrote a test for, like the NULL-versus-0.0 case above, and the model degrades silently. One definition, both paths</li>
   <li><strong>Non-idempotent pipeline tasks.</strong> Retries and backfills are routine, so an append-based task double-counts on rerun and inflates every count feature downstream. Write to a date partition and overwrite it</li>
   <li><strong>Overwriting a parquet directory instead of committing a table.</strong> There is no atomic point, so a reader mid-write gets a dataset that is not any version of the truth. Use Delta or Iceberg and MERGE</li>
-  <li><strong>Leaving <code>spark.sql.shuffle.partitions</code> at 200.</strong> It is a fixed number applied to data of any size: fine at 20 GB, far too few at 1 TB</li>
+  <li><strong>Leaving <code>spark.sql.shuffle.partitions</code> at 200.</strong> Set it from the data size, or enable AQE and let it coalesce</li>
   <li><strong>Ignoring skew because the average partition looks fine.</strong> One hot key sets the stage's runtime, and the whole cluster waits at the barrier</li>
   <li><strong>Incremental models with no lookback for late data.</strong> A payment settling three days late silently invalidates a partition you already wrote. Rebuild a trailing window sized from the real lateness distribution</li>
   <li><strong>Streaming features that did not need streaming.</strong> Stream what decays fast; batch the rest, where backfilling is cheap</li>
@@ -430,7 +437,7 @@ if not results.success:
 <p><strong>Frame the whole area as a problem about time.</strong> "The two failures that kill production models — training–serving skew and point-in-time leakage — are the same bug: the offline job can see the future and the whole dataset, the online service sees one row at one instant. Feature stores, as-of joins and time-travelling table formats all exist to force the offline world to obey the online world's constraints."</p>
 <p style="margin-top:8px"><strong>Explain point-in-time correctness with the three-row example above, not the definition.</strong> Then add the detail that shows you have debugged this for real: <em>join on when the fact became available, not when it happened.</em></p>
 <p style="margin-top:8px"><strong>Make training–serving skew concrete</strong> with the NULL-versus-0.0 case above, and say what fixes it: "a single definition used by both paths. That is a feature store's real value — not the Redis cache."</p>
-<p style="margin-top:8px"><strong>Have Spark numbers ready, because they separate people who have run jobs from people who have read about them.</strong> The two from the Spark table above cover most "Spark is slow" tickets: the default 200 shuffle partitions at 1 TB, and one hot key holding a stage hostage. Salt the key or let AQE handle the skew join.</p>
+<p style="margin-top:8px"><strong>Have Spark numbers ready, because they separate people who have run jobs from people who have read about them.</strong> The default 200 shuffle partitions at 1 TB and the one hot key holding a stage hostage cover most "Spark is slow" tickets; both are worked in Check yourself below.</p>
 <p style="margin-top:8px"><strong>What not to say.</strong> Do not present a seven-layer stack as the starting point — layers earn their place one incident at a time. Do not claim a feature store prevents leakage by itself; it prevents it only if you use its point-in-time API. Do not say "we validate the data" without saying whether the check can <em>stop the pipeline</em>, because a warning is documentation. And do not offer streaming as the default: stream what decays fast, batch the rest, and be ready to explain that the two paths will disagree at the window edges.</p>
 </div>
 
@@ -470,4 +477,31 @@ def validate(df, spec):
     assert not missing, f&quot;missing columns: {missing}&quot;
     for c, t in spec.items():
         assert df[c].dtype == t, f&quot;{c}: expected {t}, got {df[c].dtype}&quot;</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A default model scores superbly offline and is mediocre in production. The training set was built with <code>features.groupby('user').last()</code> joined onto the labels. What went wrong, and what is the fix?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The latest value per user is often a fact from after the label event, so the model learned from the future, which the live service can never see. Replace it with an as-of join, <code>merge_asof(..., direction='backward')</code>, so each label gets the last value known at its timestamp. Then join on when each value <strong>became available</strong> (ingest time), not the time it describes, or the leak survives in the gap between the two.</div></details></li>
+<li><div class="qa-q">A Spark job shuffles 1 TB with <code>spark.sql.shuffle.partitions</code> left at 200, and executors keep spilling to disk. Why, and roughly what should the setting be?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">1 TB over 200 partitions is about 5.12 GB per partition, far above the 128 MB–1 GB a task handles comfortably, so each task overflows its memory. At 128 MB per partition that is roughly 8,192 partitions. Either set the number from the data size or enable AQE and let it coalesce. The default is a fixed number applied to data of any size: harmless at 20 GB, fatal at 1 TB.</div></details></li>
+<li><div class="qa-q">199 of 200 tasks finished in minutes; the last has run for an hour. A colleague proposes doubling the number of executors. Will it help?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. This is skew: one hot key holds far more rows than the average (100M against 5M in the worked table), and all of a key's rows land in one task, which more executors cannot split. The stage boundary is a barrier, so the whole cluster waits for that task. Salt the hot key to spread it across many tasks, or turn on AQE's skew-join handling.</div></details></li>
+<li><div class="qa-q">An incremental dbt model builds only the newest snapshot date each night. Payments can settle up to three days after the transaction. What goes wrong, and how do you fix it without giving up incremental runs?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">A late settlement changes partitions that were already written, and an incremental run never revisits them, so those snapshots stay wrong with no error. Rebuild a trailing window of N days on every run, with N taken from the source's real lateness distribution (at least three days here), and run a periodic full refresh to repair any remaining drift. You still process a few days, not three years.</div></details></li>
+<li><div class="qa-q">After adding a join to the customer-events table, the offline AUC goes up and every count feature gets bigger. Why should that worry you?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">It is the signature of join fanout: a join that should be many-to-one matched several rows, duplicating records. Counts inflate, the model grows more confident, and offline scores improve, so the bug looks like progress. Assert the row count is unchanged (or the key is still unique) after every join that should be many-to-one.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-pipelines"><div class="rel-h" id="rel-pipelines">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#mlops"></a><span class="rel-why">the full tool stack by layer, and the feature store from the serving side</span></li>
+<li><a class="rel-link" href="#creditrisk"></a><span class="rel-why">the PSI formula and the bands behind a drift alert</span></li>
+<li><a class="rel-link" href="#systemdesign"></a><span class="rel-why">what to precompute and what to stream when the latency budget decides</span></li>
+<li><a class="rel-link" href="#timeseries"></a><span class="rel-why">the same point-in-time discipline applied to lag features and splits</span></li>
+</ul></aside>
 </section>

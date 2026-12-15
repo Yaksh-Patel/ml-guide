@@ -1,6 +1,13 @@
 <section class="section" id="sec-prob">
 <div class="sec-title">Probability Theory</div>
 <div class="sec-desc">The part of maths that tells you how much to believe something. Every classifier that outputs a score is making a probability claim, and most of the ways those claims go wrong — miscalibration, base-rate neglect, the independence assumption in Naive Bayes — are failures of the handful of rules below.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>The rules for how much to believe something: addition, multiplication and conditioning, plus Bayes' theorem to update a belief when evidence arrives.</li>
+<li>Posterior ∝ likelihood × prior, so the base rate dominates: a 99%-accurate test for a 1% disease leaves a positive at 50%.</li>
+<li>Use it wherever a score drives a decision: fraud and credit scoring, calibration, A/B tests and Thompson sampling are all probability claims.</li>
+<li>The trap: reading P(A | B) as P(B | A), ignoring the prior, or assuming independence so probabilities multiply and variances add.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">The three rules everything else is built from</div>
 <div class="formula math-formula">$$\begin{aligned}
@@ -123,7 +130,7 @@
 <div class="card cr"><div class="card-title">Mistakes that show up in real models</div>
 <ul class="bul">
 <li><strong>Base-rate neglect.</strong> Quoting model precision without the prevalence it was measured at. A fraud model with 90% precision on a 5% base rate is a different object from one measured at 0.1%</li>
-<li><strong>Treating P(A|B) as P(B|A).</strong> "99% of fraudsters do X" is not "99% of people doing X are fraudsters". This inversion is the single most common probability error in production reasoning, and it is exactly what the rare-disease example above formalises</li>
+<li><strong>Treating P(A|B) as P(B|A).</strong> "99% of fraudsters do X" is not "99% of people doing X are fraudsters". This inversion is the single most common probability error in production reasoning</li>
 <li><strong>Assuming independence to make the algebra work.</strong> Multiplying probabilities of correlated events understates joint risk badly — this is roughly how correlated mortgage defaults were mispriced in 2008</li>
 <li><strong>Confusing a probability with a frequency.</strong> A model's 0.7 output is only "70 out of 100 such cases" if the model is calibrated. Most tree ensembles are not, out of the box</li>
 <li><strong>Forgetting the law of total probability.</strong> When P(E) is hard, expand it: P(E) = Σ P(E | Hᵢ)P(Hᵢ). Nearly every "impossible" Bayes question is this one line</li>
@@ -139,8 +146,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>The rare-disease question will come up</strong> in some form. Do not reach for the formula — build the 10,000-person table out loud. It is faster, it is impossible to get backwards, and it shows the interviewer you understand why the answer is 50% rather than that you memorised Bayes.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "When does Var(X+Y) = Var(X) + Var(Y)?" — only under independence (strictly, zero covariance). The follow-up is usually why bagging helps less than 1/n suggests: the trees are correlated, so the covariance term does not vanish.</p>
-<p style="margin-top:8px"><strong>Also common:</strong> "What is the difference between independence and conditional independence?" — Give the ice-cream and drowning example. It lands immediately and sets you up to talk about confounding.</p>
+<p style="margin-top:8px"><strong>Expect</strong> "when does Var(X+Y) = Var(X) + Var(Y)?" with its bagging follow-up, and "independence versus conditional independence?" — both are in Check yourself below. For the second, the ice-cream example lands immediately and sets you up to talk about confounding.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -174,4 +180,33 @@ x = rng.normal(mu, 1.0)
 print(f&quot;E[x] = {x.mean():.3f}  vs  {prior*8 + (1-prior)*2:.3f}&quot;)</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">The same 99%-sensitive, 99%-specific test is moved from population screening (1% prevalence) to a clinic where 10% of patients have the disease. What is P(sick | positive) now?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">About 92%. Out of 10,000 patients, 1,000 are sick and 990 of them test positive; 9,000 are healthy and 90 of them test positive. That is 990 real positives out of 1,080, or 91.7%. The test did not change, only the prior did, which is the whole point: a precision or posterior is only meaningful next to the base rate it was measured at.</div></details></li>
+<li><div class="qa-q">You average 10 models, each with variance σ², whose errors have pairwise correlation 0.5. A colleague expects the variance to drop to σ²/10. What do you actually get?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">ρσ² + (1 − ρ)σ²/n = 0.5σ² + 0.05σ² = 0.55σ², barely half the original, not a tenth. Var(X + Y) = Var(X) + Var(Y) only when the covariance is zero, and correlated models keep their covariance terms. More models only shrink the second term; the 0.5σ² floor stays, so the lever is making the models less correlated.</div></details></li>
+<li><div class="qa-q">A city finds that ice-cream sales predict drowning deaths and proposes restricting ice-cream sales near beaches. What is wrong with the reasoning, in terms of independence?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The two are dependent but conditionally independent given temperature: hot days drive both, and once you condition on the weather, ice-cream sales tell you little more about drownings. Temperature is a confounder. Restricting ice cream would not change drownings, because the arrow runs from the weather to each of them, not between them.</div></details></li>
+<li><div class="qa-q">A Naive Bayes spam filter outputs 0.9999 for most spam and 0.0001 for most ham. Can you use those numbers as probabilities in a cost calculation?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. Naive Bayes multiplies per-word likelihoods as if words were conditionally independent given the class, so correlated words ("space", "shuttle") count as separate evidence and the product is pushed to the extremes. That bias hits every class in the same direction, so the ranking and the argmax survive. Use it to rank, and calibrate on held-out data before treating the score as a probability.</div></details></li>
+<li><div class="qa-q">An analyst writes "p = 0.03, so there is a 3% chance the new feature has no effect." Which probability rule is being broken?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The conditional has been inverted. A p-value is P(data this extreme | no effect); the analyst reported it as P(no effect | data). Getting from one to the other needs Bayes' theorem and a prior on the effect being real, exactly as the rare-disease example needs the 1% prevalence. Without a prior, the p-value says nothing about the chance the null is true.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-prob"><div class="rel-h" id="rel-prob">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#stats"></a><span class="rel-why">p-values stated properly, the central limit theorem, and what Student's t corrects for</span></li>
+<li><a class="rel-link" href="#naivebayes"></a><span class="rel-why">conditional independence put to work, and why its probabilities are over-confident</span></li>
+<li><a class="rel-link" href="#calibration"></a><span class="rel-why">when a model's 0.7 really means 70 out of 100</span></li>
+<li><a class="rel-link" href="#ensemble"></a><span class="rel-why">the ρσ² variance floor that decides how much averaging can buy</span></li>
+<li><a class="rel-link" href="#creditrisk"></a><span class="rel-why">a probability multiplied by money: expected loss and scorecards</span></li>
+<li><a class="rel-link" href="#causal"></a><span class="rel-why">confounders handled properly, beyond conditioning on temperature</span></li>
+</ul></aside>
 </section>

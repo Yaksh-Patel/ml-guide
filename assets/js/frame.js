@@ -8,10 +8,13 @@
      …the sections…
      div.card.check "Check yourself"  topic file markup; answers are
                                    native <details class="qa-a">, so the
-                                   reveal needs no JS and search indexes it
+                                   reveal needs no JS, works by keyboard,
+                                   and find-in-page / search reach it
      aside.related "Related"       topic file markup; link text and the
                                    number / group colour are filled here
      .topic-end / .pager           app.js, unchanged
+
+   Algorithm Map pages (59–64) carry aside.related only.
 
    Markup contract (chunk 8 writes it into every topic file):
 
@@ -30,38 +33,131 @@
      <li><a class="rel-link" href="#xgb"></a><span class="rel-why">why go there</span></li>
    </ul></aside>
 
+   What this file adds (all of it an enhancement; the page reads fine
+   without JS, minus the chips and the link titles):
+   - Read first: nav.read-first[aria-label] > span.rf-label +
+     a.rf-chip[data-group] > span.rf-num + span.rf-t + svg.rf-tick,
+     one chip per prereq, in prereq order. None when prereqs is empty.
+   - Related: each EMPTY a.rel-link gets span.rel-num + span.rel-t from
+     BY_ID (titles never go stale), plus span.rel-kind "map" and .rel-map
+     on Algorithm Map pages. The link and its li get data-group (--grp).
+     A link to an unknown id is left alone and logged.
+   - Read state (paintFrame): .rf-read / .rel-read and an aria-label that
+     says "read".
+   - Check yourself: the summary text flips Show / Hide answer, and a
+     button.qa-all after the list opens or closes every answer.
+   - .tldr-h and .rel-h become level-2 headings (the Check yourself title
+     already is one: markHeadings() in app.js, which also puts it in the
+     "on this page" list).
+
    Called by app.js: initFrame() once when a topic's HTML lands
    (enhance), paintFrame() whenever read state changes.
    ========================================================== */
 
-import { BY_ID } from './topics.js';   // eslint-disable-line no-unused-vars (chunk 8 uses it)
+import { BY_ID } from './topics.js';
+
+const TICK = '<svg class="ico rf-tick" aria-hidden="true"><use href="#i-check"/></svg>';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const label = (t, read) => `${t.num} ${t.title}${t.group === 'maps' ? ' (Algorithm Map)' : ''}${read ? ', read' : ''}`;
+const hrefId = a => (a.getAttribute('href') || '').replace(/^#/, '');
 
 /* topic: the BY_ID entry. isRead: id -> bool (app.js owns progress). */
 export function initFrame(section, topic, { isRead } = {}) {
-  readFirst(section, topic, isRead);
+  if (!section || !topic) return;
+  headings(section);
+  readFirst(section, topic);
   related(section, topic);
   checks(section);
+  paintFrame(section, isRead);
 }
 
-/* Re-mark read state (the ticks on Read-first chips and Related links). */
+/* Re-mark read state: the ticks on Read-first chips and Related links. */
 export function paintFrame(section, isRead) {
-  if (!section) return;
-  // chunk 8: toggle .rf-read / .rel-read on the chips and links
+  if (!section || typeof isRead !== 'function') return;
+  section.querySelectorAll(':scope > .read-first a.rf-chip, :scope > .related a.rel-link').forEach(a => {
+    const t = BY_ID[hrefId(a)];
+    if (!t) return;
+    const read = !!isRead(t.id);
+    a.classList.toggle(a.classList.contains('rf-chip') ? 'rf-read' : 'rel-read', read);
+    if (a.dataset.filled) a.setAttribute('aria-label', label(t, read));
+  });
 }
 
-/* Read-first chips: nav.read-first > span.rf-label + a.rf-chip[data-group]
-   per prereq, inserted after .sec-desc. Nothing when prereqs is empty. */
-function readFirst(section, topic, isRead) {
-  // chunk 8
+function headings(section) {
+  section.querySelectorAll(':scope > .tldr > .tldr-h, :scope > .related > .rel-h').forEach(h => {
+    h.setAttribute('role', 'heading');
+    h.setAttribute('aria-level', '2');
+  });
+}
+
+/* Read-first chips, inserted after .sec-desc (or after the title if a
+   page has no description). Nothing when prereqs is empty. */
+function readFirst(section, topic) {
+  if (section.querySelector(':scope > .read-first')) return;   // a re-run (retry) keeps the first
+  const pre = (topic.prereqs || []).map(id => BY_ID[id]).filter(Boolean);
+  if (!pre.length) return;
+  const anchor = section.querySelector(':scope > .sec-desc') || section.querySelector(':scope > .sec-title');
+  if (!anchor) return;
+  const nav = document.createElement('nav');
+  nav.className = 'read-first';
+  nav.setAttribute('aria-label', 'Read first');
+  nav.innerHTML = '<span class="rf-label" aria-hidden="true">Read first</span>' + pre.map(t =>
+    `<a class="rf-chip" data-filled="1" data-group="${t.group}" href="#${t.id}" aria-label="${esc(label(t, false))}">` +
+    `<span class="rf-num">${t.num}</span><span class="rf-t">${esc(t.short || t.title)}</span>${TICK}</a>`).join('');
+  anchor.after(nav);
 }
 
 /* Related: fill each empty a.rel-link with "<num> Title" from BY_ID, set
-   data-group (colour), mark map pages (.rel-map). */
+   data-group (colour) on it and its row, mark map pages (.rel-map). */
 function related(section, topic) {
-  // chunk 8
+  section.querySelectorAll(':scope > .related a.rel-link').forEach(a => {
+    const id = hrefId(a);
+    const t = BY_ID[id];
+    if (!t) { console.warn(`frame.js: ${topic.id} links Related to unknown topic "${id}"`); return; }
+    a.dataset.group = t.group;
+    a.closest('li')?.setAttribute('data-group', t.group);
+    if (t.group === 'maps') a.classList.add('rel-map');
+    if (a.textContent.trim()) return;   // authored text wins
+    a.dataset.filled = '1';
+    a.setAttribute('aria-label', label(t, false));
+    a.innerHTML = `<span class="rel-num">${t.num}</span><span class="rel-t">${esc(t.title)}</span>` +
+      (t.group === 'maps' ? '<span class="rel-kind">map</span>' : '') +
+      TICK.replace('rf-tick', 'rel-tick');
+  });
 }
 
-/* Check yourself: native <details>; anything extra (e.g. "Show all") here. */
+/* Check yourself: the summary says what a click will do, and one button
+   per card (2+ questions) opens or closes every answer. */
 function checks(section) {
-  // chunk 8
+  section.querySelectorAll(':scope > .card.check').forEach(card => {
+    const all = [...card.querySelectorAll('details.qa-a')];
+    const list = card.querySelector(':scope > .qa');
+    let btn = card.querySelector(':scope > .qa-all');
+    if (!btn && list && all.length > 1) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'qa-all';
+      btn.addEventListener('click', () => {
+        const open = !all.every(d => d.open);
+        all.forEach(d => { d.open = open; });
+      });
+      list.after(btn);
+    }
+    const sync = () => {
+      all.forEach(d => {
+        const t = d.querySelector(':scope > summary > .qa-sum-t');
+        if (t) t.textContent = d.open ? 'Hide answer' : 'Show answer';
+      });
+      if (!btn) return;
+      const open = all.every(d => d.open);
+      btn.textContent = open ? 'Hide all answers' : 'Show all answers';
+      btn.setAttribute('aria-expanded', String(open));
+    };
+    all.forEach(d => {
+      const s = d.querySelector(':scope > summary');
+      if (s && !s.querySelector('.qa-sum-t')) s.innerHTML = '<span class="qa-sum-t"></span>';
+      d.addEventListener('toggle', sync);
+    });
+    sync();
+  });
 }

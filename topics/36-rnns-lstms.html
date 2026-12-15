@@ -1,6 +1,13 @@
 <section class="section" id="sec-rnn">
 <div class="sec-title">RNNs &amp; LSTMs</div>
 <div class="sec-desc">A recurrent network applies the same weights at every timestep — weight sharing across time, exactly as a convolution shares across space. That reuse is what lets one model handle any sequence length, and it is also what breaks it, because reusing one matrix a hundred times means raising it to the hundredth power. Nearly everything in this topic follows from that single consequence.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A recurrent network applies one weight matrix at every timestep and carries everything it has read in a single fixed-size hidden state.</li>
+<li>The gradient over t steps holds that matrix to the power t: over 100 steps, λ = 0.9 gives 2.7 × 10⁻⁵ and 1.1 gives 13,781.</li>
+<li>LSTM and GRU gates make the multiplier a learned value near 1. Still right for streaming and edge inference: O(1) cost and state per token.</li>
+<li>The trap: believing gates solved vanishing gradients. They ease it, and serial training over time is why transformers replaced them.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">One matrix, raised to the length of your sequence</div>
 <div class="card-body">The recurrence is one line, and the problem is visible in it:</div>
@@ -165,7 +172,7 @@ h_t = (1-z_t) \odot h_{t-1} + z_t \odot \tilde{h}_t
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
-<li><strong>Claiming LSTMs solved vanishing gradients.</strong> They changed the multiplier from a fixed spectral radius to a learned gate. At f = 0.9 the decay is identical to a vanilla RNN's</li>
+<li><strong>Claiming LSTMs solved vanishing gradients.</strong> They changed the multiplier from a fixed spectral radius to a learned gate; the exponential is still there</li>
 <li><strong>A bidirectional model for generation.</strong> It needs the future to compute the present. Structurally impossible, not merely inaccurate</li>
 <li><strong>Unmasked padding in the loss.</strong> The model learns to predict pad tokens, and the loss looks great</li>
 <li><strong>Using a vanilla RNN for anything real.</strong> It exists to explain the problem that LSTMs and GRUs address. Past a couple of dozen steps it does not work</li>
@@ -184,10 +191,8 @@ h_t = (1-z_t) \odot h_{t-1} + z_t \odot \tilde{h}_t
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Explain the RNN failure with the spectral radius.</strong> "The same W<sub>hh</sub> applies every step, so the gradient involves that one matrix to the power t. At λ = 0.9 over 100 steps that is 2.7 × 10⁻⁵; at 1.1 it is 13,781. One number decides, and unlike a deep feed-forward net there is no cancellation across different matrices." That is a sharper answer than "gradients vanish over long sequences".</p>
-<p style="margin-top:8px"><strong>Then be careful about the LSTM claim</strong>, because the careless version is the common answer. The cell state makes ∂C<sub>t</sub>/∂C<sub>t−1</sub> = f<sub>t</sub>, so the product is over <em>learned gate values</em> rather than weight matrices — the exponential is still there but you control its base. At f = 0.99 over 100 steps you retain 0.37; at f = 0.9 you get 2.7 × 10⁻⁵, identical to the vanilla RNN. <strong>LSTMs mitigate rather than solve</strong>, and that is exactly why attention's O(1) path was a categorical change.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why did transformers replace RNNs?" — Not accuracy first: parallelism. h<sub>t</sub> needs h<sub>t−1</sub>, so training is O(T) sequential steps, while a transformer does all positions at once. Note the counter-intuitive part, which is the good bit: <strong>the RNN does fewer total FLOPs and still loses</strong>, because its work is serial and cannot fill the hardware. Then flip it — at inference the RNN is O(1) per token with O(1) state against the transformer's O(T) and a growing KV cache, which is why streaming ASR and edge devices still use recurrence, and why state-space models are bringing it back.</p>
-<p style="margin-top:8px"><strong>Volunteer:</strong> GRU is exactly 75% of an LSTM's parameters because it has three matrices instead of four; and truncated BPTT caps the dependency length the model can learn at all, not just the memory it uses.</p>
+<p><strong>Explain the RNN failure with the spectral radius.</strong> "The same W<sub>hh</sub> applies every step, so the gradient involves that one matrix to the power t. One number, its largest singular value, decides whether it vanishes or explodes, and unlike a deep feed-forward net there is no cancellation across different matrices." That is a sharper answer than "gradients vanish over long sequences".</p>
+<p><strong>Expect</strong> "did LSTMs solve vanishing gradients?", "why did transformers replace RNNs?", "GRU or LSTM?" and what truncated BPTT costs — all in Check yourself below. <strong>Do not claim</strong> RNNs lost on accuracy: they lost on training parallelism, and they still win on per-token inference cost.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -234,4 +239,32 @@ print(&quot;state norms after 20 steps:&quot;, round(np.linalg.norm(h), 3), roun
 # GRU merges forget+input into one update gate: ~25% fewer params, similar quality</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A colleague says "LSTMs solved vanishing gradients, so a dependency 1,000 steps back is fine." What is wrong with that?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The cell state makes ∂C<sub>t</sub>/∂C<sub>t−1</sub> = f<sub>t</sub>, so the gradient is still a product, now of forget-gate values instead of a weight matrix. The exponential is still there; the LSTM only lets the network choose its base. Even at f = 0.99 only 0.0066 survives 500 steps, and at f = 0.9 the decay matches a vanilla RNN at λ = 0.9: 2.7 × 10⁻⁵ after 100 steps. And if training uses truncated BPTT shorter than 1,000 steps, the dependency is formally unlearnable.</div></details></li>
+<li><div class="qa-q">Early in training, your PyTorch LSTM seems to forget everything after a few steps. What one-line change helps, and why?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Set the forget-gate bias to 1. <code>nn.LSTM</code> draws biases uniformly from ±1/√h, so the forget gate starts near σ(0) = 0.5 and the cell halves its memory every step, which is gone within a handful of steps. At bias 1 the gate starts at σ(1) ≈ 0.73: the default becomes remember, and the model only has to learn when to forget. Keras does this by default with <code>unit_forget_bias=True</code>.</div></details></li>
+<li><div class="qa-q">An RNN layer does O(T·h²) work per sequence and a transformer layer O(T²·h), so the RNN does less arithmetic. Why does the transformer still train faster on a GPU?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Because h<sub>t</sub> needs h<sub>t−1</sub>. A length-1,000 sequence is 1,000 strictly serial steps, each too small to fill the GPU, while attention's pairwise scores are all independent and saturate thousands of cores at once. On modern hardware parallelism beats FLOP count. The transformer also gives an O(1) path between any two positions, against O(T) through every hidden state in between.</div></details></li>
+<li><div class="qa-q">You need live speech recognition on a microcontroller. Why could a GRU beat a transformer here, and why a GRU rather than an LSTM?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">At inference a recurrent model costs O(1) time per token and keeps a fixed-size state, while a transformer's per-token cost and KV cache grow with the context, which does not fit in kilobytes. A unidirectional model can also emit text before the utterance ends. GRU over LSTM because it has three gate matrices instead of four, so it is exactly 75% of the parameters (393,984 against 525,312 at h = d = 256) at comparable quality.</div></details></li>
+<li><div class="qa-q">Truncated BPTT with k = 50 got your model to fit in memory. What did it cost you?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The hidden state is carried forward across the cut but the gradient is not, so memory drops from O(T·h) to O(k·h). The price is that no gradient ever links events more than 50 steps apart: the model structurally cannot learn a dependency longer than k. That makes k a modelling choice disguised as a memory setting, so check it against the longest dependency you need.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-rnn"><div class="rel-h" id="rel-rnn">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#attention"></a><span class="rel-why">the fix for squeezing a whole sequence into one hidden state</span></li>
+<li><a class="rel-link" href="#backprop"></a><span class="rel-why">the general product-of-factors instability, and how gradient clipping works</span></li>
+<li><a class="rel-link" href="#weightinit"></a><span class="rel-why">orthogonal initialisation for recurrent weights, and the forget-gate bias</span></li>
+<li><a class="rel-link" href="#transformers"></a><span class="rel-why">the KV cache, the one place a fixed-size recurrent state still wins</span></li>
+<li><a class="rel-link" href="#timeseries"></a><span class="rel-why">where LSTMs and GRUs sit against lag-feature boosting for forecasting</span></li>
+</ul></aside>
 </section>

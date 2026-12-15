@@ -1,6 +1,13 @@
 <section class="section" id="sec-ensemble">
 <div class="sec-title">Ensemble Methods</div>
 <div class="sec-desc">Three families that all "combine models" and are betting on three completely different things. Bagging bets your error is variance. Boosting bets it is bias. Stacking bets that no single model is best everywhere and that the right weighting can be learned. Knowing which bet you are making tells you what to build — and whether the ensemble will help at all.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Three ways to combine models, each betting on a different error: bagging on variance, boosting on bias, stacking on the error in picking one model.</li>
+<li>Averaging k models with error correlation ρ leaves a variance of $\sigma^2[1+(k-1)\rho]/k$, which floors at $\rho\sigma^2$: diversity matters, not count.</li>
+<li>Check train error against validation first. High train error is bias, and no amount of averaging fixes it.</li>
+<li>The trap: stacking on in-sample predictions. Meta-features must be out-of-fold, and the meta-model small (ridge or non-negative least squares).</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">One decomposition, three attacks</div>
 <div class="card-body">Expected error splits into bias², variance, and irreducible noise. Each ensemble family targets a different term, which is why they behave so differently in practice rather than being interchangeable ways of averaging.</div>
@@ -125,13 +132,11 @@
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>In-sample predictions as meta-features.</strong> The defining stacking bug. The meta-model learns to trust a feature at an accuracy it will never see again. Always out-of-fold</li>
-<li><strong>Stacking near-identical members.</strong> Five gradient-boosted variants have ρ near 0.9, which the formula prices at an 8% variance reduction. Check the error correlation matrix first</li>
 <li><strong>A complex meta-model.</strong> A handful of highly correlated columns, so a boosted meta-model will overfit them. Ridge, or non-negative least squares</li>
 <li><strong>Soft-voting uncalibrated members.</strong> An SVM margin, a forest's vote share and a boosted logit are not on one scale. Calibrate, or average ranks</li>
 <li><strong>Building the test-time meta-features differently from the training ones.</strong> If the meta-model trained on single-model OOF predictions but receives an average of k fold-models at inference, its inputs have a different variance than it was fitted for. Pick one convention and apply it in both places</li>
 <li><strong>Adding members past the flat part of the curve.</strong> Five to ten diverse models is where the returns stop. Beyond that you are paying linearly in latency, cost and on-call surface for a fourth decimal place</li>
 <li><strong>Ensembling to rescue a leaking pipeline.</strong> Every member inherits the leak, so the ensemble validates the leak more convincingly. Fix the features first</li>
-<li><strong>Ensembling instead of fixing bias.</strong> If train error is high, averaging cannot help. Check the learning curve before building anything</li>
 <li><strong>Ignoring the operational cost.</strong> A five-model stack is five models to retrain, monitor, version and debug, plus a meta-model whose behaviour depends on all of them. For 0.3% AUC that is often the wrong trade, and saying so is the senior answer</li>
 </ul></div>
 
@@ -146,9 +151,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Open with the three bets.</strong> "Bagging reduces variance so it wants deep base learners and cannot overfit by adding more; boosting reduces bias so it wants shallow ones and needs early stopping; stacking attacks model-selection error by learning an input-dependent weighting." One sentence, and it demonstrates you understand why they differ rather than that you can name them.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why does ensembling help?" — Give the formula and use it. Var = σ²[1 + (k−1)ρ]/k, tending to ρσ². Then the numbers: at k = 5, ρ = 0.9 gives an 8% variance reduction and ρ = 0.2 gives 64%. <strong>Diversity, not count</strong> — which directly answers why averaging two XGBoosts with different seeds barely moves anything, and why the limit means five to seven members is enough.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "What is the cardinal rule of stacking?" — Out-of-fold predictions for the meta-features. Then explain the mechanism rather than just the rule: in-sample predictions from a base model are near-perfect, so the meta-model over-weights that member, and at inference the feature arrives at its real quality. You built a train/serve shift inside your own ensemble.</p>
-<p style="margin-top:8px"><strong>The senior move:</strong> volunteer the operational side. "In a competition I would stack; in production I would soft-vote two or three, because five models is five things to retrain, monitor and page someone about, and the gain is usually a few tenths of a percent." Add that you check the members' error correlation before building — if everything is above 0.9, the ensemble is not the answer.</p>
+<p style="margin-top:8px"><strong>Expect</strong> "why does ensembling help?" (answer with the formula: diversity, not count), "what is the cardinal rule of stacking?" and "how many members are worth it?" — all are in Check yourself below. <strong>The senior move</strong> is to volunteer the operational side: stack in a competition, soft-vote two or three in production. <strong>Do not claim</strong> that more members always help, or that new seeds alone buy diversity.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -181,4 +184,33 @@ print(&quot;voting  &quot;, cv(VotingClassifier([(&#x27;lr&#x27;, LogisticRegres
 print(&quot;stacking&quot;, cv(StackingClassifier(
     [(&#x27;dt&#x27;, DecisionTreeClassifier(max_depth=6)), (&#x27;sv&#x27;, SVC(probability=True))],
     final_estimator=LogisticRegression(), cv=5)))</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">You averaged five XGBoost models trained with different seeds and the score barely moved. Why, and what would you add instead?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Their errors are nearly the same errors, ρ around 0.9, and the variance of the average is σ²[1 + (k − 1)ρ]/k = 0.92σ² at k = 5: an 8% reduction. Add members with different inductive biases, such as a linear model or a neural net, and possibly different feature representations. At ρ = 0.2 the same five members would cut the variance to 0.36σ².</div></details></li>
+<li><div class="qa-q">A model has 25% training error and 26% validation error. A colleague proposes bagging it. What do you say?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">It will not help. Train and validation error are close and both high, so the problem is bias, and averaging leaves bias untouched. Reach for more capacity or better features, or for boosting, which attacks bias directly. Bagging pays when training error is near zero and validation lags far behind.</div></details></li>
+<li><div class="qa-q">A hand-rolled stack fits its base models on all the training data and builds the meta-model from their predictions on that same data. Training score is superb; on test it loses to its best member. What happened?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The meta-features were in-sample predictions, so the strongest base model handed over a column that was almost exactly y, and the meta-model put nearly all its weight on it. At inference that column arrives at its real, out-of-sample quality, and the weights are tuned to an accuracy that does not exist: a train/serve shift built inside the ensemble. Use k-fold out-of-fold predictions as the meta-features.</div></details></li>
+<li><div class="qa-q">You soft-vote an SVM's <code>decision_function</code>, a random forest's <code>predict_proba</code> and a boosted model's <code>predict_proba</code>. What is wrong, and how do you fix it?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The three outputs are on different scales: an unbounded signed margin, a vote share that avoids the extremes, and a typically overconfident probability. Averaging them averages three different things, which is how an ensemble ends up below its best member. Calibrate each member on held-out data (Platt or isotonic) before averaging, or average ranks, which is scale-free.</div></details></li>
+<li><div class="qa-q">Five diverse models have an average error correlation of 0.5. A teammate wants to grow the ensemble to ten. What does it buy?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The variance goes from 0.600σ² to 0.550σ², against a floor of 0.500σ² that no number of members can pass; the first five already took most of the reduction. Meanwhile every extra member is another model to retrain, monitor and debug. Look for a genuinely different model to lower ρ instead, or stop.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-ensemble"><div class="rel-h" id="rel-ensemble">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#biasvar"></a><span class="rel-why">the decomposition each family attacks one term of</span></li>
+<li><a class="rel-link" href="#rf"></a><span class="rel-why">the same correlation formula, applied across trees through feature subsampling</span></li>
+<li><a class="rel-link" href="#boosting"></a><span class="rel-why">boosting as gradient descent, and why it chases label noise</span></li>
+<li><a class="rel-link" href="#xgb"></a><span class="rel-why">the three boosting libraries that usually make up a stack</span></li>
+<li><a class="rel-link" href="#crossval"></a><span class="rel-why">k-fold mechanics behind out-of-fold meta-features</span></li>
+<li><a class="rel-link" href="#calibration"></a><span class="rel-why">putting members on one probability scale before soft voting</span></li>
+</ul></aside>
 </section>

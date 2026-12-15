@@ -190,4 +190,12 @@
 <li><strong>Candidate thresholds.</strong> <code>hist</code>, the default <code>tree_method</code> since 2.0, buckets each feature into at most <code>max_bin</code> (default 256) quantile bins and tests only the bin edges, using summed g and h per bin. Only <code>exact</code> tests every midpoint between sorted values.</li>
 </ul>
 <div class="box warn"><div class="bl">the 0.5 threshold is a choice</div><p>Nothing in training uses 0.5. It is the right cut only when the classes are balanced and both errors cost the same. On imbalanced data, pick the threshold on a validation set against the metric you care about (precision at a fixed recall, expected cost), and leave the training set out of it.</p></div></div>
+
+<aside class="related" aria-labelledby="rel-xgbflow"><div class="rel-h" id="rel-xgbflow">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#xgb"></a><span class="rel-why">the full topic: the regularised objective, histogram splits, missing values, and the library choice</span></li>
+<li><a class="rel-link" href="#boosting"></a><span class="rel-why">gradient boosting from first principles: each tree fits the negative gradient</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">choosing the threshold from costs instead of 0.5</span></li>
+<li><a class="rel-link" href="#rfflow"></a><span class="rel-why">a sibling map: trees built in parallel and averaged instead of added in sequence</span></li>
+</ul></aside>
 </section>

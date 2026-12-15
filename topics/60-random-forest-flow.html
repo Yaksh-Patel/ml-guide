@@ -247,4 +247,12 @@
 </ul>
 <div class="box warn"><div class="bl">the gate is per child, the loop is per tree</div>
 <p>A common misreading of this algorithm is that a tree stops when one node turns pure. The gate is asked of each new child separately, so one branch can close as a leaf while its sibling keeps splitting for many more levels. A tree is finished only when the open-node queue is empty, and the forest is finished only when all B trees are.</p></div></div>
+
+<aside class="related" aria-labelledby="rel-rfflow"><div class="rel-h" id="rel-rfflow">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#rf"></a><span class="rel-why">the full topic: why decorrelating the trees lowers the variance floor, and which knobs matter</span></li>
+<li><a class="rel-link" href="#dtree"></a><span class="rel-why">the greedy split search each lane of this map runs, in detail</span></li>
+<li><a class="rel-link" href="#ensemble"></a><span class="rel-why">bagging against boosting side by side</span></li>
+<li><a class="rel-link" href="#xgbflow"></a><span class="rel-why">a sibling map: the boosting loop, where trees are built one after another instead of in parallel</span></li>
+</ul></aside>
 </section>

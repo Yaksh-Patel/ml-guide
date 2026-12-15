@@ -1,6 +1,13 @@
 <section class="section" id="sec-biasvar">
 <div class="sec-title">Bias-Variance Tradeoff</div>
 <div class="sec-desc">The diagnostic framework that turns "my model is bad" into a specific next action. Test error splits into three parts, only two of which you can do anything about — and which one dominates tells you whether to reach for a bigger model or more data, because doing the wrong one makes things worse.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Expected test error splits into bias², variance and irreducible noise σ², averaged over the training sets you might have drawn.</li>
+<li>High bias: training and validation error both high and close together. High variance: low training error with a large gap to validation.</li>
+<li>A learning curve tells you which one you have, and so whether more data, more capacity or more regularisation will pay.</li>
+<li>The trap: a variance fix for a bias problem, such as buying more data for a model that cannot express the pattern.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">The decomposition, and what each term means</div>
 <div class="formula math-formula">$$\mathbb{E}\big[(y - \hat{f}(x))^2\big] = \underbrace{\big(\mathbb{E}[\hat{f}(x)] - f(x)\big)^2}_{\text{bias}^2} + \underbrace{\mathbb{E}\big[(\hat{f}(x) - \mathbb{E}[\hat{f}(x)])^2\big]}_{\text{variance}} + \underbrace{\sigma^2}_{\text{irreducible}}$$</div>
@@ -152,7 +159,6 @@
 
 <div class="card cr"><div class="card-title">Mistakes this framework is meant to prevent</div>
 <ul class="bul">
-<li><strong>Buying data to fix bias.</strong> Plot the learning curve before you commission the labelling; if the two errors have converged high, another million rows changes nothing</li>
 <li><strong>Reading a single train/test number.</strong> One split gives you one draw from the variance distribution. High-variance models look great or terrible depending on the seed — which is precisely what cross-validation exists to reveal</li>
 <li><strong>Calling any gap "overfitting".</strong> A small, stable gap is normal and healthy. The question is whether validation error is still falling, not whether the gap is non-zero</li>
 <li><strong>Treating irreducible error as a failure.</strong> If the label genuinely is not determined by your features, you have hit σ². The honest move is to say so and go looking for new features — not to try a bigger architecture</li>
@@ -169,9 +175,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Do not recite the definitions.</strong> Say what each one looks like on a curve: "high bias is both errors high and converged; high variance is a low training error with a large gap." Then say what you would do about each. That turns a memorised tradeoff into a diagnostic procedure.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Your model has 95% training and 70% test accuracy. What do you do?" — Name it as variance, then give the ordered list: more data, then regularisation, then a simpler family, then early stopping. And check for leakage, because a 25-point gap is large enough to be suspicious.</p>
-<p style="margin-top:8px"><strong>Then:</strong> "What if both were 70%?" — Bias. More data is the wrong answer, and saying so explicitly is the point of the question.</p>
-<p style="margin-top:8px"><strong>Strong close:</strong> mention that the expectation in the decomposition is over training sets, and that double descent means parameter count is no longer a proxy for variance. Both signal you have read past the textbook.</p>
+<p><strong>Expect</strong> "95% train and 70% test, what do you do?" and its follow-up "what if both were 70%?" — both are in Check yourself below. <strong>Strong close:</strong> mention that the expectation in the decomposition is over training sets, and that double descent means parameter count is no longer a proxy for variance. Both signal you have read past the textbook.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -198,4 +202,31 @@ for degree in [1, 3, 9, 15]:
     var   = P.var(0).mean()                          # spread across datasets
     print(f&quot;degree {degree:2d}   bias^2={bias2:.4f}  variance={var:.4f}  &quot;
           f&quot;sum={bias2 + var:.4f}&quot;)</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">Your model scores 95% accuracy on training data and 70% on test. What do you diagnose, and what do you try, in what order?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">High variance: low training error and a large gap. Plot the learning curve first. If the gap is still closing, more data will pay; if it is flat, regularise harder, simplify the model family or stop earlier. Also check for leakage between train and test, because a 25-point gap is large enough to be suspicious in itself.</div></details></li>
+<li><div class="qa-q">Now both training and test accuracy are 70%, and your manager offers budget for another million labelled rows. Should you take it?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Not for this problem. Two errors that are high and close together mean high bias, and more data only reduces variance. If the learning curves have converged high, a million more rows changes nothing. Spend the effort on capacity: better features, interaction terms, a more expressive model family or less regularisation.</div></details></li>
+<li><div class="qa-q">In the worked sin(2πx) example, degree 15 has the lowest bias² of all, about 0.001. Why is it still the worst choice, and what is the expected test error at degrees 3 and 15?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Its variance is about 0.10: each fit chases its own sample's noise, so the fits disagree. Add σ² = 0.09 to each sum: degree 3 gives 0.006 + 0.013 + 0.09 ≈ 0.11, and degree 15 gives 0.001 + 0.10 + 0.09 ≈ 0.19. Low bias alone is not the goal; the total is.</div></details></li>
+<li><div class="qa-q">You add more training data and the validation error goes up. Is that high bias or high variance?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Neither. More data cannot make an honest validation score worse, so training and validation are coming from different distributions, or a feature is leaking. Stop tuning and check the split and the pipeline (one customer on both sides, a shuffled split on time-ordered data). No hyperparameter fixes this.</div></details></li>
+<li><div class="qa-q">A network with far more parameters than training rows fits the training set perfectly yet generalises well. Does that break the bias-variance tradeoff?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. The decomposition still holds; what breaks is using parameter count as a stand-in for variance. Among the many perfect fits, gradient descent prefers smooth ones, which is why test error can fall again past the interpolation point (double descent). Diagnose from the curves you measure, not from the model's size.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-biasvar"><div class="rel-h" id="rel-biasvar">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#crossval"></a><span class="rel-why">splits that leak, and fold-to-fold spread as a read on variance</span></li>
+<li><a class="rel-link" href="#ensemble"></a><span class="rel-why">which error term bagging, boosting and stacking each attack</span></li>
+<li><a class="rel-link" href="#reg"></a><span class="rel-why">the variance dial: L1, L2 and early stopping trade a little bias for less variance</span></li>
+<li><a class="rel-link" href="#rf"></a><span class="rel-why">averaging deep, low-bias trees, and the variance floor that more trees cannot cross</span></li>
+</ul></aside>
 </section>

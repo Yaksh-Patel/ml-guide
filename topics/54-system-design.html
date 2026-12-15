@@ -1,6 +1,13 @@
 <section class="section" id="sec-systemdesign">
 <div class="sec-title">ML System Design</div>
 <div class="sec-desc">The interview is not testing whether you can name architectures — it is testing whether you can <em>derive</em> them from constraints. Almost every design decision in this topic falls out of one number: the latency budget. Two-stage retrieval is not a best practice you memorise, it is what happens when you try to score 50 million items in 40 milliseconds and find you cannot. Get the requirements numeric in the first three minutes and the rest of the hour writes itself; skip that step and you are guessing at an architecture for a problem nobody has defined.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Designing a production ML system by deriving the architecture from numbers: peak QPS, P99 budget, catalogue size, label delay, cost of each error.</li>
+<li>The funnel is arithmetic: 50M items at 40 µs each is 2,000 s, so retrieval must be sub-linear and only ~1,000 candidates get ranked.</li>
+<li>Every real-time recommender, search and fraud system uses this shape, plus a threshold set by capacity and a fallback when a dependency times out.</li>
+<li>The trap: end-to-end recall can never beat stage-one recall, and raw clicks teach the model position bias.</li>
+</ul></div>
 
 <!-- FRAMEWORK -->
 <div class="card"><div class="card-title">ML system design framework (apply to every problem)</div>
@@ -196,7 +203,7 @@ e_i &= g_\phi(i_\text{features}) \quad \text{[item tower — pre-computed offlin
   <li><strong>Single-stage scoring over the full catalogue.</strong> The funnel arithmetic above rules it out. Retrieval must be sub-linear; ranking is affordable only because retrieval made the set small</li>
   <li><strong>Tuning the reranker while retrieval leaks.</strong> End-to-end recall is capped by stage-one recall@K, and no reranker recovers what stage one dropped. Measure it first</li>
   <li><strong>Quoting ROC-AUC on a rare-event problem, and choosing the threshold statistically.</strong> Use PR-AUC, set the cutoff from the alert volume reviewers can process, and consider a step-up middle tier instead of a binary decision</li>
-  <li><strong>Training on raw clicks.</strong> Position determines clicks as much as relevance, as the worked example shows. Position-as-a-feature, IPW with clipped weights, or randomisation</li>
+  <li><strong>Training on raw clicks.</strong> Position determines clicks as much as relevance. Position-as-a-feature, IPW with clipped weights, or randomisation</li>
   <li><strong>In-batch negatives without the logQ correction.</strong> Popular items appear in more batches and get over-penalised</li>
   <li><strong>A cross-encoder in the retrieval stage.</strong> It cannot be precomputed, which is the entire reason two-tower exists. Cross-encoders belong on the 1,000 candidates, not the 50 million</li>
   <li><strong>Pointwise loss for a ranking problem.</strong> It treats an error at rank 1 and rank 200 alike, when only the top few are seen</li>
@@ -216,9 +223,8 @@ e_i &= g_\phi(i_\text{features}) \quad \text{[item tower — pre-computed offlin
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Spend the first three minutes getting five numbers.</strong> "Peak QPS, P99 latency budget, catalogue size, how labels arrive and how late, and the cost of each error direction. Those determine the architecture — after that I can say 'therefore' instead of 'I would use'. And I'm optimising a business metric subject to a latency constraint, not maximising AUC."</p>
 <p style="margin-top:8px"><strong>Derive the two-stage funnel rather than naming it.</strong> Walk through the 40-microsecond arithmetic above, conclude that stage one has to be sub-linear, then add the part people skip: "end-to-end recall is capped by stage-one recall@K, so I'd measure that as a first-class metric before touching reranker features."</p>
-<p style="margin-top:8px"><strong>On fraud, lead with the base rate and end with capacity.</strong> "At a 0.1% fraud rate even a 1% false-positive rate means most alerts are legitimate, so I evaluate on PR-AUC, set the threshold from what the review team can process, and propose a middle tier with step-up authentication rather than a binary allow/decline."</p>
-<p style="margin-top:8px"><strong>Raise position bias before you are asked.</strong> Use the two-item example above (a 6× CTR gap that is entirely the slot), then give the fixes in order of cost: position as a training feature held constant at serving, IPW with clipped weights, or randomisation, the only one that produces genuinely unbiased data.</p>
-<p style="margin-top:8px"><strong>Do the capacity arithmetic out loud.</strong> The replica sum above takes ten seconds and turns "we need it faster" into a fleet size; almost nobody does it.</p>
+<p style="margin-top:8px"><strong>On fraud, lead with the base rate and end with capacity:</strong> PR-AUC, a threshold set by what the review team can process, and a step-up middle tier rather than a binary allow/decline.</p>
+<p style="margin-top:8px"><strong>Raise position bias before you are asked</strong>, and do the capacity arithmetic out loud; almost nobody does either. Both are worked in Check yourself below.</p>
 <p style="margin-top:8px"><strong>What not to say.</strong> Do not open with a model architecture — requirements first, always. Do not put a cross-encoder in retrieval; it cannot be precomputed, which is why two-tower exists. Do not say "I'd train a neural net on clicks" without immediately naming the debiasing. Do not leave cold start to the end — it is asked every time, and the answer is different for new users and new items. And always state the fallback: what the system returns when the feature store times out, because a design with no degraded mode is not a production design.</p>
 </div>
 
@@ -266,4 +272,33 @@ print(f&quot;replicas needed ~ {REQ[&#x27;qps_peak&#x27;] * 0.04 / 0.7:.0f}&quot
       &quot;   (qps * service_seconds / target_utilisation)&quot;)</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A teammate wants to skip retrieval and score all 50 million items with the gradient-boosted ranker, which takes 40 microseconds per item. What do you tell them?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">50,000,000 × 40 µs is 2,000 seconds, about 33 minutes per request, against a budget of tens of milliseconds. Any stage that touches every item is too slow, so stage one has to be sub-linear: an ANN index over embeddings, an inverted index, or a heuristic. That narrows the set to about 1,000 candidates, which the same ranker scores in 40 ms. The funnel is forced by the arithmetic.</div></details></li>
+<li><div class="qa-q">Retrieval recall@1000 is 0.85. The team plans a quarter of work on new reranker features. What is the best end-to-end recall they can reach, and where should the effort go?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">At most 0.85. The 15% of relevant items that retrieval dropped never reach the reranker, so no reranker can recover them. Measure candidate recall@K as a first-class metric and work on retrieval first: a better embedding, adding BM25 alongside dense search, or a larger K (500 to 2,000 often helps more than any reranker change), paid for out of the latency budget.</div></details></li>
+<li><div class="qa-q">Fraud is 0.3% of transactions, and the review team can handle 200 cases a day. How do you set the threshold, and what would you add to a plain allow/decline?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The threshold is a capacity decision: set it where the daily alert volume is about 200, then ask how much fraud is caught within that budget (judge it on PR-AUC, since at this base rate ROC-AUC hides the false alarms). Add a middle tier: decline above a high score, ask for step-up authentication (3-D Secure or an OTP) in the middle band, allow below. That turns a precision problem into a much cheaper friction problem.</div></details></li>
+<li><div class="qa-q">Item A, shown at position 1, has a CTR of 0.30. Item B, shown at position 10, where only about 1 user in 6 looks (propensity 0.167), has a CTR of 0.05. Which item is more relevant?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Neither. Dividing by the examination propensity gives 0.30 / 1.00 = 0.30 for A and 0.05 / 0.167 ≈ 0.30 for B, so the whole 6× gap comes from the slot. A model trained on raw clicks would keep A on top and keep generating evidence for it. Fixes, from cheapest: position as a training feature held constant at serving, IPW with clipped weights, or randomising some slots, the only one that produces truly unbiased data.</div></details></li>
+<li><div class="qa-q">Peak load is 8,000 QPS and each request takes 40 ms of service time. How many replicas do you need at a 70% utilisation target, and what happens if the team halves the latency?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Concurrency is QPS × service time: 8,000 × 0.04 s = 320 requests in flight. Divided by 0.7, that is about 457 replicas. Halving the service time halves the fleet to about 229, so latency work is capacity work. Target 70% rather than 95% because queueing delay climbs steeply near saturation.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-systemdesign"><div class="rel-h" id="rel-systemdesign">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#mlops"></a><span class="rel-why">the tail-at-scale arithmetic behind the gap between 15 ms of work and a 50 ms budget</span></li>
+<li><a class="rel-link" href="#vectordb"></a><span class="rel-why">the ANN indexes (HNSW, IVF, PQ) that make stage one sub-linear</span></li>
+<li><a class="rel-link" href="#rag"></a><span class="rel-why">hybrid dense and sparse search, rank fusion and cross-encoder reranking</span></li>
+<li><a class="rel-link" href="#bert"></a><span class="rel-why">bi-encoders against cross-encoders, and why only one can be precomputed</span></li>
+<li><a class="rel-link" href="#confusion"></a><span class="rel-why">why ROC-AUC hides false alarms at a fraud-level base rate</span></li>
+<li><a class="rel-link" href="#bipartite"></a><span class="rel-why">the full cold-start treatment for new users and new items</span></li>
+</ul></aside>
 </section>

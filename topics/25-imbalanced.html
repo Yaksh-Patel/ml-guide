@@ -1,6 +1,13 @@
 <section class="section" id="sec-imbalanced">
 <div class="sec-title">Handling Imbalanced Datasets</div>
 <div class="sec-desc">At 0.1% fraud, predicting "no" for everything scores 99.9% accuracy. The instinct is that the data is broken and needs rebalancing. Usually it is not: <strong>the metric is wrong and the threshold is wrong</strong>, and both are free to fix. Resampling changes the base rate your model believes in, so it belongs last — after you have decided what you are measuring and where you are cutting.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A model trained on rare positives is usually reporting honest low probabilities. What breaks is the metric (accuracy) and the cut (0.5).</li>
+<li>Flag when $p > C_{FP}/(C_{FP} + C_{FN})$: a review costing 5 against a miss costing 500 puts the cut near 0.01, not 0.5.</li>
+<li>Quote PR-AUC against the prevalence baseline. Try class weights next, and resampling last, always inside the CV fold.</li>
+<li>The trap: class weights, SMOTE and focal loss all distort the probabilities. Recalibrate before a score is multiplied by money.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">What is actually broken</div>
 <div class="card-body">A model trained with log loss on imbalanced data is not confused. It has correctly learned that the positive class is rare, and it is reporting honest probabilities like 0.03. The breakage is downstream of that:</div>
@@ -131,9 +138,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Do not lead with SMOTE.</strong> Say that imbalance is usually a metric and threshold problem: "the model is reporting honest low probabilities; accuracy and a 0.5 cut are what is broken." That reframing is the answer they are hoping for, and candidates who open with resampling reveal they have never had to keep probabilities usable.</p>
-<p style="margin-top:8px"><strong>Have the threshold derivation ready.</strong> Flag when p &gt; C<sub>FP</sub>/(C<sub>FP</sub> + C<sub>FN</sub>), and work the cost table above out loud. Deriving it beats saying "I tune the threshold on validation", because it shows the threshold is a business input rather than a hyperparameter.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why not just use accuracy / AUC?" — Walk the confusion matrix from <a href="#confusion">Confusion Matrix &amp; ROC</a>: FPR's denominator is the TN pool. Add that PR-AUC's baseline is the prevalence, so it must be quoted against it.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "How does SMOTE work, and when would you not use it?" — One sentence on the interpolation, then the limits, which are the real answer: one-hot features, high dimensions, mislabelled points. And it must sit inside the CV fold.</p>
+<p style="margin-top:8px"><strong>Derive the threshold, do not tune it.</strong> Deriving it beats "I tune the threshold on validation", because it shows the threshold is a business input rather than a hyperparameter. <strong>Expect</strong> "why not just use accuracy or ROC-AUC?" and "when would you not use SMOTE?" — both are in Check yourself below, and for SMOTE the limits are the real answer, not the interpolation. <strong>Do not quote</strong> a reweighted or resampled model's scores as risks.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -169,4 +174,31 @@ report(&quot;SMOTE&quot;, smote, 0.5)
 report(&quot;plain, cost t&quot;, plain, C_FP / (C_FP + C_FN))        # touch nothing, move the cut
 report(&quot;weighted, cost t&quot;, weighted, C_FP / (C_FP + C_FN))  # cut applied to non-probabilities
 print(&quot;positive rate&quot;, yte.mean().round(3))</code></pre></div>
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A fraud model is well calibrated. A review costs 5 and a missed fraud costs 500, and the team flags at 0.5. What should the threshold be, and what does the change buy?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Flag when $p > C_{FP}/(C_{FP} + C_{FN})$ = 5/505 ≈ 0.0099, a cut fifty times lower; only the ratio of the costs matters. In the code above, the untouched model catches 19% of positives at 0.5 and 84% at 0.0099, at the lowest total cost of any option (24,735), with its probabilities still calibrated. No resampling or reweighting was needed.</div></details></li>
+<li><div class="qa-q">At 0.1% prevalence a model scores PR-AUC 0.05, and a manager calls it dreadful. Is it?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. The PR-AUC of a random model is the prevalence, 0.001, not 0.5, so 0.05 is fifty times better than chance. Always quote PR-AUC against that baseline. ROC-AUC would read much higher on the same model because its false-positive rate divides by the huge pool of true negatives, which is exactly why it flatters a rare class.</div></details></li>
+<li><div class="qa-q">With 100 positives in 100,000 rows you train with <code>class_weight='balanced'</code>. A customer scores 0.50. What is their real risk, and what can you still safely use the model for?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Around 0.1%. The weights make each positive count about 1000 times a negative, which multiplies the predicted odds by about 1000, so a true 0.1% risk comes out as 0.50. The output is still monotone in true risk, so ranking, AUC and threshold sweeps work. Anything priced in money needs recalibrating on the real prevalence first: in the code above, the cost-derived cut applied to the weighted model costs 29,230 against 24,735 for the plain one.</div></details></li>
+<li><div class="qa-q">A colleague runs SMOTE on 300 columns, most of them one-hot, in a dataset with some mislabelled positives. Name three things that go wrong.</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Interpolating one-hot vectors creates rows with half a category, which cannot exist (SMOTE-NC is the mixed-data variant). In 300 dimensions nearest neighbours stop being meaningful, so the synthetic points blend unrelated rows. And each mislabelled positive inside the majority region becomes a generator of more false positives there. Class weights avoid all three.</div></details></li>
+<li><div class="qa-q">SMOTE was applied to the whole dataset, then split into train and test, and the test score is near perfect. Why does it mean nothing?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">A synthetic training row can be a blend of two test rows, so the model has literally been shown the data it is graded on. Resample only the training portion of each fold, with <code>imblearn</code>'s Pipeline, which resamples on <code>fit</code> and skips it on <code>predict</code>. The validation and test sets must keep the real prevalence.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-imbalanced"><div class="rel-h" id="rel-imbalanced">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#calibration"></a><span class="rel-why">recalibrating reweighted or resampled scores back onto the true prevalence</span></li>
+<li><a class="rel-link" href="#confusion"></a><span class="rel-why">the confusion matrix that shows why ROC-AUC flatters a rare class</span></li>
+<li><a class="rel-link" href="#metrics"></a><span class="rel-why">PR-AUC, F-beta and MCC, and what every classification metric is blind to</span></li>
+<li><a class="rel-link" href="#crossval"></a><span class="rel-why">stratified splitters, so no fold ends up with zero positives</span></li>
+<li><a class="rel-link" href="#loss"></a><span class="rel-why">focal loss next to the other losses, and what each one optimises</span></li>
+</ul></aside>
 </section>

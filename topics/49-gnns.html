@@ -2,6 +2,14 @@
 <div class="sec-title">Graph Neural Networks</div>
 <div class="sec-desc">Every model up to this point assumed your rows were independent. A social network, a molecule, a payments graph and a user–item log all break that assumption in the same way: most of what you want to know about a node is written in its neighbours, not in its own feature vector. A GNN is the machinery for reading that — each node repeatedly rewrites its own representation from its neighbours', so structure stops being metadata and becomes a feature. Without it you are hand-engineering degree counts and triangle counts, and throwing away everything about <em>who</em> those neighbours are.</div>
 
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A neural network for graphs: each layer, every node aggregates its neighbours' vectors and updates its own, so $K$ layers encode the $K$-hop neighbourhood.</li>
+<li>Every architecture is a choice of order-invariant aggregation: degree-normalised sum (GCN), sampled mean (GraphSAGE), learned attention (GAT), sum plus an MLP (GIN).</li>
+<li>Use it when structure carries the signal, as in fraud rings and recommendation; pick GraphSAGE when new nodes arrive at inference.</li>
+<li>The trap is depth: the receptive field grows geometrically and averaging over-smooths, so stay at 2–3 layers and beat an MLP baseline first.</li>
+</ul></div>
+
 <div class="g2">
 <div class="card cb"><div class="card-title">Why you cannot just flatten a graph into a table</div>
 <div class="card-body">Pull one row out of a dataframe and you can still score it. Pull one node out of a fraud graph and you have deleted the evidence. That difference is the whole subject, and it has three specific consequences.</div>
@@ -331,11 +339,9 @@ class FraudGNN(nn.Module):
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Define it through the constraint, not the mechanism.</strong> "Standard models assume independent rows; on a graph the signal about a node lives in its neighbours. A GNN handles that by message passing — each layer has every node aggregate its neighbours' current vectors and update its own, so after $K$ layers an embedding encodes the $K$-hop neighbourhood. Because a neighbourhood is a set of unknown size, the aggregation has to be order-invariant, and every architecture in the family is a different choice of that aggregation: degree-normalised sum in GCN, sampled mean in GraphSAGE, learned attention in GAT, plain sum plus an MLP in GIN."</p>
-<p style="margin-top:8px"><strong>GCN vs GraphSAGE — say the word "inductive" and then justify it.</strong> "GCN's propagation matrix is built from the training graph, so a node that did not exist then has no row and no embedding: transductive. GraphSAGE learns the aggregation function instead of the embeddings, so it can be pointed at any neighbourhood, including a user who signed up this morning. Its fixed fan-out per layer is also what makes mini-batching tractable: the cost per target is bounded whatever hub it touches."</p>
-<p style="margin-top:8px"><strong>Have the fraud number ready, because it is the whole argument.</strong> "A fraudster optimises exactly the features you can see, not who they share a device with. An account whose device-mates charged back at over 300 times the base rate, as in the worked example, looks clean as a row. Message passing computes that ratio as a by-product, and the second layer sees the ring one step further out." Then add the caveat unprompted: propagate features and never neighbour labels, or you leak the answer through the graph.</p>
-<p style="margin-top:8px"><strong>On over-smoothing, name the symptom.</strong> "Stacking averaging operators converges to a constant, so the embeddings lose their spread layer by layer. The symptom is loss still falling while train and validation accuracy both flatten. Fix by staying at 2–3 layers or adding jumping-knowledge connections — and it is not over-squashing, which fewer layers do not fix."</p>
-<p style="margin-top:8px"><strong>What not to say.</strong> Do not present a GNN as strictly better than tabular models — the honest framing is that it wins when homophily is high and structure is informative, and loses to an MLP when it is not. Do not describe depth as capacity; on a graph it is radius. Do not say "we used attention so it is interpretable". And if you are asked why not just featurise the graph — degree, triangle count, neighbour averages — do not dismiss it: that baseline is strong, frequently competitive, and the real answer is that a GNN aggregates <em>learned</em> representations, so layer two can use "connected to things that are themselves connected to fraud", which no fixed feature list contains.</p>
+<p><strong>Define it through the constraint, not the mechanism.</strong> "Standard models assume independent rows; on a graph the signal about a node lives in its neighbours. Message passing has every node aggregate its neighbours and update its own vector, and because a neighbourhood is a set of unknown size the aggregation must be order-invariant. Every architecture in the family is a different choice of that aggregation."</p>
+<p><strong>Expect</strong> "why does a GNN catch fraud a tabular model misses?", "what breaks when new users arrive?", "why did adding layers not help?" and "why does it lose to an MLP?" — all in Check yourself below.</p>
+<p><strong>What not to say.</strong> Do not present a GNN as strictly better than tabular models: it wins when homophily is high and structure is informative. Do not describe depth as capacity; on a graph it is radius. Do not say "we used attention so it is interpretable". And if asked why not just featurise the graph — degree, triangle count, neighbour averages — do not dismiss it: that baseline is strong, and the real answer is that a GNN aggregates <em>learned</em> representations, so layer two can use "connected to things that are themselves connected to fraud", which no fixed feature list contains.</p>
 </div>
 
 <div class="anim-wrap"><div class="anim-title">Message passing, and the reason GNNs stay shallow</div>
@@ -436,4 +442,32 @@ for layer in range(1, 9):
 # using all of them, which is what makes billion-edge graphs tractable.</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">Account A has unremarkable features and a tabular model scores it low. It shares a device with 8 other accounts, 5 of which charged back, against a portfolio rate of 0.2%. Why does a GNN flag it, and what must you not feed the GNN?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The local chargeback rate is 5/8 = 62.5%, about 312× the base rate, and one message-passing layer computes that as a by-product of aggregation; the second layer sees the ring one step further out. A tabular model only sees it if someone built that exact feature. Do not use neighbours' labels as node features: the model reads the answer off the graph and validation becomes fiction. Propagate features, never labels.</div></details></li>
+<li><div class="qa-q">A GNN plateaus at 2 layers, so a colleague stacks 8. Training loss keeps falling, but train and validation accuracy both sit near the majority-class rate. What is happening, and what is the fix?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Over-smoothing. Repeated normalised averaging is a low-pass filter that converges to a constant: in the code card, 8 rounds remove 91% of the spread between node embeddings, with no training involved. Depth was the cause, not the cure. Go back to 2–3 layers, and add residual or jumping-knowledge connections so unsmoothed representations reach the output.</div></details></li>
+<li><div class="qa-q">A team trained a GCN for user recommendations, and thousands of users sign up every day. What breaks, and what would you use instead?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">GCN is transductive: its propagation matrix is built from the training graph, so a new user has no row and no embedding without recomputing. GraphSAGE is inductive: it learns an aggregation function that can be pointed at any neighbourhood, including one created this morning. Its fixed fan-out (25 then 10) also caps a 2-layer target at 25 + 250 = 275 nodes, however big the hubs.</div></details></li>
+<li><div class="qa-q">On a transaction graph where fraudsters deliberately transact with clean accounts, a GCN scores below an MLP on the raw node features. How can adding structure make things worse?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Averaging assumes homophily, that neighbours share your label. On a heterophilic graph it mixes each fraudster's vector with clean neighbours and destroys the discriminative signal. Measure the edge homophily ratio before choosing a GNN; GAT can help because its learned attention can push weight away from dissimilar neighbours.</div></details></li>
+<li><div class="qa-q">A link-prediction model scores 0.98 AUC against uniformly sampled non-edges, yet recall@10 in production is poor. Why?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">With 1M users and 100k items, about 1 candidate pair in 10,000 is a real edge, so a random negative is one the model already scores near zero. Those negatives carry almost no gradient and make AUC look superb without testing the hard distinctions ranking needs. Mine hard negatives: plausible, popular items the user did not interact with.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-gnns"><div class="rel-h" id="rel-gnns">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#bipartite"></a><span class="rel-why">matrix factorisation as a zero-layer GNN, plus cold start and matching</span></li>
+<li><a class="rel-link" href="#attention"></a><span class="rel-why">the attention GAT restricts to a graph's edges</span></li>
+<li><a class="rel-link" href="#xgb"></a><span class="rel-why">boosting on hand-built neighbourhood aggregates, the baseline a GNN must beat</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">weighted and focal losses for rare node labels such as fraud</span></li>
+<li><a class="rel-link" href="#linalg"></a><span class="rel-why">the adjacency and degree matrices behind the propagation step</span></li>
+</ul></aside>
 </section>

@@ -1,6 +1,13 @@
 <section class="section" id="sec-coding">
 <div class="sec-title">Python, SQL &amp; DSA</div>
 <div class="sec-desc">The round that eliminates people who can model. Three things are actually being tested: whether you reach for a vectorised operation instead of a loop, whether you know the window functions that replace the self-join you were about to write, and whether your validation code can be trusted. The third one matters long after the interview: the difference between a pipeline and a hand-rolled cross-validation is the difference between an honest score and a fictional one.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A reference for the coding round: pandas and NumPy patterns, SQL window functions, and the data-structure costs that set an algorithm's complexity.</li>
+<li>Vectorise: on 200,000 rows, row-wise <code>apply</code> ran about 10,000 times slower than <code>df.a * df.b</code>, and slower than a plain loop.</li>
+<li>In SQL, reach for a window function before a self-join, and keep a LEFT JOIN's right-table filters in <code>ON</code>, not <code>WHERE</code>.</li>
+<li>The trap: preprocessing fitted outside a <code>Pipeline</code> leaks, and even a pipeline cannot save shuffled K-fold on time-ordered data.</li>
+</ul></div>
 
 <div class="card"><div class="card-title">Python — must-know patterns</div>
 <div class="formula-block"><div class="formula-lang-tag"><span>Python</span></div><pre class="language-python"><code class="language-python"># Pandas essentials
@@ -94,8 +101,8 @@ WHERE d.customer_id IS NOT NULL;</code></pre></div>
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
   <li><strong>Shuffled K-fold on time-ordered data.</strong> A <code>Pipeline</code> does not fix this one; it needs <code>TimeSeriesSplit</code> (<a href="#crossval">Cross-Validation</a>)</li>
-  <li><strong><code>df.apply(axis=1)</code> mistaken for vectorisation.</strong> Around four orders of magnitude slower than the vectorised expression here — and slower than the explicit loop it is meant to replace</li>
-  <li><strong>Membership tests against a list.</strong> One character between <code>in list</code> and <code>in set</code>, and about five orders of magnitude in runtime at a million items</li>
+  <li><strong><code>df.apply(axis=1)</code> mistaken for vectorisation.</strong> It is a per-row loop with extra overhead, slower even than the explicit loop it is meant to replace</li>
+  <li><strong>Membership tests against a list.</strong> O(n) per test where a set is O(1), for one character of difference in the type</li>
   <li><strong>A filter on the right table in <code>WHERE</code> after a LEFT JOIN.</strong> It silently becomes an INNER JOIN and drops the unmatched rows — in a training set, that is the negative class disappearing. Put the predicate in <code>ON</code></li>
   <li><strong><code>ROWS</code> where <code>RANGE</code> was meant.</strong> "6 preceding rows" is not "6 preceding days" once dates are missing, and the rolling feature is quietly wrong</li>
   <li><strong>Self-joins and correlated subqueries where a window function fits.</strong> Slower, and read as unfamiliarity with anything after SQL-92</li>
@@ -115,9 +122,9 @@ WHERE d.customer_id IS NOT NULL;</code></pre></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Say what you are doing before you type, and name the complexity.</strong> "I'll use a hashmap so lookups are O(1) instead of scanning — that takes this from O(n²) to O(n)." Interviewers are scoring the reasoning; the syntax is the easy part, and narrating the trade-off is what distinguishes a candidate who has thought about it from one who has memorised the pattern.</p>
-<p style="margin-top:8px"><strong>Have one vectorisation number.</strong> "On 200,000 rows I measured about 0.1 ms vectorised, 60 ms for an <code>itertuples</code> loop, and 1.2 seconds for <code>apply(axis=1)</code> — <em>apply is the slowest</em>, because it builds a Series per row on top of the same Python dispatch. That's the one people get wrong: it looks like idiomatic pandas and it is a loop with overhead."</p>
-<p style="margin-top:8px"><strong>On SQL, lead with windows and know the edge cases.</strong> "Top-N-per-group, previous value, running total and share-of-total are all window functions — <code>ROW_NUMBER</code>, <code>LAG</code>, <code>SUM OVER</code> — and they replace self-joins that scan the table twice. Then the two follow-ups: <code>RANK</code> gaps after ties while <code>DENSE_RANK</code> doesn't, and <code>ROWS</code> counts rows while <code>RANGE</code> counts values, so a rolling 7-day window written with <code>ROWS</code> is wrong as soon as a date is missing."</p>
-<p style="margin-top:8px"><strong>What not to say.</strong> Do not say "I'll loop over the rows" — it ends the conversation. Do not treat <code>apply(axis=1)</code> as the vectorised option. Do not claim a pipeline prevents all leakage: it does not touch temporal leakage, and shuffled K-fold on time-ordered data trains on the future regardless. And do not optimise a line you have not timed — say "I'd profile first", and mean it.</p>
+<p style="margin-top:8px"><strong>Have one measured vectorisation number</strong> from the table above, and be able to say which approach is slowest and why: that is the one people get backwards.</p>
+<p style="margin-top:8px"><strong>On SQL, lead with windows.</strong> Name the four everyday questions they answer (top-N per group, previous value, running total, share of total) before writing any query. The follow-ups on ties, rolling windows and LEFT JOIN filters are in Check yourself below.</p>
+<p style="margin-top:8px"><strong>What not to say.</strong> Do not say "I'll loop over the rows" — it ends the conversation. Do not claim a pipeline prevents all leakage: it does nothing about temporal leakage.</p>
 </div>
 
 <div class="anim-wrap"><div class="anim-title">Complexity classes, and where a dataframe loop lands</div>
@@ -166,4 +173,31 @@ big, probes = list(range(1_000_000)), rng.integers(0, 1_000_000, 2_000).tolist()
 as_set = set(big)
 print(f&quot;list {timed(lambda: sum(x in big for x in probes)):.0f} ms vs &quot;
       f&quot;set {timed(lambda: sum(x in as_set for x in probes), reps=20):.3f} ms&quot;)</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A training-set query reads <code>FROM applications a LEFT JOIN defaults d ON a.customer_id = d.customer_id WHERE d.default_date &lt;= a.app_date + INTERVAL '6 months'</code>, with the label "defaulted" taken from whether <code>d</code> matched. What is wrong with the resulting data?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">For a customer who never defaulted, <code>d.default_date</code> is NULL, the <code>WHERE</code> comparison is not true, and the row is dropped. The LEFT JOIN has silently become an INNER JOIN, so the negative class has vanished from the training set without any error. Move the date condition into the <code>ON</code> clause so unmatched applications survive with NULLs.</div></details></li>
+<li><div class="qa-q">A "7-day rolling average" feature is written as <code>AVG(x) OVER (PARTITION BY id ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)</code>. Some customers have no rows on days with no activity. What goes wrong?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body"><code>ROWS</code> counts rows, not days, so for a customer with gaps the window stretches back over more than seven days and the feature means something different for each customer. Use a <code>RANGE</code> frame over the date (for example <code>RANGE BETWEEN INTERVAL '6 days' PRECEDING AND CURRENT ROW</code>, where the dialect supports it), or fill in the missing days from a calendar table first.</div></details></li>
+<li><div class="qa-q">You need the "top 3 products per category by revenue", and two products tie for third place. Which of <code>ROW_NUMBER</code>, <code>RANK</code> and <code>DENSE_RANK</code> do you use?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">It depends on what the business wants, which is why you ask. <code>ROW_NUMBER</code> returns exactly three rows and drops one of the tied products arbitrarily. <code>RANK</code> keeps both tied products (four rows) and would skip rank 4. <code>DENSE_RANK</code> returns the products with the top three distinct revenues, which can be many more than three rows.</div></details></li>
+<li><div class="qa-q">A colleague deduplicates two million user ids with <code>if uid not in seen: seen.append(uid)</code>, where <code>seen</code> is a list. It has been running for an hour. Why, and what is the fix?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body"><code>in</code> on a list scans it, so each check is O(n) and the whole loop is O(n²). Make <code>seen</code> a set: membership is O(1) on average, the loop becomes O(n), and the page's own timing shows about five orders of magnitude between the two at a million items. If order does not matter, <code>set(ids)</code> does it in one line; if it does, <code>dict.fromkeys(ids)</code> keeps first-seen order.</div></details></li>
+<li><div class="qa-q">The scaler and model are wrapped in a <code>Pipeline</code> and scored with shuffled 5-fold cross-validation on two years of transactions. Is the score honest?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. The pipeline stops preprocessing from seeing the held-out fold, but shuffled folds still train on transactions from after the ones they are tested on, so the model is scored with knowledge of the future. Use a time-ordered split such as <code>TimeSeriesSplit</code>, keeping the pipeline inside it.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-coding"><div class="rel-h" id="rel-coding">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#crossval"></a><span class="rel-why">the measured run where feature selection before the split makes noise score 0.892</span></li>
+<li><a class="rel-link" href="#frameworks"></a><span class="rel-why">the PyTorch training loop and its four silent bugs</span></li>
+<li><a class="rel-link" href="#featureeng"></a><span class="rel-why">target encoding and missingness indicators done without leaking</span></li>
+<li><a class="rel-link" href="#timeseries"></a><span class="rel-why">lag and rolling features, and validation that respects time order</span></li>
+</ul></aside>
 </section>

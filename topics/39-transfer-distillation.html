@@ -1,6 +1,13 @@
 <section class="section" id="sec-transfer">
 <div class="sec-title">Transfer Learning &amp; Knowledge Distillation</div>
 <div class="sec-desc">Three ways of not training from scratch, answering different questions. <strong>Transfer learning</strong> asks how to reuse representations someone else paid for. <strong>PEFT</strong> asks how to adapt a model you cannot fit in memory. <strong>Distillation</strong> asks how to ship something smaller than what you trained. All three rest on one observation: the expensive part of a model is its general knowledge, and the task-specific part is small — small enough that LoRA captures it in a few hundredths of a percent of the weights.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Start from a pretrained model: train only a new head, fine-tune some or all layers, or bolt small trainable adapters onto a frozen backbone.</li>
+<li>LoRA trains a low-rank update ΔW = AB beside each frozen matrix: at r = 16 a 4,096 × 4,096 layer trains 131K weights, 0.8%.</li>
+<li>Distillation trains a small student on the teacher's temperature-softened probabilities, which also say how alike the wrong classes are, to ship something cheaper.</li>
+<li>The trap: fine-tuning to inject facts, or dropping the T² factor so the soft loss quietly fades at high temperature.</li>
+</ul></div>
 
 <!-- PART 1 -->
 <div class="card-title">Transfer learning</div>
@@ -239,10 +246,10 @@ p_T(y|x,\tau) &= \text{softmax}(z_T/\tau) \quad [\tau > 1 \text{ smooths distrib
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
-  <li><strong>Setting LoRA rank r too high</strong> — r=16 or r=32 is almost always sufficient; r=256 wastes memory with marginal gain. The whole point of LoRA is a low-rank update: W + ΔW where ΔW = AB, A ∈ ℝ^(d×r), B ∈ ℝ^(r×k). If r approaches min(d,k), you're approaching full fine-tuning</li>
+  <li><strong>Setting LoRA rank r too high</strong> — r=16 or r=32 is almost always sufficient; r=256 wastes memory with marginal gain. If r approaches min(d,k), you're approaching full fine-tuning</li>
   <li><strong>Fine-tuning to inject factual knowledge</strong> — fine-tuning changes how the model behaves (style, format, task patterns), not reliably what it knows, so fine-tune for behaviour and retrieve facts; the full decision is in <a href="#rag">RAG &amp; Retrieval</a></li>
   <li><strong>Applying LoRA only to attention layers</strong> — the default Hugging Face PEFT config targets Q and V projections. Adding LoRA to K, V, Q, and the FFN up/down projections consistently improves quality, especially for instruction following. Use target_modules=["q_proj","v_proj","k_proj","up_proj","down_proj"]</li>
-  <li><strong>Catastrophic forgetting when full fine-tuning</strong> — full fine-tuning on a small task-specific dataset overwrites general capabilities. Mitigations: LoRA (only adapters updated), replay (mix original pretraining data), or EWC (elastic weight consolidation — penalises changes to weights important for previous tasks)</li>
+  <li><strong>Catastrophic forgetting when full fine-tuning</strong> — full fine-tuning on a small task-specific dataset overwrites general capabilities. Mitigations: LoRA (only adapters updated), replay (mix original pretraining data), or EWC</li>
   <li><strong>Using a teacher model that's too large for distillation</strong> — knowledge distillation works best when the student has enough capacity to learn the teacher's soft distributions. A 1B student from a 70B teacher often underperforms a well-tuned 3B model trained directly</li>
 </ul></div>
 
@@ -256,10 +263,8 @@ p_T(y|x,\tau) &= \text{softmax}(z_T/\tau) \quad [\tau > 1 \text{ smooths distrib
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>What to say:</strong> "Transfer learning is the highest-leverage technique in applied deep learning. For NLP I start with a pretrained BERT/RoBERTa or an instruction-tuned LLM, add a classification head, and fine-tune with LoRA — I can adapt a 7B LLM to a custom task on a single GPU by training only 0.1% of parameters. The intuition: lower layers learn general features (syntax, semantics), upper layers learn task-specific patterns — so for domain adaptation, only upper layers need significant updating. QLoRA extends this to 13B+ models by quantising the frozen base to 4-bit NF4 while keeping LoRA adapters in BF16 — ~70% VRAM savings at ~2% quality cost."</p>
-<p style="margin-top:8px"><strong>Expect the follow-up:</strong> "What is the difference between LoRA and full fine-tuning?" — Answer: full fine-tuning updates all parameters (billions of gradients, requires huge GPU memory). LoRA freezes the pretrained weights and adds low-rank update matrices ΔW = AB where rank r ≪ min(d,k). Only A and B are trained — typically 0.1–1% of original parameters. The pretrained weights are unchanged so general capabilities are preserved; the adapters capture task-specific adjustments. LoRA can be merged at inference (W + AB) so there's zero latency overhead.</p>
-<p style="margin-top:8px"><strong>Two details that show you have implemented this rather than read about it.</strong> LoRA initialises B to zero and A randomly, so ΔW = AB starts at exactly zero and the adapted model begins identical to the base — initialise both randomly and you have corrupted the pretrained weights before the first step. And in distillation, dividing logits by T scales the soft-loss gradients by 1/T², so the soft term must be multiplied by T² or it silently becomes ninefold weaker at T = 3.</p>
-<p style="margin-top:8px"><strong>Know LoRA's limit, not only its benefit.</strong> A low-rank update assumes the task-specific change is low-dimensional, which holds for style, format and task framing and does not hold for genuinely new capability. So when LoRA underperforms, the honest diagnosis is often that the rank is too low for what you are asking rather than that the learning rate is wrong.</p>
+<p><strong>Separate the three questions.</strong> "Transfer learning reuses representations someone else paid for, PEFT adapts a model I cannot fully fine-tune in memory, and distillation ships something smaller than what I trained. Lower layers hold general features and upper layers task-specific ones, which is why early layers get the smallest learning rate." That framing shows you know which tool fits which constraint.</p>
+<p style="margin-top:8px"><strong>Expect</strong> "LoRA or full fine-tuning?", "why is B initialised to zero?", "why multiply the soft loss by T²?" and "when does LoRA fall short?" — all in Check yourself below. <strong>Do not claim</strong> fine-tuning reliably teaches a model new facts: it changes behaviour, and retrieval supplies knowledge.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -295,4 +300,32 @@ def distill_loss(student_logits, teacher_logits, y, T=4.0, alpha=0.7):
                     F.softmax(teacher_logits / T, -1),
                     reduction=&#x27;batchmean&#x27;) * T * T      # T^2 restores grad scale
     return alpha * soft + (1 - alpha) * F.cross_entropy(student_logits, y)</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">You add LoRA and initialise both A and B with small random values. What is wrong at step zero? And what if you set both to zero instead?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Random A and B make ΔW = AB non-zero before any training, so you have perturbed the pretrained weights you meant to reuse. Both zero is worse: the gradient for A runs through B and the gradient for B runs through A, so neither ever moves. The standard recipe sets B = 0 and A random: ΔW starts at exactly zero, the model begins identical to the base, and B gets a gradient from the first step.</div></details></li>
+<li><div class="qa-q">A team distils at T = 3 without the T² factor, sees no gain over training on hard labels, and concludes distillation does not work. What happened?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Dividing logits by T scales the soft-target gradients by roughly 1/T², a ninth at T = 3, so the soft term was nine times weaker than the mixing weight suggested and the hard-label loss dominated. Multiply the soft loss by T² to restore the balance. Use the same T for teacher and student during training, and T = 1 at inference.</div></details></li>
+<li><div class="qa-q">Teacher logits are [3.0, 1.0, 0.5]. Why train the student on them at T = 3 rather than T = 1?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">At T = 1 the softmax gives 0.821, 0.111, 0.067: almost a hard label, with the runner-up structure nearly invisible. At T = 3 it gives 0.513, 0.264, 0.223, which says "class 1, and failing that class 2 before class 3". That ordering over the wrong answers is the dark knowledge no hard label contains, and it is the extra signal that can let a distilled student beat the same student trained on labels alone.</div></details></li>
+<li><div class="qa-q">A rank-8 LoRA nails a support bot's tone and format, but cannot teach the model a programming language it never saw. Why, and what would you try?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">LoRA assumes the task-specific change to the weights is low-dimensional. That holds for style, format and task framing, but not for a genuinely new capability, which a rank-8 update cannot express. Raise the rank and add the FFN projections to the target modules, or fine-tune fully. If what is missing is facts rather than a skill, retrieval is the better tool.</div></details></li>
+<li><div class="qa-q">Why does a LoRA model add no inference latency when an adapter model does, and how does that enable serving many fine-tunes from one GPU?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">ΔW = AB has the same shape as W, so after training it can be added into W: the deployed model is an ordinary model with no extra layers. Adapters insert real bottleneck layers into every block, so they cost compute on every forward pass. And because each task is just a small A and B, one base model can stay resident while a different task's update is applied per request.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-transfer"><div class="rel-h" id="rel-transfer">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#rag"></a><span class="rel-why">when to retrieve facts instead of fine-tuning them in</span></li>
+<li><a class="rel-link" href="#cnn"></a><span class="rel-why">the pretrained vision backbones that transfer to x-rays and satellite images</span></li>
+<li><a class="rel-link" href="#bert"></a><span class="rel-why">the pretrained encoder you fine-tune for classification, and DistilBERT</span></li>
+<li><a class="rel-link" href="#llm"></a><span class="rel-why">LoRA, distillation and alignment as steps in an LLM's training pipeline</span></li>
+<li><a class="rel-link" href="#loss"></a><span class="rel-why">KL divergence and cross-entropy, the two halves of the distillation loss</span></li>
+</ul></aside>
 </section>

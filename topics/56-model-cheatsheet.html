@@ -1,6 +1,13 @@
 <section class="section" id="sec-compare">
 <div class="sec-title">Model Cheatsheet</div>
 <div class="sec-desc">A reference, but not a lookup table — the useful version of this page is a <em>decision procedure</em>. Nearly every real choice is settled by four things you know before you fit anything: the shape of the data, how much of it there is, whether a person has to be told why, and how fast the answer must come back. Read each table below as "what the constraint forces", not "what is best", because outside a benchmark there is no best — there is only what survives your constraints and what you can defend when it fails.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A decision procedure, not a ranking: data shape, data size, whether someone must be told why, and latency choose the model before you fit anything.</li>
+<li>On tabular data gradient boosting is the default, because trees ignore scale, take mixed types and missing values, and shrug off useless columns.</li>
+<li>Use the eight-model run to see failures arrive together: one unscaled income column puts k-NN, the SVM and the MLP near or below chance.</li>
+<li>The trap: picking on test AUC alone. Every tree model predicts a constant past its training range, so the test winner understated the shifted cohort's risk most.</li>
+</ul></div>
 <div class="card"><div class="card-title">Algorithm selection guide</div>
 <div style="overflow-x:auto"><table class="tbl">
 <tr><th>Algorithm</th><th>Task</th><th>Data Size</th><th>Interpretable?</th><th>Strengths</th><th>Weaknesses</th></tr>
@@ -214,8 +221,8 @@ for title, zoo in ((&#x27;AS FITTED&#x27;, as_fitted), (&#x27;FIXED&#x27;, fixed
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Answer "which model would you use" with the constraints, not a name.</strong> "It depends on four things I'd want to know first: the shape of the data, how much there is, whether the decision has to be explained to anyone, and the latency budget. For tabular data with enough rows and no explanation requirement, gradient boosting is the default and I'd need a reason to deviate. If it has to be defended to a regulator, a scorecard or a GBM with monotone constraints and SHAP. Under a few thousand rows, a regularised linear model — a GBM will overfit." Be ready to say <em>why</em> boosting is the tabular default (the reasons at the top of this page) and what a monotone constraint guarantees (<a href="#xgb">XGBoost, LightGBM &amp; CatBoost</a>).</p>
-<p style="margin-top:8px"><strong>What not to say.</strong> Do not name a model before asking about constraints. Do not offer "I'd try a neural network" for tabular data without a baseline. Do not answer "how would you improve it" with "more data" before reading the learning curve. And do not quote a metric without its baseline next to it.</p>
+<p><strong>Answer "which model would you use" with the constraints, not a name.</strong> "It depends on four things I'd want to know first: the shape of the data, how much there is, whether the decision has to be explained to anyone, and the latency budget. For tabular data with enough rows and no explanation requirement, gradient boosting is the default and I'd need a reason to deviate. If it has to be defended to a regulator, a scorecard or a GBM with monotone constraints and SHAP. Under about a thousand rows, a regularised linear model — a GBM will overfit."</p>
+<p style="margin-top:8px"><strong>Expect</strong> "why is boosting the tabular default?", "your best model will score next year's applicants: what worries you?" and "what does a monotone constraint guarantee?" — all in Check yourself below. <strong>Do not</strong> name a model before you have asked about the constraints.</p>
 </div>
 
 <div class="anim-wrap"><div class="anim-title">Model selection as a decision procedure</div>
@@ -303,4 +310,33 @@ for c in cases:
 #   2. more/better features beat a better model, until they don&#x27;t -- measure</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">On the same raw table, k-NN, an RBF SVM and an MLP all score near or below chance while boosting reaches 0.860. What do you check first, and why did the trees not care?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The feature scales. One column in raw currency (income, in the tens of thousands) dominates every distance, the SVM's kernel width and the MLP's first layer, so the other columns become invisible. A tree split depends only on the order of a column's values, so any monotone rescaling leaves it unchanged. Scaling alone lifts k-NN from 0.559 to 0.791, and the MLP reaches 0.857 once it is scaled and regularised.</div></details></li>
+<li><div class="qa-q">Your boosted credit model has the best test AUC. Next year the lender moves down-market and applicants arrive with debt-to-income well past anything in training. What happens, and what would you ship instead?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Past its last split a tree returns a constant, so boosting keeps predicting the default rate of its edge leaf: 0.14 for a cohort where 0.39 default, and no hyperparameter changes that. If drift outward is expected, ship something with a linear component (the logistic model with the interaction flag predicted 0.40), or keep the GBM but monitor its inputs, for example with PSI, and set a retrain trigger.</div></details></li>
+<li><div class="qa-q">Logistic regression with one added flag scores 0.877 against boosting's 0.861. Does that settle which model to use on this problem?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No. The flag is the exact rule that generated the data, which you never know in real work; without it scaled logistic regression scores 0.822. The realistic workflow is to find the interaction by reading a boosted model's interaction effects, then hand it to the linear model. Also, with a bootstrap standard error near 0.011, a gap of 0.016 is suggestive, not decisive.</div></details></li>
+<li><div class="qa-q">A credit decision model must be explained to a regulator, and you have 50,000 rows. Which model do you pick, and what does a monotone constraint buy you?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">A logistic scorecard, or a gradient-boosted model with monotone constraints and SHAP explanations. A monotone constraint makes the booster reject any split that would break the required direction, so, for example, more missed payments can never lower the predicted risk. That guarantee is what lets you defend each decision, and it is why boosting is usable in regulated credit at all.</div></details></li>
+<li><div class="qa-q">Training and validation error are both high and close together. Your manager suggests buying more data. What do you say?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">That pattern is high bias: the model is too simple, and more rows will not fix it. Check the learning curve first; if the curves have already converged, more data buys nothing. Add capacity or better features, or reduce regularisation. More data helps when training error is low and validation error is still falling as rows are added.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-compare"><div class="rel-h" id="rel-compare">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#xgb"></a><span class="rel-why">the tabular default in depth, including monotone constraints for regulated models</span></li>
+<li><a class="rel-link" href="#dtree"></a><span class="rel-why">why a tree predicts a constant past its last split</span></li>
+<li><a class="rel-link" href="#biasvar"></a><span class="rel-why">the learning curve that says whether more data will help</span></li>
+<li><a class="rel-link" href="#crossval"></a><span class="rel-why">leaky splits, and a step fitted before the split finding signal in noise</span></li>
+<li><a class="rel-link" href="#calibration"></a><span class="rel-why">fixing probabilities before you price or provision from them</span></li>
+<li><a class="rel-link" href="#creditrisk"></a><span class="rel-why">PSI drift monitoring and the scorecard a regulator expects</span></li>
+</ul></aside>
 </section>

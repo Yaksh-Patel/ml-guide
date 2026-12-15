@@ -1,6 +1,13 @@
 <section class="section" id="sec-agents">
 <div class="sec-title">Agentic AI</div>
 <div class="sec-desc">An agent is a loop: the model proposes an action, something executes it, the result comes back, repeat. Everything hard about agents follows from that loop running many times — reliability compounds multiplicatively so per-step accuracy that sounds excellent becomes a coin flip, cost grows quadratically because each turn resends the history, and every observation the loop ingests is untrusted input arriving on the same channel as your instructions.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>An agent is a loop: the model proposes a tool call, your code runs it, the result goes back into the history, repeat until done or capped.</li>
+<li>Success over n steps is $p^n$: 95% per step gives 36% over 20 steps, so cutting model-decided steps beats changing the model.</li>
+<li>Use one only when the task needs dynamic multi-step decisions; a single retrieval is RAG, and a fixed workflow is ordinary code.</li>
+<li>The traps: cost grows quadratically because history is resent, and prompt injection has no fix, so limit what a tricked agent can do.</li>
+</ul></div>
 
 <!-- What is an agent -->
 <div class="g2">
@@ -344,13 +351,9 @@ response = client.messages.create(
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>What is an agent?</strong> "An agent is an LLM that can reason across multiple steps and take actions via tool calls — breaking a complex goal into sub-tasks, calling the right tools in sequence, incorporating results, and repeating until the task is complete. The core loop is ReAct: Thought → Action → Observation → repeat."</p>
-<p style="margin-top:8px"><strong>How does tool calling work?</strong> "You define tools as JSON schemas with name, description, and input parameters. The LLM reads the descriptions and decides which tool to call. Your code executes it, appends the result to the conversation, and sends it back to the LLM for the next step. The description quality is critical — it's what the LLM uses to select the right tool."</p>
-<p style="margin-top:8px"><strong>What are the biggest risks with agents?</strong> "Irreversible actions — agents can send emails, delete records, make purchases. Always require explicit confirmation before any write action that can't be undone. Prompt injection — malicious content in retrieved docs can hijack the agent. Separate tool outputs from system instructions. And cascading failures — one wrong step makes downstream steps wrong. Set iteration budgets, validate outputs between steps, log every action."</p>
-<p style="margin-top:8px"><strong>When not to use an agent?</strong> "If the task is a single retrieval + generation (use RAG), a single classification (use a fine-tuned model), or a fixed deterministic workflow (use a traditional pipeline). Agents add real complexity and failure modes. Only reach for agents when the task genuinely requires multi-step reasoning with dynamic tool selection."</p>
-<p style="margin-top:8px"><strong>Lead with the compounding arithmetic — it is the answer to "why are agents unreliable".</strong> Success is pⁿ, so 95% per step is 60% over 10 steps and <strong>36% over 20</strong>. Hitting 90% across 20 steps needs 99.5% per step, which nothing currently delivers on open-ended tool use. So the lever is step count, not model choice: at 95%, cutting 20 steps to 5 takes you from 36% to 77%. That is why production agents are mostly deterministic software with a model at a few decision points.</p>
-<p style="margin-top:8px"><strong>Know the cost shape.</strong> Each iteration resends the history, so tokens processed are the sum of prefixes — a 10-step loop at 500 tokens per step processes 27,500 tokens, <strong>5.5× the naive 5,000</strong>, and 20 steps is 10.5×. Mention that prompt caching is what makes this survivable, and that long observations must be truncated before they enter the history.</p>
-<p style="margin-top:8px"><strong>On prompt injection, give the structural reason rather than a list of tips.</strong> SQL injection is solvable because SQL has a parser and prepared statements separate code from data. A model receives system prompt, user input and retrieved content as one token stream with no privileged position and no parse step — so its only defence is being persuaded, which is what the attacker is doing. Therefore: least privilege on tools, human approval for irreversible actions, and design so a fully compromised model still cannot do unacceptable damage. <strong>The right question is not "can it be tricked" but "what can it do once tricked".</strong></p>
+<p><strong>Lead with the compounding arithmetic — it is the answer to "why are agents unreliable".</strong> Success is pⁿ, so per-step accuracy that sounds excellent collapses over a long task, and the lever is step count rather than model choice. That is why production agents are mostly deterministic software with a model at a few decision points.</p>
+<p><strong>When not to use an agent?</strong> "If the task is a single retrieval + generation (use RAG), a single classification (use a fine-tuned model), or a fixed deterministic workflow (use a traditional pipeline). Only reach for an agent when the task genuinely needs multi-step reasoning with dynamic tool selection."</p>
+<p><strong>Expect</strong> "how would you make this agent reliable?", "what does a 10-step loop really cost?" and "how do you stop prompt injection?" — all in Check yourself below. <strong>Do not claim</strong> delimiting or filtering tool results fixes prompt injection: the right question is not "can it be tricked" but "what can it do once tricked".</p>
 </div>
 
 
@@ -438,4 +441,28 @@ def agent(task, llm, max_steps=6):
 # unbounded cost. Log every step -- an agent you cannot replay is undebuggable.</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">Your agent is 95% reliable per step and a typical task takes 20 steps. A colleague proposes switching to a slightly better model. What success rate do you have now, and what would you try first instead?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">$0.95^{20} \approx 0.36$, so about 36%. Reaching 90% over 20 steps needs about 99.5% per step, which no model delivers on open-ended tool use. Cut the number of model-decided steps instead: at 95%, 5 steps give 77% with the same model. Then make steps verifiable so failures are retried (two attempts at 95% is 99.75%), and checkpoint so a late failure does not restart from zero.</div></details></li>
+<li><div class="qa-q">You budget a 10-step agent at 5,000 tokens, since each step adds about 500. The bill is far higher. Why, and by how much?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Each iteration resends the whole history, so tokens processed are the sum of the prefixes: 500 × (1 + 2 + … + 10) = 27,500, about 5.5× the estimate, and 20 steps would be 10.5×. Budget with the quadratic, use prompt caching for the unchanged prefix, and truncate or summarise long observations before they enter the history.</div></details></li>
+<li><div class="qa-q">A colleague says prompt injection is handled: retrieved content is now wrapped in <code>&lt;tool_result&gt;</code> tags. Why is that not a fix, and what actually reduces the risk?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The model still receives instructions and data as one token sequence with no parser to enforce the boundary, so tags only make injection less likely; the model must still be persuaded, which is what the attacker does. Assume it will sometimes succeed and limit the damage: least-privilege tools, human approval for irreversible actions, tool arguments validated against an allowlist outside the model, a planner that never sees untrusted content, and logs of every action.</div></details></li>
+<li><div class="qa-q">To control context length you keep only the last 10 turns. Long sessions now ignore constraints the user gave at the start. What went wrong?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">A plain sliding window silently drops the earliest turns, and those usually hold the task statement and its constraints. Pin the system prompt and the task, slide only the tool history, and move older facts into a summary or an external memory store that is retrieved when relevant.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-agents"><div class="rel-h" id="rel-agents">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#llm"></a><span class="rel-why">ReAct among the prompt patterns, and why the middle of a long context is used least</span></li>
+<li><a class="rel-link" href="#rag"></a><span class="rel-why">the single-step alternative, and multi-hop agentic retrieval</span></li>
+<li><a class="rel-link" href="#vectordb"></a><span class="rel-why">the store behind episodic and semantic memory</span></li>
+<li><a class="rel-link" href="#transfer"></a><span class="rel-why">distilling small, cheap models for routing sub-tasks</span></li>
+</ul></aside>
 </section>

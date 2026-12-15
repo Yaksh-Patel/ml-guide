@@ -1,11 +1,18 @@
 <section class="section" id="sec-xgb">
 <div class="sec-title">XGBoost, LightGBM &amp; CatBoost</div>
 <div class="sec-desc">Gradient boosting says "fit a tree to the gradient" and leaves open how the tree is grown and what its leaf values should be. XGBoost answers both by writing regularisation into the objective and expanding it to second order, so the leaf value, the split gain and the pruning rule all fall out of one equation; that derivation is the interview question, and it is short enough to do from memory. LightGBM and CatBoost boost the same way and differ in how they grow trees, sample rows and encode categoricals, which decides which one to pick.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Gradient boosting with a price on leaves and on large leaf values written into the objective, and the loss expanded to second order.</li>
+<li>Each leaf's best value is $w^* = -G/(H+\lambda)$, and the split gain and γ pruning fall out of the same equation.</li>
+<li>Start with XGBoost; switch to LightGBM above roughly half a million rows, and to CatBoost when raw high-cardinality categoricals dominate.</li>
+<li>The trap: <code>min_child_weight</code> is a Hessian sum, not a row count, and NaNs never seen in training follow a default branch nobody learned.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">The objective, with complexity priced in</div>
 <div class="card-body">Standard boosting minimises training loss and controls complexity from outside — via depth caps and a learning rate. XGBoost puts the cost of complexity <em>inside</em> the thing being minimised:</div>
 <div class="formula math-formula">$$\mathcal{L} = \sum_i L\big(y_i, \hat y_i\big) \;+\; \sum_k \Omega(f_k), \qquad \Omega(f) = \underbrace{\gamma T}_{\text{price per leaf}} + \underbrace{\tfrac{1}{2}\lambda\|w\|^2}_{\text{L2 on leaf values}} + \underbrace{\alpha\|w\|_1}_{\text{L1 on leaf values}}$$</div>
-<div class="card-body" style="margin-top:8px">where <em>T</em> is the number of leaves in the tree and <em>w</em> the vector of leaf output values. Two things are being charged for: <strong>having leaves at all</strong> (γ) and <strong>leaves with large outputs</strong> (λ, α). Everything below is a consequence of asking what tree minimises this.</div><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#xgbflow">XGBoost, Step by Step</a>.</p></div>
+<div class="card-body" style="margin-top:8px">where <em>T</em> is the number of leaves in the tree and <em>w</em> the vector of leaf output values. Two things are being charged for: <strong>having leaves at all</strong> (γ) and <strong>leaves with large outputs</strong> (λ, α). Everything below is a consequence of asking what tree minimises this.</div>
 </div>
 
 <div class="card cg"><div class="card-title">Second order, and why it buys a closed form</div>
@@ -95,7 +102,7 @@
 <div class="card-body">At every candidate split, XGBoost puts the non-missing rows on their sides, then tries the missing rows <em>both</em> ways and keeps whichever gives more gain. That direction is stored in the node.</div>
 <div class="card-body" style="margin-top:8px">This is genuinely better than imputation, because missingness is frequently informative — an unfilled income field is not a typical income, it is a different kind of applicant. Mean-imputing throws that signal away; XGBoost gets to use it. It is also fast, since the sparsity-aware pass only visits present values.</div>
 <div class="box warn"><div class="bl">the production bug this creates</div>
-<p>The direction is learned <em>from the missing values seen in training</em>. If a column has no missing values in your training data and starts arriving as NaN in production — a broken upstream join, a new client who does not send the field — then no direction was ever learned for it and the rows go left by default. The model does not error and the predictions are quietly meaningless for those rows. <strong>Check that your training data's missingness pattern matches production's</strong>, and if a field can go missing later, make sure some of it is missing now.</p></div></div>
+<p>The direction is learned <em>from the missing values seen in training</em>. If a column has no missing values in your training data and starts arriving as NaN in production — a broken upstream join, a new client who does not send the field — then no direction was ever learned for it and the rows simply follow whichever branch the node stored as its default (which side depends on the tree method). The model does not error and the predictions are quietly meaningless for those rows. <strong>Check that your training data's missingness pattern matches production's</strong>, and if a field can go missing later, make sure some of it is missing now.</p></div></div>
 
 <div class="card cg"><div class="card-title">The engineering that made it feasible</div>
 <ul class="bul">
@@ -133,7 +140,6 @@
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>Imputing before XGBoost.</strong> You are replacing information with a guess. Pass the NaNs through and let the split learn a direction — then verify that production missingness looks like training missingness</li>
-<li><strong>Reading <code>min_child_weight</code> as a row count.</strong> It is a Hessian sum. On classification, 1 is very permissive; on regression it is literally a row count. Two different meanings, one parameter name</li>
 <li><strong>Leaving γ at 0 and controlling complexity only with depth.</strong> γ is the one knob that prunes on the objective itself, which is strictly better-targeted than a blanket depth cap. It is underused</li>
 <li><strong>Forgetting the seed</strong> with subsampling on. Two runs then differ, and you cannot distinguish a real gain from a reseed</li>
 <li><strong>Skipping <code>scale_pos_weight</code> on imbalanced data</strong> — or setting it and then quoting the probabilities. It multiplies positive gradients, so it deliberately shifts the implied base rate</li>
@@ -142,11 +148,8 @@
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>"How does XGBoost differ from vanilla gradient boosting?" is the question, and the answer is the derivation.</strong> Take the loss to second order, and each leaf's contribution becomes a quadratic Gw + ½(H+λ)w². Minimise it: w* = −G/(H+λ), worth −½G²/(H+λ). Sum over leaves and the split gain is just the difference between structures, minus γ for the extra leaf. <strong>Leaf value, split score and pruning rule all come from one equation</strong> — that is the contribution, and being able to walk it through is the differentiator.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why does the second-order term help?" — Curvature gives a step size. First-order boosting knows the direction and takes whatever step the learning rate dictates; with the Hessian, the optimal leaf value is available in closed form — large steps where the loss is flat, small where it curves.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "How does it handle missing values?" — It tries both directions at each split and keeps the higher-gain one, storing that direction in the node. Then add the failure case, because it shows production experience: if nothing was missing in training, no direction was learned, and NaNs arriving later go left silently.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "XGBoost, LightGBM or CatBoost?" — Same algorithm, different engineering. LightGBM grows leaf-wise on aggressive histograms, so it wins on speed above roughly half a million rows but needs <code>num_leaves</code> held down; CatBoost's ordered target statistics make it the default when high-cardinality categoricals dominate; XGBoost's level-wise growth is the conservative reference.</p>
-<p style="margin-top:8px"><strong>Worth volunteering:</strong> that <code>min_child_weight</code> is a Hessian sum, so on classification a hundred confident rows can sum to less than 1 — it counts informative rows rather than rows. And that monotone constraints are why boosting is deployable in regulated credit at all. Both are things people who have only tuned XGBoost do not say.</p>
+<p><strong>"How does XGBoost differ from vanilla gradient boosting?" is the question, and the answer is the derivation.</strong> Second-order expansion, then w* = −G/(H+λ) per leaf, then the split gain as the difference between structures minus γ for the extra leaf. <strong>Leaf value, split score and pruning rule all come from one equation</strong> — walk it through rather than listing features.</p>
+<p style="margin-top:8px"><strong>Expect</strong> "why does the second-order term help?", "how does it handle missing values?" and "XGBoost, LightGBM or CatBoost?" — all are in Check yourself below, with the <code>min_child_weight</code> point that people who have only tuned XGBoost never make. Volunteer monotone constraints for any regulated setting. <strong>Do not claim</strong> the probabilities are usable as they are after <code>scale_pos_weight</code>.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -185,4 +188,33 @@ print(&quot;test ROC-AUC  &quot;, round(roc_auc_score(yte, p), 4))
 
 # Monotone constraints: the feature that makes XGBoost defensible in credit risk
 mono = xgb.XGBClassifier(n_estimators=200, monotone_constraints=&#x27;(1,&#x27; + &#x27;0,&#x27;*28 + &#x27;0)&#x27;)</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">Why can XGBoost compute a leaf's output in one shot, where first-order boosting has to borrow a step size from the learning rate? Use a leaf with G = −6 and H = 3.</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">With the Hessian, the leaf's contribution Gw + ½(H + λ)w² is a quadratic with an exact minimum, w* = −G/(H + λ) = 6/(3 + λ): 2.00 at λ = 0, 1.50 at λ = 1. Curvature sets the step, large where the loss is flat and small where it curves; first-order boosting knows only the direction. λ bites hardest on leaves with a small H: at λ = 10 this leaf drops to 0.46, while a leaf with G = −600, H = 300 only moves from 1.99 to 1.94.</div></details></li>
+<li><div class="qa-q">A candidate split has a gain of 2.606 before γ is subtracted, and γ = 3. What happens to it under <code>tree_method='hist'</code>, and under <code>'exact'</code>?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The net gain is 2.606 − 3 = −0.394, so it does not pay for its extra leaf. Under <code>hist</code> (the default since 2.0) the split is simply never made. Under <code>exact</code> it is made, because its raw gain is positive, and the bottom-up prune pass then removes it unless a split beneath it clears γ, in which case the weak split survives as the route to that one.</div></details></li>
+<li><div class="qa-q">A binary classifier runs with <code>min_child_weight=1</code>. A candidate leaf would hold 100 rows that the model already predicts at p = 0.99. Is the leaf allowed, and is that sensible?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">No: the log-loss Hessian is p(1 − p) = 0.0099 per row, so the leaf's ΣH is 0.99, below 1. That is sensible, because rows the model already predicts confidently carry almost no information about how to improve. It also means the number has no row-count scale on classification, so 10 or 50 is a normal setting there. Under squared loss h = 1 per row, and it really is a row count.</div></details></li>
+<li><div class="qa-q"><code>income</code> was never missing in the training data. After an upstream join breaks, it starts arriving as NaN in production. What does the model do?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">It does not error. At each split on income, the NaN rows follow whichever default branch the node stored, and that branch was never learned from missing data, so those predictions are quietly meaningless. Monitor missingness rates in production against training, and if a field can go missing later, make sure some of it is missing in the training data.</div></details></li>
+<li><div class="qa-q">Project A has 5 million rows of mostly numeric features. Project B has 200,000 rows dominated by raw merchant and postcode IDs. Which library for each, and what do you watch?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">LightGBM for A: histograms and leaf-wise growth give most of the accuracy at a fraction of the training time above roughly half a million rows. Leaf-wise trees grow deep and lopsided, so control them with <code>num_leaves</code> and <code>min_data_in_leaf</code>, not <code>max_depth</code>. CatBoost for B: ordered target statistics encode each category without the row's own label leaking into its feature.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-xgb"><div class="rel-h" id="rel-xgb">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#xgbflow"></a><span class="rel-why">the whole algorithm on one zoomable map, with a worked number at every step</span></li>
+<li><a class="rel-link" href="#boosting"></a><span class="rel-why">the first-order algorithm this extends, and the learning-rate trade</span></li>
+<li><a class="rel-link" href="#dtree"></a><span class="rel-why">the Gini split search this gain replaces, and why leaves cannot extrapolate</span></li>
+<li><a class="rel-link" href="#featureeng"></a><span class="rel-why">the target-encoding leak CatBoost's ordered statistics prevent</span></li>
+<li><a class="rel-link" href="#explain"></a><span class="rel-why">TreeSHAP, which pairs with monotone constraints for adverse-action reasons</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">scale_pos_weight against resampling, and recalibrating afterwards</span></li>
+</ul></aside>
 </section>

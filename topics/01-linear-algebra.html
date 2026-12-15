@@ -1,6 +1,13 @@
 <section class="section" id="sec-linalg">
 <div class="sec-title">Linear Algebra</div>
 <div class="sec-desc">Not a prerequisite you clear and forget — the notation ML is written in. A dataset is a matrix, a layer is a matrix product, a similarity is a dot product, and a regulariser is a norm. Once these four sentences read as literal rather than metaphorical, most ML papers become parseable.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>The notation ML is written in: a dataset is an (n × d) matrix, a layer is a matrix product, a similarity is a dot product, a regulariser is a norm.</li>
+<li>Shapes must chain, (m × k)(k × n) = (m × n), and eigenvectors or the SVD give the directions a matrix stretches most, which is exactly PCA.</li>
+<li>Rank and the condition number tell you when a solve is unstable or a feature is redundant; ridge's $+\lambda I$ is the standard fix.</li>
+<li>The trap: forming $X^{T}X$, which squares the condition number, or inverting to solve. Use <code>lstsq</code> or <code>solve</code>, and never test <code>det == 0</code>.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Vectors: one row of your data</div>
 <div class="card-body">A vector is an ordered list of numbers, and in practice it is <strong>one row of your dataframe</strong>. A customer with age 34, balance 1200 and 3 accounts is the vector [34, 1200, 3]. Two operations on vectors carry almost all the weight in ML: length, and the dot product.</div>
@@ -203,11 +210,11 @@
 <div class="card cr"><div class="card-title">Mistakes that cost real time</div>
 <ul class="bul">
 <li><strong>Inverting a matrix to solve a system.</strong> <code>np.linalg.inv(A) @ b</code> is slower and numerically worse than <code>np.linalg.solve(A, b)</code>. If you find yourself typing <code>inv</code>, you almost always want <code>solve</code> or <code>lstsq</code></li>
-<li><strong>Forming XᵀX when QR or SVD would do.</strong> It squares the condition number (the rank card's worked polynomial loses six digits to it). Solve least squares with <code>lstsq</code>, and get PCA from the SVD of the centred X</li>
+<li><strong>Forming XᵀX when QR or SVD would do.</strong> It squares the condition number. Solve least squares with <code>lstsq</code>, and get PCA from the SVD of the centred X</li>
 <li><strong>Confusing eigenvalues with singular values.</strong> Eigen needs square; SVD does not. They coincide only for symmetric positive-semidefinite matrices — which covariance matrices happen to be, hence the confusion</li>
 <li><strong>Silent broadcasting.</strong> Adding a (3, 1) to a (1, 4) gives you a (3, 4) and no warning. Adding a (32,) bias to a (32, 10) activation broadcasts down the wrong axis and trains to a plausible-looking, wrong model</li>
 <li><strong>Ignoring rank.</strong> A rank-deficient XᵀX means your features are linearly dependent — one is a combination of the others. OLS has no unique answer, and the coefficients you get are arbitrary. Check <code>matrix_rank</code> before trusting any coefficient interpretation</li>
-<li><strong>Testing for singularity with the determinant.</strong> It depends on scale (the determinant card's 0.1 × I) and rounds a singular matrix to a tiny non-zero (the rank card's −6.4 × 10⁻¹⁴). Use <code>cond</code> or <code>matrix_rank</code>, which measure the thing you care about</li>
+<li><strong>Testing for singularity with the determinant.</strong> It depends on scale and rarely comes out exactly 0 in floating point. Use <code>cond</code> or <code>matrix_rank</code>, which measure the thing you care about</li>
 <li><strong>Getting the order wrong in a transpose or inverse.</strong> (AB)ᵀ is BᵀAᵀ, not AᵀBᵀ. With square matrices the wrong order still has the right shape, so nothing raises and the derivation is silently wrong</li>
 </ul></div>
 
@@ -221,8 +228,7 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>If asked why linear algebra matters:</strong> be concrete rather than reverent. "A forward pass is a chain of matrix products. Attention is a scaled dot product. PCA is the eigendecomposition of a covariance matrix. Ridge and lasso differ only in which norm they penalise." Four sentences, four load-bearing facts.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why does PCA use SVD instead of eigendecomposition?" — Because forming XᵀX squares the condition number and loses precision; SVD gets the same singular directions straight from X. Say the words "condition number" and the question is over.</p>
-<p style="margin-top:8px"><strong>Also common:</strong> "Why divide attention scores by √d_k?" — Variance of the dot product grows with dimension; without the scaling, softmax saturates and gradients vanish.</p>
+<p style="margin-top:8px"><strong>Expect</strong> "why does PCA use SVD instead of eigendecomposition?" and "why divide attention scores by √d_k?" — both are in Check yourself below. Say the words "condition number" in the first and the question is over.</p>
 <p style="margin-top:8px"><strong>Do not say</strong> that matrix multiplication is commutative, or that you would invert a matrix to solve a linear system. Both are quick, memorable ways to lose the room.</p>
 </div>
 
@@ -277,4 +283,32 @@ Z = rng.normal(size=(5, 100_000))
 print(&quot;max |cov(L z) - C|&quot;, np.abs(np.cov(L @ Z) - C).max().round(3))</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">A pipeline guards its OLS fit with <code>if np.linalg.det(X.T @ X) == 0: raise</code>. Why will this guard almost never fire when it should, and sometimes look alarming when it should not?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Floating point rarely produces an exact 0: a truly singular XᵀX comes back as something like −6 × 10⁻¹⁴, so the check passes. And the determinant scales with units, so a perfectly conditioned matrix such as 0.1 × I in 100 dimensions has determinant 10⁻¹⁰⁰. What you care about is how close the matrix is to losing a direction, which is the condition number or <code>matrix_rank</code>, not the volume.</div></details></li>
+<li><div class="qa-q">A feature engineer adds <code>total = a + b</code> next to <code>a</code> and <code>b</code>. What happens to the OLS coefficients, and why does adding a ridge penalty fix it?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The columns are linearly dependent, so X loses a rank and XᵀX has a zero eigenvalue with eigenvector [1, 1, −1]. Any w + t·[1, 1, −1] fits equally well, so the coefficients are not defined: <code>solve</code> fails and <code>lstsq</code> returns one arbitrary (minimum-norm) choice. Ridge adds λ to every eigenvalue, so XᵀX + λI is positive definite for any λ &gt; 0 and has exactly one solution.</div></details></li>
+<li><div class="qa-q">Why does scikit-learn's PCA run an SVD on the centred X instead of eigendecomposing the covariance matrix, when both give the same directions?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The eigenvalues of XᵀX are the squared singular values of X, so forming the covariance squares the condition number: κ(X) ≈ 10⁴ becomes 10⁸, and half of float64's 16 digits are gone before you start. The SVD reads the same directions straight off X at κ(X). The centring matters too: the covariance subtracts the mean internally and the SVD does not, so skip it and the two stop agreeing.</div></details></li>
+<li><div class="qa-q">Attention divides q·k by √d_k. What goes wrong at d_k = 64 if you leave it out?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">With roughly independent unit-variance components, a dot product of two d-dimensional vectors has variance d, so the raw scores have a standard deviation of about 8. Softmax over logits that spread out saturates into a near one-hot, and its gradient is close to zero almost everywhere, so training stalls. Dividing by √d_k brings the variance back to about 1, whatever the dimension.</div></details></li>
+<li><div class="qa-q">You build a correlation matrix pairwise on data with missing values and <code>np.linalg.cholesky</code> raises "not positive definite". Every entry is between −1 and 1. What has gone wrong?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Each pair was estimated on different rows, so the entries need not be consistent with any real dataset. A genuine covariance or correlation matrix is PSD, because wᵀΣw is the variance of a projection and cannot be negative. Pairwise estimates can break that: corr 0.9, 0.9 and −0.9 between three variables gives a −0.8 eigenvalue. Check the smallest eigenvalue, and repair the matrix (for example by clipping eigenvalues to a small positive value) before sampling from it or inverting it.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-linalg"><div class="rel-h" id="rel-linalg">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#dimred"></a><span class="rel-why">PCA as the eigenvectors of the covariance, computed through the SVD</span></li>
+<li><a class="rel-link" href="#reg"></a><span class="rel-why">choosing λ for ridge's +λI, and why the L1 ball's corners zero out weights</span></li>
+<li><a class="rel-link" href="#linlog"></a><span class="rel-why">the least-squares fit that rank and conditioning decide the stability of</span></li>
+<li><a class="rel-link" href="#calc"></a><span class="rel-why">a PSD Hessian as the test for convexity, and Lagrange's route to the eigenvalue equation</span></li>
+<li><a class="rel-link" href="#attention"></a><span class="rel-why">scaled dot products in action, and where the √d_k goes</span></li>
+</ul></aside>
 </section>

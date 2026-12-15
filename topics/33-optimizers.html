@@ -1,6 +1,13 @@
 <section class="section" id="sec-optim">
 <div class="sec-title">Optimization Algorithms</div>
 <div class="sec-desc">Gradient descent tells you which way is downhill. It says nothing about how far to step, and on a loss surface where curvature differs by orders of magnitude between directions, that omission is the whole problem. Every optimiser here is an answer to it — momentum accumulates a direction, adaptive methods give each parameter its own step size, and schedules change the answer over time.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>Gradient descent gives a direction, not a step size. An optimiser decides how far to step when curvature differs wildly between directions.</li>
+<li>Momentum averages about 1/(1−β) gradients; Adam divides by the RMS of recent gradients, so each step is about α whatever the gradient scale.</li>
+<li>AdamW for transformers, SGD with momentum and cosine decay for convnets, and the learning rate tuned before anything else.</li>
+<li>The trap: Adam makes α transferable, not irrelevant. Compare optimisers only at each one's own tuned rate.</li>
+</ul></div>
 
 <div class="card cb"><div class="card-title">Momentum: an average with a memory you can measure</div>
 <div class="card-body">Plain SGD treats each minibatch gradient as the truth and steps along it, so in a narrow valley it bounces between the walls and creeps along the floor. Momentum accumulates an exponentially weighted average of past gradients and steps along <em>that</em>:</div>
@@ -14,7 +21,7 @@
 <tr><td>0.999</td><td>~1,000 steps</td><td>up to 1,000×</td></tr>
 </table>
 <div class="card-body" style="margin-top:10px">That explains both of momentum's effects at once. Components that <strong>agree</strong> across steps — the valley floor — accumulate and get amplified up to 1/(1−β) times. Components that <strong>alternate</strong> — the walls — cancel in the average. So it simultaneously accelerates progress and damps oscillation, which is why it is not a heuristic bolted onto SGD but a strict improvement, and why β = 0.9 with 1/(1−β) = 10 is the near-universal default.</div>
-<div class="card-body" style="margin-top:8px">It also explains a common surprise: <strong>raising β requires lowering the learning rate.</strong> The effective step is roughly α/(1−β), so moving β from 0.9 to 0.99 multiplies the effective step by 10, and keeping α fixed usually diverges.</div><div class="box tip"><div class="bl">see it as a flowchart</div><p>The whole algorithm on one zoomable map, with a worked number at every step: <a href="#nnflow">Training a Neural Net, Step by Step</a>.</p></div>
+<div class="card-body" style="margin-top:8px">It also explains a common surprise: <strong>raising β requires lowering the learning rate.</strong> The effective step is roughly α/(1−β), so moving β from 0.9 to 0.99 multiplies the effective step by 10, and keeping α fixed usually diverges.</div>
 </div>
 
 <div class="anim-wrap"><div class="anim-title">Optimiser paths down an ill-conditioned valley</div>
@@ -122,7 +129,7 @@
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>Not tuning the learning rate because the optimiser is adaptive.</strong> Adam makes α <em>transferable</em>, not irrelevant</li>
-<li><strong>Raising momentum without lowering α.</strong> The effective step is α/(1−β), so 0.9 → 0.99 multiplies it by ten</li>
+<li><strong>Raising momentum without lowering α.</strong> The effective step is α/(1−β), so a higher β is a bigger step</li>
 <li><strong>Leaving β₂ at 0.999 for a long run.</strong> Adapts too slowly as the gradient distribution shifts. Large-model recipes use 0.95</li>
 <li><strong>Comparing optimisers at one learning rate each.</strong> Every optimiser has its own optimal α, often orders of magnitude apart. A fair comparison tunes α for each; otherwise you are measuring which default happened to suit your problem</li>
 <li><strong>Forgetting that the scheduler needs stepping</strong> — and at the right granularity. A per-step schedule stepped once per epoch decays hundreds of times too slowly, and nothing errors</li>
@@ -137,10 +144,8 @@
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Explain momentum with the window.</strong> "It is an exponential moving average over roughly 1/(1−β) gradients — ten at β = 0.9. Consistent directions accumulate and get amplified up to 10×, alternating ones cancel, so it accelerates and damps at the same time." Then the consequence most people miss: the effective step is α/(1−β), so raising β means lowering α.</p>
-<p style="margin-top:8px"><strong>Explain Adam by its units.</strong> "m̂/√v̂ is a gradient divided by the RMS of a gradient, so it is dimensionless and of order 1 — the step is about α no matter how large the gradients are. That is why α transfers across architectures and why sparse embeddings still get updates." A far better answer than "it adapts the learning rate per parameter".</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why does Adam need bias correction, and why warmup?" — At t = 1, v is a thousandth of its proper size, so √v is 31.6× too small and the first step would be 31.6× too large. Correction fixes the mean; warmup fixes the <strong>variance</strong>, because v̂ from a handful of gradients is unreliable and you are dividing by its square root. That distinction — mean versus variance — is the answer that stands out.</p>
-<p style="margin-top:8px"><strong>Two things worth volunteering:</strong> that large runs use β₂ = 0.95 rather than the 0.999 default, because 0.999 averages over ~1,000 steps and adapts too slowly; and that Adam's state is two buffers per parameter, so a 7B model in fp32 carries 112 GB of weights, gradients and optimiser state — which is why sharding and 8-bit optimisers exist. <strong>Be careful with</strong> "Adam generalises worse than SGD": true and reproducible on convnets, largely absent on transformers, and partly an artefact of Adam's broken L2 that AdamW fixed.</p>
+<p><strong>Explain momentum with the window, and Adam by its units.</strong> "Momentum averages roughly 1/(1−β) gradients, so consistent directions accumulate and alternating ones cancel: it accelerates and damps at once. Adam's m̂/√v̂ is a gradient divided by the RMS of a gradient, so it is dimensionless and the step is about α no matter how large the gradients are." A far better answer than "it adapts the learning rate per parameter".</p>
+<p><strong>Expect</strong> "why bias correction, and why warmup as well?", "why β₂ = 0.95 in large runs?" and "why does a 7B model need so much memory to train?" — all three are in Check yourself below; the mean-versus-variance distinction in the first is the answer that stands out. <strong>Do not claim</strong> "Adam generalises worse than SGD" as a law: it holds on convnets, is largely absent on transformers, and was partly Adam's broken L2, which AdamW fixed.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
@@ -194,4 +199,31 @@ for f in (sgd, momentum, rmsprop, adam):
     print(f&quot;{f.__name__:9} at lr=0.01: {run(f):9.2e}   tuned: {best:9.2e} at lr={lr}&quot;)</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">Training with SGD and momentum is stable at β = 0.9. A colleague raises β to 0.99 for "smoother" updates, keeps α the same, and the run diverges. Why?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Momentum averages roughly 1/(1−β) gradients, and in a consistent direction the effective step is about α/(1−β). Going from 0.9 to 0.99 moves that from 10α to 100α, a tenfold larger step at the same α. Raising β means lowering α by about the same factor.</div></details></li>
+<li><div class="qa-q">Adam already applies bias correction. Why do transformer runs still use learning-rate warmup on top of it?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">The two fix different things. At step 1 with β₂ = 0.999, v is a thousandth of its proper size, so √v is 31.6× too small and, sitting in the denominator, would make the first step 31.6× too large; bias correction fixes that <em>mean</em>. It does not fix the <em>variance</em>: v̂ built from a handful of gradients is unreliable, and dividing by its square root gives erratic steps. Warmup keeps the steps small until v̂ has seen enough gradients to trust. SGD has no adaptive denominator, which is why SGD-trained convnets often skip warmup.</div></details></li>
+<li><div class="qa-q">Why do large language model recipes set Adam's β₂ to 0.95 rather than the published default of 0.999?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">β₂ sets how many recent squared gradients v averages over: about 1,000 steps at 0.999 and about 20 at 0.95. Over a long run the gradient distribution shifts, and a 1,000-step average reacts too slowly, so the step sizes lag behind the actual gradient scale. 0.95 adapts fast enough to track it.</div></details></li>
+<li><div class="qa-q">A 7B-parameter model is 28 GB in fp32. Why does training it with Adam need far more memory than that, and what are the options?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Training holds the weights, the gradients and Adam's two buffers m and v, each the size of the model: 4 × 28 = 112 GB, before any activations. The options are sharding the optimiser state across devices (ZeRO/FSDP), 8-bit Adam or Adafactor (a small quality cost), mixed precision, or SGD with momentum, which keeps one buffer instead of two.</div></details></li>
+<li><div class="qa-q">A colleague runs SGD and Adam at lr = 0.01 each on the same problem, sees SGD win, and concludes SGD is the better optimiser. What is wrong with the experiment?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Each optimiser has its own best learning rate, often orders of magnitude apart, so one shared rate measures which default suited the problem. In the runner above, at 0.01 Adam ends at a loss of 10.7 against SGD's 0.15; tuned on the same grid, Adam reaches 0.0063 (at lr = 0.5) while SGD stays at 0.15. Tune α for each optimiser before comparing.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-optim"><div class="rel-h" id="rel-optim">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#nnflow"></a><span class="rel-why">where the optimiser step sits in a full training step, with a worked number at each stage</span></li>
+<li><a class="rel-link" href="#nnreg"></a><span class="rel-why">why AdamW's decoupled weight decay differs from Adam's L2 term</span></li>
+<li><a class="rel-link" href="#backprop"></a><span class="rel-why">where the gradients come from, and how global-norm clipping works</span></li>
+<li><a class="rel-link" href="#calc"></a><span class="rel-why">second-order methods, and what a Hessian's n² entries mean at 7 billion parameters</span></li>
+</ul></aside>
 </section>

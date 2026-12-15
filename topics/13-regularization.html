@@ -1,6 +1,13 @@
 <section class="section" id="sec-reg">
 <div class="sec-title">Regularization</div>
 <div class="sec-desc">Every regulariser makes the same bet: accept more training error in exchange for less test error. What separates them is the assumption each one encodes about which models are implausible before you have seen any data — and that assumption, not the formula, is what you are choosing when you pick L1 over L2. This topic covers the classical penalties (L1, L2, elastic net), the Bayesian-prior reading of them, and early stopping.</div>
+<div class="tldr"><div class="tldr-h">In 30 seconds</div>
+<ul>
+<li>A penalty on weight size added to the loss: accept a little more training error in exchange for less test error.</li>
+<li>With orthonormal features lasso subtracts λ and clips at zero, while ridge divides by $(1+\lambda)$. That is why L1 selects features and L2 only shrinks.</li>
+<li>Ridge when most features matter a little or are correlated, lasso when most are irrelevant, elastic net for correlated groups that should move together.</li>
+<li>The trap: penalising unscaled features, or reading a lasso path as feature importance when correlated features can swap places.</li>
+</ul></div>
 
 <div class="formula math-formula">$$\text{objective} = \underbrace{\text{data loss}}_{\text{fit the sample}} \;+\; \lambda \cdot \underbrace{\text{penalty}}_{\text{prefer simpler models}}$$</div>
 
@@ -101,7 +108,6 @@
 <ul class="bul">
 <li><strong>Guessing λ.</strong> The right value spans orders of magnitude and depends on n and on the feature scaling. Search log-spaced, and re-search when the dataset size changes materially</li>
 <li><strong>Tuning λ on the test set.</strong> λ is a hyperparameter like any other. Selecting it on the data you then report makes the report optimistic by an unknown margin</li>
-<li><strong>Reading a lasso path as feature importance.</strong> Among correlated features it keeps one arbitrarily. Check stability across bootstraps, or use elastic net so groups move together</li>
 <li><strong>Adding regularisation to fix a bias problem.</strong> Regularisation trades variance for bias. If train and validation error are both high, the model is underfitting and more penalty makes it strictly worse — check the learning curve before reaching for λ</li>
 </ul></div>
 
@@ -113,7 +119,7 @@
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Expect:</strong> "Why does L1 give sparsity and L2 not?" — Give the arithmetic rather than the diamond picture. With orthonormal features, lasso is soft-thresholding — subtract λ and clip at zero — while ridge multiplies by 1/(1+λ). Subtraction has a floor, multiplication does not, so anything below λ is eliminated exactly and nothing under ridge ever arrives at zero. If you want the gradient version: d|w|/dw = ±1 regardless of magnitude, while d(w²)/dw = 2w vanishes as w → 0.</p>
+<p><strong>Expect:</strong> "Why does L1 give sparsity and L2 not?" Answer with the soft-thresholding arithmetic, not the diamond picture; it and the usual follow-ups are in Check yourself below.</p>
 <p style="margin-top:8px"><strong>Frame the choice as a prior.</strong> "L2 is a Gaussian prior on the weights, L1 a Laplace prior — so the question is whether I believe every feature contributes a little or that most contribute nothing." That reframing turns a memorised comparison into a modelling argument, and it explains why λ should be larger on small datasets.</p>
 <p style="margin-top:8px"><strong>Do not</strong> propose regularisation for a model that is underfitting — check whether train error is already high first.</p>
 </div>
@@ -142,4 +148,32 @@ for name, m in [(&#x27;ridge  L2&#x27;, Ridge(alpha=10)),
 print(&quot;\nlasso path (coefficients as alpha grows):&quot;)
 for a in (.1, .5, 1.0, 2.0, 3.0):
     print(f&quot;  alpha={a:&lt;4}&quot;, Lasso(alpha=a).fit(X, y).coef_.round(2))</code></pre></div>
+
+<div class="card check"><div class="card-title">Check yourself</div>
+<ol class="qa">
+<li><div class="qa-q">With orthonormal features and λ = 0.5, two unpenalised coefficients are 0.4 and 0.1. What does each become under lasso and under ridge, and why can ridge never reach zero?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Lasso subtracts λ and clips: both are below 0.5, so both become exactly 0. Ridge divides by 1 + λ = 1.5: 0.4 → 0.267 and 0.1 → 0.067. Ridge multiplies by a constant, so a small coefficient only gets smaller; subtraction has a floor, multiplication does not. In gradient terms, the L1 push has magnitude 1 at any size, while the L2 push 2w dies out as w → 0.</div></details></li>
+<li><div class="qa-q">A lasso model keeps <code>monthly_income</code> and zeroes <code>annual_income_band</code>, which is strongly correlated with it. A stakeholder concludes the income band does not matter. What is wrong?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">With two correlated, genuinely predictive features, one coefficient fits the data almost as well as two and costs less penalty, so lasso keeps one and noise decides which. A bootstrap refit may keep the other. The zero says "redundant given the other", not "irrelevant". Check selection stability across resamples, or use elastic net so the correlated pair enters or leaves together.</div></details></li>
+<li><div class="qa-q">Two analysts fit the same ridge model without scaling; one records income in dollars, the other in thousands. Why do they get different models?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">A coefficient's size is inversely proportional to its feature's scale. In thousands, the income coefficient is 1,000 times larger, so its L2 penalty is 10⁶ times larger, and ridge shrinks it hard; in dollars it is almost free. The choice of units decided the regularisation. Standardise inside a <code>Pipeline</code> so the scaler is refit per CV fold.</div></details></li>
+<li><div class="qa-q">Train error and validation error are both high and close together. A colleague proposes doubling λ. What do you say?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">That is underfitting: a bias problem, not a variance problem. Regularisation trades variance for bias, so more penalty makes the model strictly worse. Lower λ, or give the model more capacity (features, interactions, a more flexible model), and check the learning curve first.</div></details></li>
+<li><div class="qa-q">You tuned λ by cross-validation on 100,000 rows, then retrain on a 2,000-row subset for a new market. Should the best λ go up or down?</div>
+<details class="qa-a"><summary>Show answer</summary>
+<div class="qa-body">Up. The penalty is the negative log of a prior and λ is how strongly you hold it. With less data the likelihood carries less information, so the prior should carry more of the answer. Re-search λ on the new data, log-spaced, rather than reusing the old value.</div></details></li>
+</ol></div>
+
+<aside class="related" aria-labelledby="rel-reg"><div class="rel-h" id="rel-reg">Related</div>
+<ul class="rel-list">
+<li><a class="rel-link" href="#linlog"></a><span class="rel-why">the linear and logistic models these penalties are most often attached to</span></li>
+<li><a class="rel-link" href="#biasvar"></a><span class="rel-why">the trade every regulariser makes: a little bias for a lot less variance</span></li>
+<li><a class="rel-link" href="#crossval"></a><span class="rel-why">how to choose λ without leaking the test set</span></li>
+<li><a class="rel-link" href="#boosting"></a><span class="rel-why">early stopping as a tree count, and why its validation score is optimistic</span></li>
+<li><a class="rel-link" href="#nnreg"></a><span class="rel-why">dropout, weight decay and the deep-net regularisation toolbox</span></li>
+</ul></aside>
 </section>
