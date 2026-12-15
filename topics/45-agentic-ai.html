@@ -56,8 +56,38 @@
 <div class="card-title">ReAct: the core agentic pattern</div>
 
 <div class="card ca"><div class="card-title">ReAct — reasoning + acting (Yao et al. 2022)</div>
-<div class="card-body">ReAct interleaves reasoning traces (Thought) with concrete actions (Action) and environmental feedback (Observation). This loop continues until the agent has enough information to produce a final answer.</div>
-<pre class="formula">User: What is the population of the capital of the country where the Eiffel Tower is?
+<div class="card-body">ReAct interleaves reasoning traces (Thought) with concrete actions (Action, a tool call) and environmental feedback (Observation, the tool's result). The loop repeats until the model decides it has enough to answer, or until a step limit stops it. Grounding each thought in a real observation is what reduces hallucination compared with pure chain-of-thought, where the model can only reason from what it already believes.</div>
+<div class="anim-wrap"><div class="anim-title">ReAct loop: Thought → Action → Observation → repeat → Answer</div>
+<svg viewBox="0 0 560 270" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
+<defs><marker id="react-ah0" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#4e5a7a"/></marker><marker id="react-ah1" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#5ba4fb"/></marker><marker id="react-ah2" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#22d3a0"/></marker><marker id="react-ah3" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#f5a623"/></marker><marker id="react-ah4" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#b97cf8"/></marker></defs>
+<rect x="150.0" y="104.0" width="118.0" height="44.0" rx="6" fill="#1a1f2e" stroke="#5ba4fb" stroke-width="1.6"/>
+<text x="209.0" y="124.0" fill="#5ba4fb" font-size="10" text-anchor="middle" font-family="DM Sans" font-weight="600">Thought</text>
+<text x="209.0" y="137.5" fill="#8e97b8" font-size="8.5" text-anchor="middle" font-family="DM Sans">reason about the task</text>
+<rect x="300.0" y="26.0" width="118.0" height="44.0" rx="6" fill="#1a1f2e" stroke="#22d3a0" stroke-width="1.6"/>
+<text x="359.0" y="46.0" fill="#22d3a0" font-size="10" text-anchor="middle" font-family="DM Sans" font-weight="600">Action</text>
+<text x="359.0" y="59.5" fill="#8e97b8" font-size="8.5" text-anchor="middle" font-family="DM Sans">call a tool</text>
+<rect x="300.0" y="182.0" width="118.0" height="44.0" rx="6" fill="#1a1f2e" stroke="#f5a623" stroke-width="1.6"/>
+<text x="359.0" y="202.0" fill="#f5a623" font-size="10" text-anchor="middle" font-family="DM Sans" font-weight="600">Observation</text>
+<text x="359.0" y="215.5" fill="#8e97b8" font-size="8.5" text-anchor="middle" font-family="DM Sans">what the tool returned</text>
+<rect x="452" y="104" width="92" height="44" rx="6" fill="#1a1f2e" stroke="#4e5a7a" stroke-width="1.3" stroke-dasharray="4 3"/>
+<text x="498.0" y="124.0" fill="#e6e9f4" font-size="9" text-anchor="middle" font-family="DM Sans" font-weight="600">Tool</text>
+<text x="498.0" y="137.5" fill="#8e97b8" font-size="8.5" text-anchor="middle" font-family="DM Sans">search · API · code</text>
+<rect x="16.0" y="108.0" width="84.0" height="36.0" rx="6" fill="#1a1f2e" stroke="#4e5a7a" stroke-width="1.2"/>
+<text x="58.0" y="129.0" fill="#e6e9f4" font-size="9" text-anchor="middle" font-family="DM Sans" font-weight="600">Question</text>
+<rect x="150.0" y="220.0" width="118.0" height="36.0" rx="6" fill="#1a1f2e" stroke="#b97cf8" stroke-width="1.6"/>
+<text x="209.0" y="241.3" fill="#b97cf8" font-size="10" text-anchor="middle" font-family="DM Sans" font-weight="600">Answer</text>
+<line x1="104.0" y1="126.0" x2="146.0" y2="126.0" stroke="#4e5a7a" stroke-width="1.4" stroke-linecap="round" marker-end="url(#react-ah0)"/>
+<path d="M233.0,100.0 Q233.0,48.0 296.0,48.0" fill="none" stroke="#5ba4fb" stroke-width="1.6" stroke-linecap="round" marker-end="url(#react-ah1)"/>
+<path d="M422.0,48.0 Q498.0,48.0 498.0,100.0" fill="none" stroke="#22d3a0" stroke-width="1.6" stroke-linecap="round" marker-end="url(#react-ah2)"/>
+<path d="M498.0,152.0 Q498.0,204.0 422.0,204.0" fill="none" stroke="#4e5a7a" stroke-width="1.6" stroke-linecap="round" marker-end="url(#react-ah0)"/>
+<path d="M296.0,204.0 Q233.0,204.0 233.0,152.0" fill="none" stroke="#f5a623" stroke-width="1.6" stroke-linecap="round" marker-end="url(#react-ah3)"/>
+<line x1="185.0" y1="152.0" x2="185.0" y2="216.0" stroke="#b97cf8" stroke-width="1.6" stroke-linecap="round" marker-end="url(#react-ah4)"/>
+<text x="177.0" y="187.0" fill="#b97cf8" font-size="9" text-anchor="end" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">when done</text>
+<text x="359.0" y="112.0" fill="#8e97b8" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">each observation</text>
+<text x="359.0" y="125.0" fill="#8e97b8" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">grounds the next thought</text>
+<text x="359.0" y="144.0" fill="#4e5a7a" font-size="8.5" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">repeat, up to a step limit</text>
+</svg></div>
+<pre class="formula" style="margin-top:10px">User: What is the population of the capital of the country where the Eiffel Tower is?
 
 Thought: I need to find what country the Eiffel Tower is in, then its capital, then the population.
 Action: search("Eiffel Tower country")
@@ -147,7 +177,7 @@ response = client.messages.create(
 <tr><td><strong>Procedural (skills)</strong></td><td>Implicit in the model weights (fine-tuning); explicit in the agent's code: system prompt, few-shot examples, tool definitions</td><td>Persistent; weights are expensive to update, prompts and tools are cheap</td><td>How to act: task patterns, which tool to call and how</td></tr>
 </table>
 <div class="card-body" style="margin-top:10px">The four names follow the CoALA framework (Sumers et al., 2023), which borrows them from cognitive science. The type is about <em>what</em> is remembered, not where: a vector DB can hold episodes or facts, and the same agent usually uses several stores.</div>
-<div class="box info" style="margin-top:10px"><div class="bl">Context window management</div><p>Long agent sessions fill the context window quickly. Strategies: (1) <strong>Sliding window</strong> — keep only last N turns. (2) <strong>Summarisation</strong> — periodically compress old turns into a summary. (3) <strong>External memory</strong> — store facts in a vector DB, retrieve relevant ones at each step rather than keeping everything in context.</p></div>
+<div class="box info" style="margin-top:10px"><div class="bl">Context window management</div><p>Long agent sessions fill the context window quickly, and every step resends the whole history (the quadratic cost above). Strategies: (1) <strong>Sliding window</strong> — keep only the last N turns. Simple, but it silently drops the earliest turns, which usually hold the task and its constraints, so pin the system prompt and the task statement and slide only the tool history. (2) <strong>Summarisation</strong> — periodically compress old turns into a summary; far fewer tokens, at the cost of fine-grained detail. (3) <strong>External memory</strong> — write facts to the episodic or semantic store above and retrieve the relevant ones at each step rather than keeping everything in context. (4) <strong>Truncate observations</strong> before they enter the history: one full web page can outweigh ten turns. Where the kept material sits matters too, because models attend least to the middle of a long context (lost in the middle, in <a href="#llm">LLMs: Scaling, Alignment &amp; Use</a>).</p></div>
 </div>
 
 <!-- Multi-agent -->
@@ -162,6 +192,7 @@ response = client.messages.create(
   <li>Orchestrator agent decomposes the task and delegates to specialist subagents</li>
   <li>Subagents: researcher, coder, critic, writer — each with specific tools and system prompts</li>
   <li>Orchestrator collects results and synthesises final output</li>
+  <li><strong>Use for:</strong> research and code-generation pipelines, where the sub-tasks are known only after planning</li>
   <li><strong>Example:</strong> AutoGen, CrewAI, LangGraph supervisor pattern</li>
 </ul>
 </div>
@@ -177,9 +208,10 @@ response = client.messages.create(
 </div>
 <div class="g2" style="margin-top:10px">
 <div>
-<strong style="font-size:12px;color:var(--text)">Debate / ensemble</strong>
+<strong style="font-size:12px;color:var(--text)">Debate / ensemble (parallelisation)</strong>
 <ul class="bul" style="margin-top:6px">
-  <li>Multiple agents produce independent answers; a judge aggregates</li>
+  <li>Fan out N agents on the same task; they produce independent answers and a judge (or a majority vote) aggregates</li>
+  <li>Self-consistency is the cheapest form: one agent sampled N times, keep the most common answer. Also used for redundant evaluation</li>
   <li>More robust than single agent for high-stakes decisions</li>
   <li>Expensive — N times the LLM calls</li>
 </ul>
@@ -192,6 +224,15 @@ response = client.messages.create(
   <li>Each agent decides when to complete or hand off to another agent</li>
 </ul>
 </div>
+</div>
+<div style="margin-top:10px">
+<strong style="font-size:12px;color:var(--text)">Critic–generator (reflection loop)</strong>
+<ul class="bul" style="margin-top:6px">
+  <li>A generator drafts, a critic reviews against explicit criteria, the generator revises, repeat</li>
+  <li>Best for long-form writing and code review, where a draft is easier to check than to get right first time</li>
+  <li>The critic is only as good as its criteria: one that runs the tests or checks a rubric catches more than one that just rereads the draft with the same blind spots</li>
+  <li>Cap the rounds (2–3 is typical): each round is two more LLM calls, and without a stopping rule the pair can trade edits indefinitely</li>
+</ul>
 </div></div>
 
 <div class="card cg"><div class="card-title">Agent frameworks — landscape</div>
@@ -313,7 +354,7 @@ response = client.messages.create(
 </div>
 
 
-<div class="anim-wrap"><div class="anim-title">Agent loop: think, act, observe — with brakes</div>
+<div class="anim-wrap"><div class="anim-title">The same loop as the code below runs it: an allow-list before every tool call, a step budget on every pass</div>
 <svg viewBox="0 0 560 208" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
 <defs><marker id="agl-ah0" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#4e5a7a"/></marker><marker id="agl-ah1" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#22d3a0"/></marker><marker id="agl-ah2" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#f06767"/></marker></defs>
 <rect x="15.0" y="80.0" width="82.0" height="40.0" rx="6" fill="#1a1f2e" stroke="#5ba4fb" stroke-width="1.2"/>

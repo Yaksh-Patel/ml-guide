@@ -24,8 +24,8 @@
 <li><strong>Morphological boundaries are not respected.</strong> BPE splits by frequency, not by meaning, so "unhappy" may be one token while "unhappiness" splits in a place no linguist would choose. For NER, dates and codes, inspect the tokenisation before assuming the model can see the structure</li>
 </ul>
 <div class="box warn"><div class="bl">check the tokeniser, not the character count</div>
-<p>"Our documents are under 512 characters so BERT is fine" is a category error — 512 characters is not 512 tokens, and specialised text runs well above the English average. Financial, medical and legal jargon, identifiers, and code all tokenise densely.</p>
-<p style="margin-top:8px">Run your actual corpus through the actual tokeniser and look at the <em>length distribution</em>, not the mean. Silent truncation at the model's limit removes the end of every long document, and it shows up later as a mysterious accuracy ceiling on exactly the cases that matter most.</p></div></div>
+<p>"Our documents are under 512 characters so BERT is fine" is a category error — 512 characters is not 512 tokens, and specialised text runs well above the English average. At the English rule of thumb, a 512-token limit is about 2,000 characters of plain prose; financial, medical and legal jargon, identifiers, and code all tokenise densely, so the same limit holds noticeably less of them.</p>
+<p style="margin-top:8px">Run your actual corpus through the actual tokeniser and look at the <em>length distribution</em>, not the mean. Silent truncation at the model's limit removes the end of every long document, and it shows up later as a mysterious accuracy ceiling on exactly the cases that matter most. Why BERT's 512 is a hard wall rather than a soft guideline is in <a href="#bert">BERT &amp; Encoder Models</a>.</p></div></div>
 
 <div class="anim-wrap"><div class="anim-title">Byte-pair encoding, four merges in</div>
 <svg viewBox="0 0 560 292" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2" data-still="7.6">
@@ -114,40 +114,17 @@
 <p>That result only works because the search for the nearest vector <strong>excludes the three input words.</strong> Leave them in and the nearest neighbour of the computed point is usually "king" itself — the arithmetic moves you a short distance from where you started, and "king" is still closer than "queen".</p>
 <p style="margin-top:8px">The relational structure is real and weaker than the demonstration implies. Worth knowing because it is a clean example of a famous result whose framing does some of the work, and because the same caution applies to reading structure off any embedding space.</p></div>
 <div class="card-body" style="margin-top:8px"><strong>The fatal limitation is polysemy.</strong> One vector per word means "bank" gets a single point that must serve river banks and savings banks at once — so it lands somewhere between, useful for neither. Contextual models fix this by construction: the representation is a function of the whole sentence, so "bank" in "river bank" and "bank" in "savings bank" are simply different vectors. That is the entire reason static embeddings were superseded.</div>
-<div class="card-body" style="margin-top:8px"><strong>FastText</strong> is worth remembering as the useful middle: it represents a word as the sum of its character n-grams, so it can embed a word it has never seen and it handles morphologically rich languages far better. Still static, but not helpless in the face of a typo.</div></div>
-
-<div class="card"><div class="card-title">Embedding Space Properties</div>
-<div class="formula math-formula">$$\begin{aligned}
-king - man + woman \approx queen \quad \text{[Word2Vec analogy]} \\
-cosine_similarity(Paris, France) \approx cosine_similarity(Berlin, Germany) \\
-Nearest neighbors of "cat" \approx_{dog,kitten,feline,pet}
-\end{aligned}$$</div>
-<div class="card-body" style="margin-top:8px">Embeddings encode semantic relationships. Arithmetic in embedding space reflects semantic relationships — the famous "king - man + woman = queen" property. This emerges purely from co-occurrence statistics, not explicit semantic rules.</div></div>
-
-<div class="card cp"><div class="card-title">Sentence embeddings: why [CLS] disappoints</div>
-<div class="card-body">A very common mistake is to take BERT's <code>[CLS]</code> vector as a sentence embedding and find it performs badly at similarity. It is not a bug — the token was never trained for that job.</div>
-<div class="card-body" style="margin-top:8px"><code>[CLS]</code> was supervised by next-sentence prediction, a nearly trivial binary task, so nothing ever pushed it to be a faithful summary of meaning. <strong>Mean pooling over token states beats raw <code>[CLS]</code> consistently</strong>, and a model actually trained on a similarity objective beats both:</div>
-<table class="tbl" style="margin-top:10px">
-<tr><th>Approach</th><th>Use when</th></tr>
-<tr><td>Averaged static word vectors</td><td>a baseline. Surprisingly hard to beat on short texts, and free</td></tr>
-<tr><td>Raw <code>[CLS]</code> from a pretrained encoder</td><td><strong>essentially never</strong> — it was trained on NSP, not similarity</td></tr>
-<tr><td>Mean pooling of token states (mask out padding)</td><td>a reasonable off-the-shelf sentence vector with no training</td></tr>
-<tr><td><strong>Sentence-BERT / bi-encoders</strong></td><td>the right answer for semantic search — trained with a contrastive objective so cosine distance means what you want</td></tr>
-<tr><td>Cross-encoder (both texts in one forward pass)</td><td>reranking the top-k. Much more accurate and cannot be pre-indexed, since it scores <em>pairs</em></td></tr>
-</table>
-<div class="card-body" style="margin-top:10px"><strong>The bi-encoder versus cross-encoder split is the architecture of every production search system.</strong> A bi-encoder embeds documents offline so retrieval is one ANN lookup; a cross-encoder must run the model on every candidate pair, which is impossible over millions of documents and excellent over the fifty a bi-encoder returned. Retrieve wide and cheap, rerank narrow and expensive.</div>
-<div class="card-body" style="margin-top:8px"><strong>Storage is a real design constraint.</strong> One million documents at 1,536 dimensions in fp32 is <strong>6.1 GB</strong> of vectors before any index overhead. Matryoshka-trained embeddings are built so they can be truncated — the same vectors at 256 dimensions are <strong>1.02 GB</strong>, a 6× saving for a modest quality cost, and you can store the short version for the first-pass search and the long one only where precision matters.</div></div>
+<div class="card-body" style="margin-top:8px"><strong>FastText</strong> is worth remembering as the useful middle: it represents a word as the sum of its character n-grams, so it can embed a word it has never seen and it handles morphologically rich languages far better. Still static, but not helpless in the face of a typo.</div>
+<div class="card-body" style="margin-top:8px"><strong>From token vectors to one vector per text.</strong> A contextual encoder gives one vector per token, and the obvious way to get a single sentence vector from it, BERT's <code>[CLS]</code> output, is a poor one; why, and the bi-encoder / cross-encoder split that production search is built on, are in <a href="#bert">BERT &amp; Encoder Models</a>. What those vectors cost to store (about 6 GB per million at 1,536 dimensions, and how Matryoshka truncation cuts it) and the two rules for comparing them (query and corpus from the same model, L2-normalised before cosine) are in <a href="#vectordb">Vector Databases</a>.</div></div>
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
-<li><strong>Comparing embeddings from different models.</strong> Each model has its own arbitrary geometry, so cosine similarity between a vector from one encoder and one from another is meaningless. Query and corpus must be embedded by the same model — and re-embedding the whole corpus is the real cost of changing embedding models</li>
-<li><strong>Not L2-normalising before cosine similarity.</strong> Cosine <em>is</em> the dot product of unit vectors. Feed unnormalised vectors to an index configured for inner product and you have silently ranked by magnitude as well as direction — and magnitude often encodes document length</li>
-<li><strong>Using raw <code>[CLS]</code> for similarity.</strong> Trained on NSP; use mean pooling, or a model trained for the purpose</li>
+<li><strong>Mixing embedding models, or skipping L2 normalisation.</strong> Each model has its own arbitrary geometry, so query and corpus must come from the same model, and cosine assumes unit vectors; both rules, and their costs, are in <a href="#vectordb">Vector Databases</a></li>
 <li><strong>Assuming character counts predict token counts.</strong> They do not, and specialised text is worse. Tokenise your corpus and look at the distribution</li>
 <li><strong>Expecting reliable arithmetic or character manipulation.</strong> Digits tokenise inconsistently and the model cannot see letters. Use a tool call for arithmetic rather than tuning prompts</li>
 <li><strong>Ignoring trailing whitespace in prompts and few-shot templates.</strong> " the" and "the" are different tokens; inconsistent spacing measurably degrades output</li>
-<li><strong>Chunking documents without overlap for RAG.</strong> A hard split at a fixed token count will cut sentences and separate a claim from its qualifier. Overlap, and prefer splitting on structural boundaries over exact token counts</li>
-<li><strong>Treating cosine similarity as relevance.</strong> High similarity means the embedding model considered the texts alike, which frequently means topically alike rather than answer-bearing. This is why reranking exists</li>
+<li><strong>Chunking for RAG at a fixed token count with no overlap.</strong> It cuts a claim from its qualifier; how to chunk is in <a href="#rag">RAG &amp; Retrieval</a></li>
+<li><strong>Treating cosine similarity as relevance.</strong> High similarity means the embedding model considered the texts alike, which frequently means topically alike rather than answer-bearing. This is why reranking with a cross-encoder exists (<a href="#bert">BERT &amp; Encoder Models</a>)</li>
 <li><strong>Adding tokens to a tokeniser without resizing the embedding matrix.</strong> The new ids index past the end of the table. This one does error, eventually, and usually in a confusing place</li>
 </ul></div>
 
@@ -162,8 +139,7 @@ Nearest neighbors of "cat" \approx_{dog,kitten,feline,pet}
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Explain subwords as the resolution of a trade-off.</strong> "Character-level never has unknown words but the sequences are so long the model spends its context on spelling; word-level is compact but every unseen word becomes <code>[UNK]</code>. BPE merges frequent adjacent pairs until it hits a vocabulary budget, so common words are single tokens, rare words decompose into frequent pieces, and nothing is out-of-vocabulary." That framing explains why the answer looks the way it does.</p>
 <p style="margin-top:8px"><strong>Then show you have hit the consequences.</strong> The vocabulary is fitted to a corpus, so non-English text costs 2–3× more tokens per word — a cost, latency and effective-context-window difference, not a curiosity. Digits tokenise inconsistently, which is a real part of why arithmetic is unreliable. And know the rule of thumb: about 4 characters or 0.75 words per token in English.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "How would you build semantic search?" — Bi-encoder to embed the corpus offline, ANN index, embed the query at request time, retrieve top-k, then <strong>rerank with a cross-encoder</strong>. The reason for two stages is the point: a cross-encoder scores pairs so it cannot be pre-indexed, but it is far more accurate over a shortlist. Mention L2-normalising before cosine, and that changing embedding model means re-embedding everything.</p>
-<p style="margin-top:8px"><strong>Two things that stand out.</strong> That raw <code>[CLS]</code> is a poor sentence embedding <em>because</em> it was supervised by next-sentence prediction rather than similarity — the reason, not just the fact. And if king − man + woman comes up, note that the analogy only resolves to "queen" when the input words are excluded from the nearest-neighbour search; leave them in and you get "king" back.</p>
+<p style="margin-top:8px"><strong>One thing that stands out.</strong> If king − man + woman comes up, note that the analogy only resolves to "queen" when the input words are excluded from the nearest-neighbour search; leave them in and you get "king" back. Then say why static vectors were superseded anyway: one vector per word cannot separate the two meanings of "bank".</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>

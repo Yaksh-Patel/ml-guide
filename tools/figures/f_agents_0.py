@@ -1,67 +1,51 @@
-"""agentic AI: the ReAct loop, with the two brakes drawn where they act.
+"""ReAct: Thought → Action → (tool) → Observation → back to Thought, as a
+loop, with the question coming in and the answer leaving only when the
+model decides it is done.
 
-The allow-list sits between the model's choice and the dispatch; a name the
-model invented never runs, it comes back as an error observation (the red arc).
-The step budget sits on the loop-back edge, so every pass has to get through
-it. The old figure parked both brakes in boxes underneath, unconnected, and
-their notes overflowed.
+The old figure drew the loop as a straight line with a second "Thought" box
+and a faint return arc, small in a wide panel. Drawing it as a ring makes
+the repetition the shape, and the tool sits outside the model's boxes
+(dashed) because it is the part that is not the model. Static.
 
-History: the old loop ran think → act → observe → answer?, checking for a final
-answer after the observation. In the code below the figure (and in ReAct) the
-model's output each step is either a tool call or a final answer, so the check
-comes straight after the LLM call: think → final? → allow-list → act → observe.
+Moved in v2 chunk 6 from the LLMs topic (was f_llm_0) into Agentic AI, which
+is now the one home for ReAct. It is the concept figure; f_agents_1 is the
+same loop as the code runs it, with the allow-list and step budget.
 """
-from figkit import GAP, Fig, BLUE, GREEN, AMBER, RED, PURPLE, FAINT, MUTED, LABEL, SMALL
+from figkit import Fig, BLUE, GREEN, AMBER, PURPLE, INK, MUTED, FAINT, SURF, GAP, LABEL, SMALL, TINY, Box
 
 TARGET = ('agents', 0)
 
 
+def dashed_box(f, x, y, w, h, label, sub, color):
+    f.raw(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{SURF}" stroke="{color}" '
+          f'stroke-width="1.3" stroke-dasharray="4 3"/>',
+          [(x, y), (x + w, y), (x + w, y + h), (x, y + h), (x, y)])
+    f.text(x + w / 2, y + h / 2 - 2, label, INK, SMALL, 'middle', 600, halo=False)
+    f.text(x + w / 2, y + h / 2 + TINY + 3, sub, MUTED, TINY, 'middle', halo=False)
+    return Box(x, y, w, h)
+
+
 def draw():
-    f = Fig(560, 208, 'agl')
-    W, H, G, X0, Y = 82, 40, 30, 15, 80
-    spec = [('think', 'LLM call', BLUE),
-            ('final?', None, AMBER),
-            ('allow-list', 'known tools only', RED),
-            ('act (tool)', 'run it', PURPLE),
-            ('observe', 'append to history', GREEN)]
-    B = []
-    for i, (name, sub, col) in enumerate(spec):
-        B.append(f.box(X0 + i * (W + G), Y, W, H, name, sub, stroke=col, color=col, size=LABEL))
-    think, final, allow, act, obs = B
-    for a, b in zip(B, B[1:]):
-        f.connect(a, b)
+    f = Fig(560, 270, 'react')
+    W, H = 118, 44
+    th = f.box(150, 104, W, H, 'Thought', 'reason about the task', stroke=BLUE, color=BLUE, size=LABEL, width=1.6)
+    ac = f.box(300, 26, W, H, 'Action', 'call a tool', stroke=GREEN, color=GREEN, size=LABEL, width=1.6)
+    ob = f.box(300, 182, W, H, 'Observation', 'what the tool returned', stroke=AMBER, color=AMBER, size=LABEL, width=1.6)
+    tl = dashed_box(f, 452, 104, 92, H, 'Tool', 'search · API · code', FAINT)
+    q = f.box(16, 108, 84, 36, 'Question', stroke=FAINT, color=INK, size=SMALL)
+    an = f.box(150, 220, W, 36, 'Answer', stroke=PURPLE, color=PURPLE, size=LABEL, width=1.6)
 
-    # yes: leave the loop
-    f.arrow(final.cx, final.t, final.cx, 38, GREEN, 1.4)
+    f.connect(q, th, FAINT, 1.4)
+    # the ring: each hop leaves one box and turns into the next
+    rx = th.cx + 24
+    f.qcurve((rx, th.t - GAP), (rx, ac.cy), (ac.l - GAP, ac.cy), BLUE, 1.6, arrow=True)
+    f.qcurve((ac.r + GAP, ac.cy), (tl.cx, ac.cy), (tl.cx, tl.t - GAP), GREEN, 1.6, arrow=True)
+    f.qcurve((tl.cx, tl.b + GAP), (tl.cx, ob.cy), (ob.r + GAP, ob.cy), FAINT, 1.6, arrow=True)
+    f.qcurve((ob.l - GAP, ob.cy), (rx, ob.cy), (rx, th.b + GAP), AMBER, 1.6, arrow=True)
+    f.line(th.cx - 24, th.b, th.cx - 24, an.t, PURPLE, 1.6, arrow=True, gap=GAP)
 
-    # unknown tool: error back in as an observation, skipping act
-    f.qcurve((allow.cx, allow.t - 4), ((allow.cx + obs.cx) / 2, 18), (obs.cx, obs.t - 4),
-             RED, 1.4, arrow=True, dash='4 3')
-
-    # loop back through the step budget
-    ly = 176
-    sb = f.box(220, ly - 18, 120, 36, 'step budget', 'max_steps, then stop', stroke=RED, color=RED, size=LABEL)
-    elbow(f, [(obs.cx, obs.b + GAP), (obs.cx, ly), (sb.r, ly)])
-    elbow(f, [(sb.l, ly), (think.cx, ly), (think.cx, think.b)])
-
-    # labels last
-    f.label('return the answer', [(final.cx, 28, 'middle')], GREEN, SMALL, weight=600)
-    f.label('yes', [(final.cx + 7, 62, 'start')], GREEN, SMALL)
-    f.label('no', [((final.r + allow.l) / 2, Y + H / 2 - 7, 'middle')], MUTED, SMALL)
-    f.label('invented tool name → error, fed back as an observation',
-            [((allow.cx + obs.cx) / 2, 38, 'middle'), ((allow.cx + obs.cx) / 2, 26, 'middle')], RED, SMALL)
-    f.label('loop again', [((obs.cx + sb.r) / 2, ly - 7, 'middle')], MUTED, SMALL)
+    f.label('when done', [(th.cx - 32, (th.b + an.t) / 2 + 3, 'end')], PURPLE, SMALL, weight=600)
+    f.label('each observation', [(ac.cx, 112, 'middle')], MUTED, SMALL)
+    f.label('grounds the next thought', [(ac.cx, 125, 'middle')], MUTED, SMALL)
+    f.label('repeat, up to a step limit', [(ac.cx, 144, 'middle')], FAINT, TINY)
     return f
-
-
-
-def elbow(f, pts, color=FAINT, width=1.4):
-    """Right-angled connector: one continuous stroke, arrowhead on the last
-    segment, which alone stops GAP short of its target."""
-    (x1, y1), (x2, y2) = pts[-2], pts[-1]
-    d = ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5
-    end = (x2 - (x2 - x1) / d * GAP, y2 - (y2 - y1) / d * GAP)
-    q = pts[:-1] + [end]
-    mk = f.marker(color)
-    f.raw('<path d="M' + ' L'.join(f'{x:.1f},{y:.1f}' for x, y in q) + f'" fill="none" stroke="{color}" '
-          f'stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#{mk})"/>', pts=q)

@@ -12,7 +12,7 @@
 <tr><td><strong>10%</strong> (= 1.5%)</td><td>left unchanged</td><td>keeps the representation of genuine tokens honest, since the model must still predict them correctly</td></tr>
 </table>
 <div class="card-body" style="margin-top:10px"><strong>The reason for the mixture is a train/serve mismatch.</strong> <code>[MASK]</code> never appears at fine-tuning or inference time — real inputs have no masks. If pretraining only ever asked the model to fill in <code>[MASK]</code>, it would learn a skill it can never use again, and its representations of ordinary tokens would go unsupervised. The 10% random and 10% unchanged cases force it to build useful representations of <em>every</em> position, not just the marked ones.</div>
-<div class="card-body" style="margin-top:8px"><strong>Next-sentence prediction</strong> was the second objective: given two segments, classify whether the second followed the first. RoBERTa later showed that <strong>removing it improves results</strong> — the task is close to trivial, since a random second segment usually comes from a different document and is detectable on topic alone, so the model learned topic matching rather than discourse coherence. Its main legacy is the <code>[CLS]</code> token, which is why <code>[CLS]</code> makes such a poor sentence embedding: the only thing that ever supervised it was a task it could solve without understanding much.</div></div>
+<div class="card-body" style="margin-top:8px"><strong>Next-sentence prediction</strong> was the second objective: given two segments, classify whether the second followed the first. RoBERTa later showed that <strong>removing it improves results</strong> — the task is close to trivial, since a random second segment usually comes from a different document and is detectable on topic alone, so the model learned topic matching rather than discourse coherence. Its main legacy is the <code>[CLS]</code> token, the position NSP was read from, and that matters later in this topic: the only thing that ever supervised it was a task it could solve without understanding much.</div></div>
 
 <div class="anim-wrap"><div class="anim-title">Attention masks: the whole encoder-vs-decoder distinction</div>
 <svg viewBox="0 0 560 262" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
@@ -129,7 +129,7 @@
 <div class="card-body" style="margin-top:10px">The estimate lands within 2% — the remainder is biases, LayerNorm parameters, the 512 × d positional table and the pooler. <strong>Note that the embedding matrix is 22% of BERT-base</strong>, which is why ALBERT's factorised embeddings were an effective size reduction and why vocabulary size is a real architectural decision rather than a detail.</div>
 <div class="box warn"><div class="bl">the 512-token limit is a hard wall, not a soft one</div>
 <p>BERT uses a <em>learned absolute</em> positional embedding table with 512 rows. Position 512 has no vector — not a degraded one, none. So the limit is not a performance guideline, it is the edge of the model's domain, and this is exactly the contrast with rotary embeddings, whose angles can be interpolated to extend context.</p>
-<p style="margin-top:8px">Longer documents must be chunked with overlap, or handled by an architecture built for it (Longformer's sparse attention, or a model with relative positions). Silently truncating at 512 removes the end of every long document, and the resulting accuracy ceiling looks like a data problem.</p></div></div>
+<p style="margin-top:8px">Longer documents must be chunked with overlap, or handled by an architecture built for it (Longformer's sparse attention, or a model with relative positions). Silently truncating at 512 removes the end of every long document, and the resulting accuracy ceiling looks like a data problem. The 512 counts tokens after <code>[CLS]</code> and <code>[SEP]</code> are added, so 510 are left for text, and how many characters that is depends on the tokeniser and the text (<a href="#tokenization">Tokenization &amp; Embeddings</a>).</p></div></div>
 
 <div class="card cg"><div class="card-title">BERT Variants</div>
 <table class="tbl"><tr><th>Model</th><th>Key Difference</th><th>Best For</th></tr>
@@ -148,12 +148,25 @@
 <tr><td>Semantic similarity</td><td>Siamese BERT (SBERT); cosine of mean-pooled token embeddings, not raw [CLS]</td><td>Contrastive / triplet loss</td></tr>
 <tr><td>Sentence embedding</td><td>Mean pooling of token embeddings</td><td>NLI, STS tasks</td></tr></table></div>
 
+<div class="card cp"><div class="card-title">Sentence embeddings: why [CLS] disappoints</div>
+<div class="card-body">The fine-tuning table's first row puts a classifier on <code>[CLS]</code>, and it works, because fine-tuning trains that position for the task. The common mistake is to take <code>[CLS]</code> from a <em>pretrained</em> encoder, with no such training, as a sentence embedding, and find it performs badly at similarity. It is not a bug: the only thing that ever supervised <code>[CLS]</code> was next-sentence prediction (first card), so nothing pushed it to be a faithful summary of meaning.</div>
+<div class="card-body" style="margin-top:8px"><strong>Mean pooling over token states beats raw <code>[CLS]</code> consistently</strong> (mask out padding, as the In code card does), and a model actually trained on a similarity objective beats both, which is what the fine-tuning table's last two rows prescribe. The full ladder:</div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>Approach</th><th>Use when</th></tr>
+<tr><td>Averaged static word vectors</td><td>a baseline. Surprisingly hard to beat on short texts, and free</td></tr>
+<tr><td>Raw <code>[CLS]</code> from a pretrained encoder</td><td><strong>essentially never</strong> — it was trained on NSP, not similarity</td></tr>
+<tr><td>Mean pooling of token states (mask out padding)</td><td>a reasonable off-the-shelf sentence vector with no training</td></tr>
+<tr><td><strong>Sentence-BERT / bi-encoders</strong></td><td>the right answer for semantic search — trained with a contrastive objective so cosine distance means what you want</td></tr>
+<tr><td>Cross-encoder (both texts in one forward pass)</td><td>reranking the top-k. Much more accurate and cannot be pre-indexed, since it scores <em>pairs</em></td></tr>
+</table>
+<div class="card-body" style="margin-top:10px"><strong>The last two rows, the bi-encoder versus cross-encoder split, are the architecture of every production search system.</strong> A bi-encoder runs query and document through the encoder <em>separately</em>, one fixed vector each, so documents are embedded offline and retrieval is one ANN lookup against the query vector. A cross-encoder feeds both texts through <em>one</em> forward pass with full attention between them, so it sees how each query word bears on each document word and is far more accurate; but it scores <em>pairs</em>, so nothing can be precomputed. That makes it impossible over millions of documents and excellent over the fifty a bi-encoder returned. Retrieve wide and cheap, rerank narrow and expensive. How that reranking stage is run in practice (shortlist size, models, cost) is in <a href="#rag">RAG &amp; Retrieval</a>; storing and indexing the bi-encoder's vectors is in <a href="#vectordb">Vector Databases</a>.</div></div>
+
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>Reaching for BERT to generate text.</strong> Bidirectional attention makes autoregressive decoding undefined, not merely bad</li>
 <li><strong>Raw <code>[CLS]</code> as a sentence embedding.</strong> It was supervised only by next-sentence prediction. Mean-pool the token states, or use a model trained with a similarity objective</li>
 <li><strong>One high learning rate across all layers.</strong> Pretrained representations are the asset you are trying to keep; a large global rate overwrites them in the first few hundred steps. Low rate for early layers, higher for later ones, highest for the fresh head</li>
-<li><strong>Assuming 512 characters means 512 tokens.</strong> Specialised vocabulary tokenises densely. Measure the distribution of your actual corpus through the actual tokeniser</li>
+<li><strong>Budgeting the 512 in characters.</strong> The wall is 512 <em>tokens</em>, roughly 2,000 characters of plain English and less of specialised text; measure it as in <a href="#tokenization">Tokenization &amp; Embeddings</a></li>
 <li><strong>Base BERT on specialised text.</strong> Wikipedia and BookCorpus do not cover clinical or legal vocabulary, so those terms fragment into meaningless pieces. Use a domain checkpoint, or continue MLM pretraining on your own corpus before task fine-tuning — that intermediate step is reliably worth its cost</li>
 <li><strong>Forgetting to mask padding when mean-pooling.</strong> Averaging over pad positions drags every embedding toward the pad token's representation, and it varies with batch composition</li>
 <li><strong>Fine-tuning on a few hundred examples and expecting stability.</strong> Small-data BERT fine-tuning is notoriously seed-sensitive — different seeds give materially different results. Run several and report the spread, or freeze more of the model</li>
@@ -173,6 +186,7 @@
 <p><strong>State the trade, both directions.</strong> "BERT masks 15% of tokens and reconstructs them, which buys bidirectional context — every position sees left and right. The cost is that only 15% of positions produce a training signal, where an autoregressive model gets one from every token. That is roughly 6.7× less signal per sequence, and it is a large part of why decoder-only models scaled and encoder-only models did not." Very few candidates give the cost side, and it is the more interesting half.</p>
 <p style="margin-top:8px"><strong>Expect:</strong> "Why the 80/10/10 split?" — Because <code>[MASK]</code> never appears at fine-tuning time. If pretraining only asked the model to fill masks, it would learn a skill it can never use and leave representations of ordinary tokens unsupervised. The 10% random forces context use even when a plausible token is present; the 10% unchanged keeps real-token representations honest. Getting this right signals you have read the paper rather than a summary.</p>
 <p style="margin-top:8px"><strong>Expect:</strong> "BERT versus RoBERTa?" — RoBERTa is BERT trained properly: much more data, no NSP (it was found to hurt), dynamic masking rather than one fixed mask per example, larger batches, longer training. Same architecture, better recipe — which is itself the useful observation, because it means the original result was compute-limited rather than design-limited.</p>
+<p style="margin-top:8px"><strong>Expect:</strong> "How would you build semantic search?" — Bi-encoder to embed the corpus offline, ANN index, embed the query at request time, retrieve top-k, then <strong>rerank with a cross-encoder</strong>. The reason for two stages is the point: a cross-encoder scores pairs so it cannot be pre-indexed, but it is far more accurate over a shortlist. If they ask why not just take <code>[CLS]</code> as the sentence vector, give the reason, not just the fact: it was supervised by next-sentence prediction rather than similarity. Close with the storage-side rules from <a href="#vectordb">Vector Databases</a>: L2-normalise before cosine, and changing embedding model means re-embedding everything.</p>
 <p style="margin-top:8px"><strong>Volunteer two things.</strong> That the 512-token limit is a learned positional table with no row for position 512, so it is a hard wall rather than a soft degradation — and contrast with RoPE, whose angles interpolate. And that encoder models are still correct for retrieval, reranking and classification at scale, because you want one forward pass and a fixed-size vector rather than generation. <strong>Do not say</strong> BERT "generates poorly".</p>
 </div>
 
@@ -204,7 +218,8 @@ out = model(**batch).last_hidden_state
 print(&quot;hidden&quot;, out.shape)                                # [2, T, 768]
 
 # Sentence embedding: MEAN POOLING over real tokens beats [CLS] unless the
-# model was explicitly trained with a [CLS] objective (SBERT does this).
+# model was trained to use [CLS] as its sentence vector (BGE does; SBERT
+# itself defaults to mean pooling).
 m = batch[&#x27;attention_mask&#x27;].unsqueeze(-1)
 mean_pooled = (out * m).sum(1) / m.sum(1)                  # mask out padding
 cls = out[:, 0]

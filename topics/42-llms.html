@@ -1,40 +1,49 @@
 <section class="section" id="sec-llm">
-<div class="sec-title">LLMs, SLMs &amp; RLHF</div>
-<div class="sec-desc">A pretrained language model predicts likely next tokens, which is not the same as being useful, truthful or safe — and no amount of pretraining closes that gap, because the objective does not mention any of those things. Everything in this topic after the architecture is about that gap: alignment changes what the model optimises for, prompting steers it within a single forward pass, and retrieval supplies what its weights do not contain.</div>
+<div class="sec-title">LLMs: Scaling, Alignment &amp; Use</div>
+<div class="sec-desc">How a next-token predictor becomes a usable assistant, and how to use one well: what scaling laws say about model size against training data, how RLHF, DPO and ORPO change what the model optimises for, how temperature and top-p shape every output, and how prompting, long contexts, hallucination and evaluation behave in practice. Retrieval and agents build on this in their own topics.</div>
+
+<div class="card cb"><div class="card-title">From next-token predictor to assistant</div>
+<div class="card-body">A pretrained language model predicts likely next tokens, which is not the same as being useful, truthful or safe, and more pretraining does not close that gap because the objective mentions none of those things. Three stages turn it into an assistant:</div>
+<ol class="num" style="margin-top:8px">
+  <li><strong>Pretraining</strong>: next-token prediction on trillions of tokens of text (Llama 3: about 15T). This is where knowledge and nearly all of the compute go.</li>
+  <li><strong>Supervised fine-tuning (SFT)</strong>: train on (prompt, good response) demonstrations, tens of thousands rather than trillions. This teaches the format: follow the instruction, answer, stop.</li>
+  <li><strong>Alignment</strong>: train on preferences, "response A is better than B", with RLHF, DPO or ORPO. This teaches which of several plausible answers people actually want.</li>
+</ol>
+<div class="card-body" style="margin-top:8px">The last two stages are cheap and change behaviour a lot: in InstructGPT (2022), labellers preferred a 1.3B-parameter model after SFT and RLHF over the 175B GPT-3 base model. The network itself is a decoder-only Transformer with RoPE, grouped-query attention, RMSNorm and SwiGLU; how each of those works is in <a href="#transformers">Transformers</a>, and what it costs to serve (KV cache, quantisation, batching) is in <a href="#mlops">MLOps &amp; Deployment</a>.</div></div>
 
 <!-- PART 1 -->
-<div class="card-title">Architecture &amp; scaling</div>
+<div class="card-title">Scaling</div>
 
-<div class="g2">
-<div class="card cb"><div class="card-title">Architecture of a modern LLM</div>
-<ul class="bul">
-  <li>Decoder-only Transformer (GPT-style) — causal self-attention, each token attends to past only</li>
-  <li><strong>RoPE positional encodings</strong> — rotates Q/K vectors by position; extends to longer contexts than learned embeddings</li>
-  <li><strong>Grouped-Query Attention (GQA)</strong> — multiple Q heads share fewer K/V heads → faster inference, smaller KV cache</li>
-  <li><strong>RMSNorm</strong> — drops mean subtraction vs LayerNorm; ~10% faster</li>
-  <li><strong>SwiGLU activation</strong> in FFN — gated linear unit; empirically outperforms GELU</li>
-  <li><strong>Flash Attention</strong> — IO-aware tiling: 4× faster attention, 10× less memory, no accuracy loss</li>
-</ul></div>
 <div class="card ca"><div class="card-title">Chinchilla, with the arithmetic done</div>
-<div class="card-body">The result is usually quoted as "about 20 tokens per parameter". Its force is in what that implies about models trained before it:</div>
+<div class="card-body">Training compute is roughly six FLOPs per parameter per token, and the 2022 Chinchilla paper fitted loss as a function of parameters <em>N</em> and training tokens <em>D</em>:</div>
+<div class="formula math-formula">$$\begin{aligned}
+C &\approx 6\,N\,D \\
+L(N, D) &= E + \frac{A}{N^{\alpha}} + \frac{B}{D^{\beta}}, \qquad \alpha \approx 0.34,\ \beta \approx 0.28,\ E \approx 1.69 \\
+D_\text{opt} &\approx 20\,N
+\end{aligned}$$</div>
+<div class="card-body" style="margin-top:8px"><em>E</em> is the loss no model reaches (the entropy of text itself). Minimising <em>L</em> under a fixed <em>C</em> gives parameters and tokens growing roughly equally with compute, which works out at about 20 tokens per parameter. The force of the result is in what it says about the models trained before it:</div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>Model</th><th>Parameters</th><th>Tokens trained</th><th>Chinchilla-optimal tokens</th><th>Verdict</th></tr>
 <tr><td>GPT-3</td><td>175B</td><td>300B</td><td><strong>3.5T</strong></td><td><strong>~12× undertrained</strong></td></tr>
+<tr><td>Gopher</td><td>280B</td><td>300B</td><td>5.6T</td><td>~19× undertrained; same compute as Chinchilla</td></tr>
 <tr><td>Chinchilla</td><td>70B</td><td>1.4T</td><td>1.4T</td><td>at the optimum — and it beat GPT-3</td></tr>
 </table>
-<div class="card-body" style="margin-top:10px"><strong>A model 2.5× smaller beat one 2.5× larger, on the same compute budget, by training on 4.7× more data.</strong> That is the whole result, and it redirected the field: for a fixed compute budget, parameters had been over-weighted relative to data. Every subsequent model got smaller relative to its training set.</div>
-<div class="card-body" style="margin-top:8px"><strong>And then the field deliberately left the optimum.</strong> Chinchilla optimises <em>training</em> compute, but a deployed model's cost is dominated by inference — which depends on parameter count and not at all on how many tokens it was trained on. So it is rational to overtrain a smaller model well past 20:1 in order to serve it cheaply forever, which is why current small models are trained on token counts many times Chinchilla-optimal. <strong>Chinchilla-optimal is the right answer to a question most people deploying a model are not asking.</strong></div></div>
-<div class="card cg"><div class="card-title">Scaling laws (Chinchilla)</div>
-<div class="formula math-formula">$$\begin{aligned}
-\text{Chinchilla optimal: } N_{tokens} \approx 20 \times N_{params} \\
-\text{Llama-3 8B trained on 15T tokens (5}\times\text{ Chinchilla)} \\
-L \propto N^{-\alpha_N} + D^{-\alpha_D} + \text{irreducible noise}
-\end{aligned}$$</div>
+<div class="card-body" style="margin-top:10px"><strong>Gopher and Chinchilla used about the same compute (6 × 280B × 300B ≈ 5.0×10²³ FLOPs against 6 × 70B × 1.4T ≈ 5.9×10²³), and the model 4× smaller, trained on 4.7× more data, won on most benchmarks.</strong> It also beat GPT-3, which is 2.5× its size but used about half its compute (3.2×10²³). For a fixed budget, parameters had been over-weighted relative to data, and every later model got smaller relative to its training set.</div>
+<div class="card-body" style="margin-top:8px"><strong>And then the field deliberately left the optimum.</strong> Chinchilla optimises <em>training</em> compute, but a deployed model's cost is dominated by inference, which depends on parameter count and not at all on how many tokens it was trained on. So it is rational to overtrain a smaller model far past 20:1 and serve it cheaply for its whole life. Llama 3 8B was trained on about 15T tokens: roughly 1,900 tokens per parameter, about 94× the Chinchilla ratio. <strong>Chinchilla-optimal is the right answer to a question most people deploying a model are not asking.</strong></div></div>
+
+<div class="g2">
+<div class="card cg"><div class="card-title">Small language models (SLMs)</div>
+<div class="card-body">An SLM is a model of roughly 0.5–8B parameters built to run on one GPU, a laptop or a phone. They are what the overtraining argument produces:</div>
 <ul class="bul" style="margin-top:8px">
-  <li>For a fixed compute budget: smaller model + more tokens beats larger model + fewer tokens</li>
-  <li><strong>Emergent abilities:</strong> capabilities (CoT, in-context learning, arithmetic) appear abruptly at scale thresholds — not gradual</li>
-  <li>Modern SLMs <em>deliberately overtrain</em> past Chinchilla optimal for better inference-time efficiency (smaller model, same quality)</li>
-</ul></div>
+  <li><strong>Far past Chinchilla:</strong> Phi-3-mini is 3.8B parameters trained on 3.3T tokens (~870 per parameter); Llama 3 8B, ~1,900 per parameter</li>
+  <li><strong>Data quality over quantity:</strong> heavily filtered web text plus synthetic "textbook" data generated by larger models</li>
+  <li><strong>Distillation:</strong> several small models (Gemma 2 2B and 9B, Llama 3.2 1B and 3B) were trained partly on a larger model's output distributions; see <a href="#transfer">Transfer &amp; Distillation</a></li>
+  <li><strong>The memory arithmetic:</strong> 8B parameters are 16 GB in FP16 and about 4 GB in 4-bit, so a quantised 8B model fits on a 16 GB laptop with room for its KV cache</li>
+</ul>
+<div class="card-body" style="margin-top:8px">The trade: an SLM fine-tuned on one narrow task (classification, extraction, routing) often matches a frontier model on that task at a fraction of the cost and latency; it is weaker at broad knowledge and long multi-step reasoning, which scale with size.</div></div>
+<div class="card cp"><div class="card-title">Emergent abilities, measured carefully</div>
+<div class="card-body">Some abilities (multi-step arithmetic, chain-of-thought helping rather than hurting, in-context learning of new formats) appear to switch on suddenly as models grow. Part of that abruptness is the metric: exact-match accuracy on a five-digit sum scores 0 until every digit is right, so a model improving steadily per token looks flat and then jumps. Measured with a continuous metric (per-token log-likelihood, partial credit), most of these curves are smooth (Schaeffer et al., 2023).</div>
+<div class="card-body" style="margin-top:8px">The practical reading: loss falls predictably with scale, and the scaling law lets you forecast it before training; <em>which</em> downstream task crosses a usable threshold at which size is much harder to forecast. Test the capability you need on the model size you can afford rather than assuming it arrives at a given parameter count.</div></div>
 </div>
 
 <!-- PART 2 -->
@@ -47,31 +56,37 @@ L \propto N^{-\alpha_N} + D^{-\alpha_D} + \text{irreducible noise}
 &\text{Stage 3: Train Reward Model on human preference pairs } (y_w \succ y_l) \\
 &\text{Stage 4 PPO: } \max_{\pi_\theta}\,\mathbb{E}\!\left[r(y) - \beta\cdot\mathrm{KL}(\pi_\theta\|\pi_\text{SFT})\right]
 \end{aligned}$$</div>
-<div class="card-body" style="margin-top:8px">The KL penalty prevents "reward hacking" — without it the policy generates degenerate, high-scoring outputs that fool the reward model. PPO requires running the LLM during training (on-policy) — computationally expensive.</div></div>
+<div class="card-body" style="margin-top:8px">The reward model is usually the SFT model with its output head replaced by a single scalar, trained so the preferred response of each pair scores higher. PPO then samples responses from the current policy, scores them, and updates the policy. That loop is on-policy: the model generates during training, and four models sit in memory at once (policy, frozen reference, reward model, value model), which is why RLHF is the expensive option.</div></div>
 
 <div class="g2">
 <div class="card cr"><div class="card-title">Why the KL penalty is the whole safety of RLHF</div>
 <div class="card-body">RLHF optimises a <em>learned</em> reward model, and a learned reward model is an approximation with holes in it. Optimise it hard enough and the policy will find the holes — this is reward hacking, and it is the default outcome rather than an edge case.</div>
 <div class="formula math-formula">$$\max_{\pi}\ \mathbb{E}\big[r_\phi(x,y)\big] - \beta\, \mathrm{KL}\big(\pi \,\|\, \pi_{\text{ref}}\big)$$</div>
 <div class="card-body" style="margin-top:8px">The second term is a leash to the pretrained model. Without it the policy drifts to whatever maximises the proxy — outputs that score highly and are degenerate: excessive hedging, padding with agreeable filler, a particular flattering register, or in the classic failure mode, text that stops resembling language at all while the reward climbs. <strong>The reward going up is not evidence the model is improving; past a point it is evidence the reward model is being exploited.</strong></div>
-<div class="card-body" style="margin-top:8px">So β is not a tuning nicety, it is the constraint that keeps the policy inside the region where the reward model was trained and is therefore meaningful. Note what this implies: <strong>RLHF cannot make a model better than its reward model can recognise</strong>, and the reward model inherits every bias of the humans who labelled the comparisons — which is where sycophancy comes from. It is trained on what raters <em>preferred</em>, and raters prefer confident, agreeable answers.</div>
-<div class="card-body" style="margin-top:8px">DPO's appeal is that the same objective can be solved in closed form over preference pairs, removing the separate reward model and the RL loop — β survives as the same deviation budget. Its limitation is the flip side: being offline, it only ever sees responses already in the dataset, so it cannot discover a better response the way an on-policy method can.</div></div>
+<div class="card-body" style="margin-top:8px">So β is not a tuning nicety, it is the constraint that keeps the policy inside the region where the reward model was trained and is therefore meaningful. Note what this implies: <strong>RLHF cannot make a model better than its reward model can recognise</strong>, and the reward model inherits every bias of the humans who labelled the comparisons — which is where sycophancy comes from. It is trained on what raters <em>preferred</em>, and raters prefer confident, agreeable answers.</div></div>
 <div class="card cp"><div class="card-title">DPO — direct preference optimization</div>
 <div class="formula math-formula">$$\mathcal{L}_\text{DPO} = -\mathbb{E}\!\left[\log\sigma\!\left(\beta\log\frac{\pi_\theta(y_w|x)}{\pi_\text{ref}(y_w|x)} - \beta\log\frac{\pi_\theta(y_l|x)}{\pi_\text{ref}(y_l|x)}\right)\right]$$</div>
 <ul class="bul" style="margin-top:8px">
-  <li>Skips the separate reward model — solves for the optimal policy directly from preference pairs</li>
-  <li><strong>y_w</strong> = preferred response; <strong>y_l</strong> = rejected response; β = deviation budget from π_ref</li>
-  <li>Simpler to train than PPO, often comparable quality</li>
-  <li><strong>Weakness:</strong> offline — cannot explore new responses; requires high-quality paired preference data</li>
+  <li>Skips the separate reward model — the KL-constrained RLHF objective has a closed-form optimal policy, so DPO fits it directly from preference pairs</li>
+  <li><strong>y_w</strong> = preferred response; <strong>y_l</strong> = rejected response; β = the same deviation budget from π_ref as in RLHF</li>
+  <li>No RL loop and no sampling during training: an ordinary supervised loss over a fixed dataset, often comparable quality to PPO</li>
+  <li><strong>Weakness:</strong> offline — it only sees responses already in the dataset, so it cannot discover a better response the way on-policy PPO can; needs good paired preference data</li>
 </ul></div>
 <div class="card cc"><div class="card-title">ORPO — odds ratio preference optimization</div>
 <div class="formula math-formula">$$\mathcal{L}_\text{ORPO} = \mathcal{L}_\text{SFT} - \lambda\cdot\mathbb{E}\!\left[\log\sigma\!\left(\log\frac{\text{odds}(y_w|x)}{\text{odds}(y_l|x)}\right)\right]$$</div>
 <ul class="bul" style="margin-top:8px">
-  <li>Merges SFT and preference alignment into a <strong>single training stage</strong></li>
-  <li>No reference model needed — 50% less memory than DPO</li>
+  <li>Merges SFT and preference alignment into a <strong>single training stage</strong>, starting from the base model</li>
+  <li>No reference model: one model in memory instead of DPO's two (trained policy plus frozen reference)</li>
   <li>Penalises rejected responses while rewarding preferred ones directly in the SFT loss</li>
-  <li>Widely used in Mistral, Phi-3, and resource-constrained fine-tuning pipelines</li>
+  <li>Newer (Hong et al., 2024; demonstrated on Mistral-7B and Llama-2-7B fine-tunes) and less tested at large scale than DPO or PPO</li>
 </ul></div>
+<div class="card cg"><div class="card-title">Constitutional AI and AI feedback</div>
+<div class="card-body">Human preference labels are slow and expensive, and labelling harmful content is unpleasant work. Constitutional AI (Anthropic, Bai et al. 2022) replaces most of the harmlessness labels with the model's own judgement against a short written list of principles, the "constitution":</div>
+<ol class="num" style="margin-top:8px">
+  <li><strong>Supervised phase:</strong> the model answers harmful prompts, critiques its own answer against a principle, and rewrites it; the model is fine-tuned on the rewrites.</li>
+  <li><strong>RL phase (RLAIF):</strong> the model compares pairs of responses against the principles; those AI preference labels train the reward model, and RL proceeds as in RLHF.</li>
+</ol>
+<div class="card-body" style="margin-top:8px">In the paper, human labels were still used for helpfulness. The gains are scale and auditability: the values being trained in are written down where people can read and argue with them, instead of being implicit in thousands of individual rater choices.</div></div>
 </div>
 
 <table class="tbl" style="margin-top:4px"><tr><th>Method</th><th>Reward Model?</th><th>Reference Model?</th><th>RL Loop?</th><th>Best When</th></tr>
@@ -81,40 +96,55 @@ L \propto N^{-\alpha_N} + D^{-\alpha_D} + \text{irreducible noise}
 </table>
 
 <!-- PART 3 -->
-<div class="card-title">Prompt engineering patterns</div>
+<div class="card-title">Decoding: temperature, top-p and determinism</div>
 
-<div class="g2">
-<div class="card cb"><div class="card-title">Core techniques</div>
+<div class="card cb"><div class="card-title">Temperature and top-p</div>
+<div class="card-body">At each step the model outputs a logit per vocabulary token, and decoding turns those into one chosen token. Two settings do most of the work. <strong>Temperature</strong> <em>T</em> divides the logits before the softmax, p = softmax(z / T): below 1 it sharpens the distribution, above 1 it flattens it, and as T → 0 it becomes greedy decoding (always the argmax). <strong>Top-p</strong> (nucleus sampling) keeps the smallest set of tokens whose probabilities add up to p, renormalises, and samples from that set. Top-k keeps a fixed k tokens whatever the distribution looks like.</div>
+<div class="card-body" style="margin-top:8px">For the six logits [3.2, 2.9, 2.1, 1.0, 0.4, −0.8] in the code card below:</div>
+<table class="tbl" style="margin-top:8px"><tr><th>Temperature</th><th>P(top token)</th><th>P(least likely)</th><th>Tokens top-p 0.9 keeps</th></tr>
+<tr><td>0.2</td><td>0.815</td><td>0.000</td><td>2 of 6</td></tr>
+<tr><td>0.7</td><td>0.520</td><td>0.002</td><td>3 of 6</td></tr>
+<tr><td>1.0</td><td>0.442</td><td>0.008</td><td>3 of 6</td></tr>
+<tr><td>1.5</td><td>0.363</td><td>0.025</td><td>4 of 6</td></tr>
+</table>
+<div class="card-body" style="margin-top:8px">The last column is why top-p is preferred to top-k: the candidate set shrinks when the model is confident and grows when it is not, while top-k would keep the same k either way. Temperature is applied first, then the top-p cut. Both trim the unlikely tail, so lowering both stacks the effect; change one at a time. Typical settings: T = 0 for tasks with one right answer (extraction, classification, code, tool arguments); T ≈ 0.7–1.0 with top-p 0.9–0.95 for open-ended writing; higher only for brainstorming, where incoherence is the price of variety.</div></div>
+
+<div class="card cr"><div class="card-title">What temperature 0 does and does not buy</div>
+<div class="card-body">T = 0 means greedy decoding, which is deterministic on paper. Through a serving API it often is not. The server batches your request with other people's, and the batch size changes the order in which GPU kernels sum floating-point numbers, so the logits differ in the last few bits from call to call. Usually that changes nothing; when the top two tokens are nearly tied it flips the argmax, and because every later token is conditioned on that one, the rest of the output diverges. A seed fixes the random draws of sampling; it does not fix the arithmetic.</div>
+<ul class="bul" style="margin-top:8px">
+  <li>Use T = 0 (and a seed where the API offers one) when you want stable output, and pin the exact model version</li>
+  <li>Log prompts, settings and outputs; you cannot re-create a past answer on demand</li>
+  <li>Write tests that check parsed structure or a judged property, never byte-identical text</li>
+</ul></div>
+
+<!-- PART 4 -->
+<div class="card-title">Prompt patterns</div>
+
+<div class="card cg"><div class="card-title">Core techniques</div>
 <table class="tbl"><tr><th>Technique</th><th>What It Does</th><th>When to Use</th></tr>
 <tr><td><strong>Zero-shot</strong></td><td>Instruction only</td><td>Simple tasks, GPT-4-class models</td></tr>
 <tr><td><strong>Few-shot (k-shot)</strong></td><td>k examples in prompt</td><td>Format adherence, classification, style</td></tr>
 <tr><td><strong>Chain-of-Thought (CoT)</strong></td><td>"Let's think step by step"</td><td>Reasoning, math, multi-step logic</td></tr>
 <tr><td><strong>Self-Consistency</strong></td><td>Sample N CoT paths → majority vote</td><td>Arithmetic, formal reasoning</td></tr>
 <tr><td><strong>Tree of Thought</strong></td><td>LLM explores branching paths, backtracks</td><td>Planning, search-like problems</td></tr>
-<tr><td><strong>ReAct</strong></td><td>Interleave Thought + Action + Observation</td><td>Agents needing real-world tool calls</td></tr>
-</table></div>
-<div class="card cg"><div class="card-title">RAG pipeline design</div>
-<div class="card-body">Inject retrieved external knowledge into the context at inference time — reduces hallucination and keeps knowledge fresh without retraining.</div>
-<ol class="num" style="margin-top:8px">
-  <li><strong>Chunk documents</strong> — fixed (512 tokens) or semantic boundaries</li>
-  <li><strong>Embed chunks</strong> — dense vectors (text-embedding-3, E5-large)</li>
-  <li><strong>Index</strong> in vector DB (FAISS, Pinecone, Weaviate, Chroma)</li>
-  <li><strong>At query time</strong>: embed query → top-k ANN retrieval → inject into prompt</li>
-  <li><strong>Optional rerank</strong>: cross-encoder scores query-chunk pairs → reorder top-k</li>
-  <li><strong>LLM generates</strong> with retrieved context as grounding</li>
-</ol></div>
-</div>
+<tr><td><strong>ReAct</strong></td><td>Interleave Thought + Action + Observation</td><td>Agents needing real-world tool calls (<a href="#agents">Agentic AI</a>)</td></tr>
+</table>
+<div class="card-body" style="margin-top:8px">Each technique trades tokens for quality. Chain-of-thought can multiply output length several times, and self-consistency multiplies the whole call by the number of samples, so they earn their cost on reasoning tasks and waste it on lookups or formatting. Few-shot examples set the format more reliably than describing it, but the model copies their quirks too, including their length and the balance of labels. Self-consistency only makes sense with T &gt; 0: at T = 0 every sample is the same path.</div></div>
 
-<div class="card"><div class="card-title">Context window management</div>
+<!-- PART 5 -->
+<div class="card-title">Long context in practice</div>
+
+<div class="card cp"><div class="card-title">When the input does not fit, or fits badly</div>
 <table class="tbl"><tr><th>Challenge</th><th>Technique</th><th>Trade-off</th></tr>
 <tr><td>Context too long</td><td>Truncation / sliding window</td><td>Simple but may lose early important context</td></tr>
 <tr><td>Long documents</td><td>Map-reduce: summarise chunks → combine summaries</td><td>Loses fine-grained detail</td></tr>
-<tr><td>Retrieval quality</td><td>Hybrid search: dense (vector) + sparse (BM25)</td><td>Better recall, more infrastructure</td></tr>
-<tr><td>Multi-hop queries</td><td>Iterative retrieval: retrieve → subquery → retrieve</td><td>Better multi-step Q&amp;A</td></tr>
 <tr><td>"Lost in middle" bias</td><td>Put key info at start or end of context</td><td>Models attend less to middle positions</td></tr>
-</table></div>
+</table>
+<div class="card-body" style="margin-top:8px"><strong>Lost in the middle.</strong> A long context window is not uniform attention. Liu et al. (2023) put the one document containing the answer at different positions among 20 retrieved documents: accuracy was highest with it first, nearly as high with it last, and lowest in the middle, a U-shape. For GPT-3.5-Turbo, the middle position scored below answering with no documents at all. Models have improved since, but the bias has not gone away. Put the instruction and the most relevant material at the start or the end, keep the context as short as the task allows, and test your own model at the lengths you actually use, not the advertised maximum.</div>
+<div class="card-body" style="margin-top:8px"><strong>Length costs on every call.</strong> The whole prompt is processed before the first output token appears, so time-to-first-token and price both grow with prompt length (the attention part of that work grows quadratically). Sending 100K tokens of marginally relevant text is slower, dearer and, because of the U-shape above, often less accurate than sending the 2–3K that matter.</div>
+<div class="card-body" style="margin-top:8px">Choosing <em>what</em> goes into the context (hybrid dense + keyword search, multi-hop retrieval) is <a href="#rag">RAG &amp; Retrieval</a>. Managing an agent's own growing history (sliding windows over turns, summaries, external memory) is <a href="#agents">Agentic AI</a>.</div></div>
 
-<!-- PART 4 -->
+<!-- PART 6 -->
 <div class="card-title">Hallucination: causes &amp; mitigation</div>
 
 <div class="g2">
@@ -122,7 +152,7 @@ L \propto N^{-\alpha_N} + D^{-\alpha_D} + \text{irreducible noise}
 <ul class="bul">
   <li><strong>Training objective mismatch:</strong> next-token prediction rewards fluency and plausibility, not factual accuracy</li>
   <li><strong>Knowledge gaps:</strong> sparse facts in training data get confabulated</li>
-  <li><strong>Sycophancy:</strong> RLHF trains models to please humans — confidence even under uncertainty</li>
+  <li><strong>Sycophancy:</strong> preference training rewards confident, agreeable answers, even under uncertainty (see the KL card above)</li>
   <li><strong>Context blindness:</strong> model defaults to parametric memory over provided context</li>
   <li><strong>Temporal drift:</strong> world changes after training cutoff; model returns stale facts</li>
 </ul></div>
@@ -133,105 +163,60 @@ L \propto N^{-\alpha_N} + D^{-\alpha_D} + \text{irreducible noise}
 <tr><td>Self-consistency</td><td>Sample N answers; disagreement = low confidence flag</td><td>Expensive; misses coherent hallucinations</td></tr>
 <tr><td>Citation grounding</td><td>Require model to cite source per claim</td><td>Model can still fabricate citations</td></tr>
 <tr><td>Tool use</td><td>Offload lookups to search / structured DB</td><td>Adds latency and infrastructure</td></tr>
-</table></div>
+</table>
+<div class="card-body" style="margin-top:8px">One rule follows from the first two causes: fine-tuning changes behaviour and format, not reliable knowledge, so facts that must be right belong in retrieval rather than in the weights. The full decision is in <a href="#rag">RAG &amp; Retrieval</a>.</div></div>
 </div>
 
-<!-- PART 5 -->
-<div class="card-title">Agentic LLM patterns</div>
+<!-- PART 7 -->
+<div class="card-title">Evaluating LLMs</div>
 
-<div class="card"><div class="card-title">ReAct — reasoning + acting</div>
-<div class="card-body">Interleaves Thought (explicit reasoning), Action (tool call), and Observation (tool result). Grounding reasoning in real observations reduces hallucination vs pure chain-of-thought.</div>
-<div class="anim-wrap"><div class="anim-title">ReAct loop: Thought → Action → Observation → repeat → Answer</div>
-<svg viewBox="0 0 560 270" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
-<defs><marker id="react-ah0" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#4e5a7a"/></marker><marker id="react-ah1" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#5ba4fb"/></marker><marker id="react-ah2" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#22d3a0"/></marker><marker id="react-ah3" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#f5a623"/></marker><marker id="react-ah4" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#b97cf8"/></marker></defs>
-<rect x="150.0" y="104.0" width="118.0" height="44.0" rx="6" fill="#1a1f2e" stroke="#5ba4fb" stroke-width="1.6"/>
-<text x="209.0" y="124.0" fill="#5ba4fb" font-size="10" text-anchor="middle" font-family="DM Sans" font-weight="600">Thought</text>
-<text x="209.0" y="137.5" fill="#8e97b8" font-size="8.5" text-anchor="middle" font-family="DM Sans">reason about the task</text>
-<rect x="300.0" y="26.0" width="118.0" height="44.0" rx="6" fill="#1a1f2e" stroke="#22d3a0" stroke-width="1.6"/>
-<text x="359.0" y="46.0" fill="#22d3a0" font-size="10" text-anchor="middle" font-family="DM Sans" font-weight="600">Action</text>
-<text x="359.0" y="59.5" fill="#8e97b8" font-size="8.5" text-anchor="middle" font-family="DM Sans">call a tool</text>
-<rect x="300.0" y="182.0" width="118.0" height="44.0" rx="6" fill="#1a1f2e" stroke="#f5a623" stroke-width="1.6"/>
-<text x="359.0" y="202.0" fill="#f5a623" font-size="10" text-anchor="middle" font-family="DM Sans" font-weight="600">Observation</text>
-<text x="359.0" y="215.5" fill="#8e97b8" font-size="8.5" text-anchor="middle" font-family="DM Sans">what the tool returned</text>
-<rect x="452" y="104" width="92" height="44" rx="6" fill="#1a1f2e" stroke="#4e5a7a" stroke-width="1.3" stroke-dasharray="4 3"/>
-<text x="498.0" y="124.0" fill="#e6e9f4" font-size="9" text-anchor="middle" font-family="DM Sans" font-weight="600">Tool</text>
-<text x="498.0" y="137.5" fill="#8e97b8" font-size="8.5" text-anchor="middle" font-family="DM Sans">search · API · code</text>
-<rect x="16.0" y="108.0" width="84.0" height="36.0" rx="6" fill="#1a1f2e" stroke="#4e5a7a" stroke-width="1.2"/>
-<text x="58.0" y="129.0" fill="#e6e9f4" font-size="9" text-anchor="middle" font-family="DM Sans" font-weight="600">Question</text>
-<rect x="150.0" y="220.0" width="118.0" height="36.0" rx="6" fill="#1a1f2e" stroke="#b97cf8" stroke-width="1.6"/>
-<text x="209.0" y="241.3" fill="#b97cf8" font-size="10" text-anchor="middle" font-family="DM Sans" font-weight="600">Answer</text>
-<line x1="104.0" y1="126.0" x2="146.0" y2="126.0" stroke="#4e5a7a" stroke-width="1.4" stroke-linecap="round" marker-end="url(#react-ah0)"/>
-<path d="M233.0,100.0 Q233.0,48.0 296.0,48.0" fill="none" stroke="#5ba4fb" stroke-width="1.6" stroke-linecap="round" marker-end="url(#react-ah1)"/>
-<path d="M422.0,48.0 Q498.0,48.0 498.0,100.0" fill="none" stroke="#22d3a0" stroke-width="1.6" stroke-linecap="round" marker-end="url(#react-ah2)"/>
-<path d="M498.0,152.0 Q498.0,204.0 422.0,204.0" fill="none" stroke="#4e5a7a" stroke-width="1.6" stroke-linecap="round" marker-end="url(#react-ah0)"/>
-<path d="M296.0,204.0 Q233.0,204.0 233.0,152.0" fill="none" stroke="#f5a623" stroke-width="1.6" stroke-linecap="round" marker-end="url(#react-ah3)"/>
-<line x1="185.0" y1="152.0" x2="185.0" y2="216.0" stroke="#b97cf8" stroke-width="1.6" stroke-linecap="round" marker-end="url(#react-ah4)"/>
-<text x="177.0" y="187.0" fill="#b97cf8" font-size="9" text-anchor="end" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">when done</text>
-<text x="359.0" y="112.0" fill="#8e97b8" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">each observation</text>
-<text x="359.0" y="125.0" fill="#8e97b8" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">grounds the next thought</text>
-<text x="359.0" y="144.0" fill="#4e5a7a" font-size="8.5" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">repeat, up to a step limit</text>
-</svg></div></div>
-
-<div class="g2">
-<div class="card cp"><div class="card-title">Multi-agent patterns</div>
-<table class="tbl"><tr><th>Pattern</th><th>Structure</th><th>Use Case</th></tr>
-<tr><td>Orchestrator–Worker</td><td>Planner breaks task → specialist agents execute subtasks</td><td>Research, code generation pipelines</td></tr>
-<tr><td>Critic–Generator</td><td>Generator drafts → Critic reviews → iterate</td><td>Long-form writing, code review</td></tr>
-<tr><td>Parallelisation</td><td>Fan-out N agents same task → aggregate</td><td>Self-consistency, redundant evaluation</td></tr>
-</table></div>
-<div class="card cc"><div class="card-title">Agent memory types</div>
-<div class="card-body">Agents keep four kinds of memory: <strong>working</strong> (the context window), <strong>episodic</strong> (past experiences), <strong>semantic</strong> (facts) and <strong>procedural</strong> (how to act, in the weights and the agent's prompts and tools). Where each one is stored, and how long it lasts, is in <a href="#agents">Agentic AI</a>.</div></div>
-</div>
-
-<!-- PART 6 -->
-<div class="card-title">Evaluation &amp; inference optimization</div>
-
-<div class="g2">
-<div class="card cb"><div class="card-title">LLM benchmarks</div>
+<div class="card cb"><div class="card-title">Benchmarks, and why your own eval set matters more</div>
 <table class="tbl"><tr><th>Benchmark</th><th>Tests</th><th>Notes</th></tr>
 <tr><td>MMLU</td><td>57-subject multiple choice</td><td>Standard knowledge coverage; GPT-4 ~86%</td></tr>
 <tr><td>MT-Bench</td><td>Multi-turn conversation</td><td>LLM-as-judge (GPT-4 rates 1–10)</td></tr>
 <tr><td>HumanEval</td><td>Python code generation</td><td>Pass@k metric</td></tr>
-<tr><td>RAGAS</td><td>RAG faithfulness + relevancy</td><td>Reference-free; designed for RAG</td></tr>
+<tr><td>RAGAS</td><td>RAG faithfulness + relevancy</td><td>Reference-free; see <a href="#rag">RAG &amp; Retrieval</a></td></tr>
 <tr><td>LLM-as-Judge</td><td>Pairwise preference scoring</td><td>Correlates with human; watch positional bias</td></tr>
-</table></div>
-<div class="card ca"><div class="card-title">Inference optimization</div>
-<table class="tbl"><tr><th>Technique</th><th>Effect</th></tr>
-<tr><td>KV Cache</td><td>Avoids recomputing K/V for generated tokens</td></tr>
-<tr><td>INT4 Quantization</td><td>4× smaller; ~1% accuracy drop</td></tr>
-<tr><td>Speculative Decoding</td><td>Small model drafts → large model verifies; 2–3× faster</td></tr>
-<tr><td>Continuous Batching</td><td>Dynamic request batching; higher GPU utilisation</td></tr>
-<tr><td>vLLM PagedAttention</td><td>OS-style KV cache paging; near-zero fragmentation</td></tr>
-</table></div>
-</div>
+</table>
+<div class="card-body" style="margin-top:8px">Public benchmarks have two problems. <strong>Saturation:</strong> once frontier models score near the ceiling, the benchmark stops separating them. <strong>Contamination:</strong> benchmark questions leak into web-scale pretraining data, so a high score can be partly recall. They are useful for a first shortlist and little else.</div>
+<div class="card-body" style="margin-top:8px"><strong>LLM-as-judge</strong> scales evaluation of open-ended output: in the MT-Bench study, GPT-4 as judge agreed with human experts over 80% of the time, about as often as the experts agreed with each other. Its biases are known: it favours the answer in the first position, longer answers, and output from its own model family. Swap the order and score both ways, ask for a score against a written rubric rather than a bare preference, and check a sample by hand.</div>
+<div class="card-body" style="margin-top:8px">What decides a model choice is a few hundred real examples from your own task with the answers you expect, run on every candidate model and on every prompt change. It is slower to build than reading a leaderboard and far more predictive.</div></div>
+
+<div class="card"><div class="card-title">Where next</div>
+<ul class="bul">
+  <li><a href="#vectordb">Vector Databases</a>: storing and searching embeddings at scale</li>
+  <li><a href="#rag">RAG &amp; Retrieval</a>: the retrieval pipeline, hybrid search, reranking, RAGAS, and when to retrieve versus fine-tune</li>
+  <li><a href="#agents">Agentic AI</a>: ReAct, tool calling, multi-agent patterns (including critic–generator), agent memory</li>
+  <li><a href="#multimodal">Multimodal Models</a>: CLIP and vision-language models</li>
+  <li><a href="#transfer">Transfer &amp; Distillation</a>: LoRA and other parameter-efficient fine-tuning, and distilling a large model into a small one</li>
+  <li><a href="#mlops">MLOps &amp; Deployment</a>: serving an LLM — the memory budget, quantisation, KV cache, continuous batching, speculative decoding</li>
+</ul></div>
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
-  <li><strong>Confusing SFT and alignment</strong> — SFT (supervised fine-tuning) teaches format and instruction-following patterns from demonstration data. RLHF/DPO teaches values — which of two responses is preferred. You need both stages: SFT for capability, alignment for safety and quality</li>
-  <li><strong>Fine-tuning to inject facts</strong> — fine-tuning encodes behavioural patterns, not reliable factual knowledge. Facts injected via SFT hallucinate when queried slightly differently. Use RAG for knowledge retrieval; fine-tune for reasoning style and output format</li>
-  <li><strong>Treating temperature and top-p as equivalent</strong> — temperature scales the logit distribution (higher = flatter = more random). Top-p (nucleus sampling) truncates to the smallest set of tokens whose cumulative probability ≥ p, then samples from that set. Both add diversity, but top-p is more dynamic — it adapts to the sharpness of the distribution at each step. In practice, use temperature=0.7 + top-p=0.9 together; don't set both to extremes</li>
-  <li><strong>Expecting deterministic outputs from LLMs</strong> — even at temperature=0, most implementations use greedy decoding which is deterministic, but small floating-point differences across hardware can cause divergence. For truly reproducible outputs, use seed + temperature=0 and note that exact determinism is hardware-dependent</li>
-  <li><strong>Ignoring context window utilisation efficiency</strong> — LLMs attend to all tokens in context with O(n²) cost. Stuffing 100K tokens of marginally relevant context into the prompt increases latency quadratically. Retrieve only the most relevant chunks (RAG, top-k=3–5) rather than dumping entire documents</li>
+  <li><strong>Confusing SFT and alignment</strong> — SFT teaches format and instruction following from demonstrations; RLHF/DPO teaches which of two responses is preferred. You need both: SFT for the behaviour, alignment for its quality and safety</li>
+  <li><strong>Treating decoding settings as cosmetic</strong> — temperature and top-p change output more than most prompt edits, and T = 0 is not a determinism guarantee (see Decoding above)</li>
+  <li><strong>Stuffing the context window</strong> — every prompt token adds latency and cost, and material in the middle of a long context is used least; send the few thousand tokens that matter, not whole documents</li>
+  <li><strong>Choosing a model from a leaderboard</strong> — public scores are saturated and partly contaminated; a few hundred examples of your own task decide more</li>
 </ul></div>
 
 <div class="card" style="border-left:3px solid var(--amber,#f5a623)"><div class="card-title">How it's used at top companies</div>
 <ul class="bul">
-  <li><strong>OpenAI (GPT-4 training pipeline):</strong> pretraining on web-scale data → SFT on high-quality demonstrations → reward model trained on human preference pairs → PPO fine-tuning maximising reward while penalising KL divergence from SFT model — this 3-stage RLHF pipeline is the blueprint for all frontier models</li>
-  <li><strong>Anthropic (Constitutional AI):</strong> extends RLHF with AI feedback — a model critiques and revises its own outputs using a set of principles (the "constitution"); reduces dependence on human labellers for harmlessness and helpfulness signal</li>
-  <li><strong>Meta (LLaMA 3 Instruct):</strong> DPO used instead of PPO for alignment — offline preference optimisation from preference pairs; simpler infrastructure (no reward model, no online rollouts), competitive performance with PPO at 8B–70B scale</li>
-  <li><strong>Google (Gemini):</strong> RLHF with Gemini-based reward models; multimodal instruction following across text, images, video, audio — the reward model must evaluate preference across modalities, a significant extension of standard RLHF</li>
+  <li><strong>OpenAI (InstructGPT → ChatGPT):</strong> pretraining → SFT on about 13k demonstration prompts → reward model trained on comparisons for about 33k prompts → PPO with a KL penalty to the SFT model. This published three-stage recipe became the template for chat models</li>
+  <li><strong>Anthropic (Constitutional AI):</strong> AI feedback against written principles replaces most human harmlessness labels (the card above)</li>
+  <li><strong>Meta (Llama 3 Instruct):</strong> SFT and rejection sampling followed by DPO rather than PPO — no reward-model-driven online rollouts in the final stage, simpler infrastructure, competitive quality at 8B–70B</li>
+  <li><strong>Google (Gemini):</strong> RLHF with Gemini-based reward models across text, images, video and audio — the reward model has to judge preferences across modalities, a real extension of text-only RLHF</li>
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>What to say:</strong> "The LLM training pipeline: pretraining (next-token prediction at scale) → SFT (teach instruction format from demonstrations) → alignment (RLHF or DPO, teach values from preference pairs). DPO is now preferred over PPO for most fine-tuning — no reward model needed, just preference pairs, single-stage offline optimisation. For production: 4-bit quantisation (AWQ/GPTQ) + vLLM for continuous batching + RAG for knowledge freshness. Hallucination is the core failure mode — mitigated by RAG grounding, structured outputs (JSON mode), and self-consistency sampling."</p>
-<p style="margin-top:8px"><strong>Common mistake to avoid saying:</strong> "I fine-tuned the model to update its knowledge." — Fine-tuning teaches behavioural patterns, not reliable factual knowledge. Injected facts hallucinate on paraphrase. Knowledge should live in a retrieval system (RAG), not in model weights.</p>
+<p><strong>What to say:</strong> "The LLM training pipeline: pretraining (next-token prediction at scale) → SFT (teach instruction format from demonstrations) → alignment (RLHF or DPO, teach preferences from comparison pairs). DPO is now the default for most fine-tuning — no reward model, just preference pairs, single-stage offline optimisation. Hallucination is the core failure mode — mitigated by retrieval grounding, structured outputs and self-consistency sampling."</p>
+<p style="margin-top:8px"><strong>Common mistake to avoid saying:</strong> "Chinchilla says 20 tokens per parameter, so that is how a model should be trained." — Chinchilla minimises training compute; a model you will serve for years is cheaper overall when it is smaller and trained far longer, which is what Llama 3 8B (~1,900 tokens per parameter) does.</p>
 <p style="margin-top:8px"><strong>Expect the follow-up:</strong> "When would you choose DPO over PPO?" — Answer: DPO for most fine-tuning use cases — no reward model to train and maintain, offline optimisation from existing preference pairs, single GPU feasible. PPO when you need to generate new rollouts online (the model can improve on trajectories it generates itself), when the reward signal is complex (multi-dimensional), or when you need maximum alignment performance at frontier scale where online RL signal drives the last 5–10% of quality.</p>
-<p style="margin-top:8px"><strong>Have Chinchilla as arithmetic, not a slogan.</strong> About 20 tokens per parameter, so GPT-3 at 175B and 300B tokens was roughly 12× undertrained — Chinchilla at 70B on 1.4T beat it on the same compute. Then the part that matters commercially: Chinchilla optimises <em>training</em> compute, while a deployed model's cost is inference, which does not care how long it trained. So overtraining a smaller model far past 20:1 is rational, and current small models do exactly that.</p>
-<p style="margin-top:8px"><strong>On RLHF, lead with the KL term.</strong> You are optimising a learned reward model, which has holes, and a policy optimised hard enough will find them — so rising reward is not evidence of improvement past a point. β leashes the policy to the pretrained model, keeping it where the reward model is still meaningful. Two consequences worth stating: <strong>RLHF cannot exceed what its reward model can recognise</strong>, and sycophancy is not a bug but the direct result of training on what human raters preferred.</p>
+<p style="margin-top:8px"><strong>On RLHF, lead with the KL term:</strong> the reward model is learned and has holes, so rising reward is not evidence of improvement past a point; β keeps the policy where the reward model is still meaningful.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">Decoding controls — the settings that change output quality far more than model choice — and the RLHF objective written out so the KL term is not a mystery.</div>
+<div class="card-body">Decoding controls — the settings that change output quality far more than model choice — and the RLHF objective written out so the KL term is not a mystery. The last two lines show β deciding whether drift pays: at β = 0.1 the drifted policy scores 2.12 against 1.99 for the one near the reference, so optimisation would move towards it; at β = 0.5 it falls to 1.00 against 1.95.</div>
 <div class="code-runner" id="runner-llm" data-packages="numpy">
     <div class="code-runner-header">
       <span>Python · numpy</span>
@@ -252,22 +237,27 @@ for T in (0.2, 0.7, 1.0, 1.5):
     print(f&quot;T={T:&lt;4}&quot;, softmax(logits / T).round(3))
 
 # Top-k keeps k tokens; top-p (nucleus) keeps the smallest set whose mass
-# exceeds p, so the candidate count adapts to how confident the model is.
+# reaches p, so the candidate count adapts to how confident the model is.
 def top_p(probs, p=0.9):
     idx = probs.argsort()[::-1]
     keep = idx[:np.searchsorted(np.cumsum(probs[idx]), p) + 1]
     out = np.zeros_like(probs); out[keep] = probs[keep]
     return out / out.sum()
 print(&quot;top_p(0.9)&quot;, top_p(softmax(logits)).round(3))
+for T in (0.2, 0.7, 1.0, 1.5):
+    print(f&quot;T={T:&lt;4} top_p(0.9) keeps&quot;, int((top_p(softmax(logits / T)) &gt; 0).sum()), &quot;of 6 tokens&quot;)
 
 # RLHF / PPO objective:  maximise  r(x,y) - beta * KL(pi || pi_ref)
 # The KL leash is the whole safety mechanism: without it the policy drifts to
 # whatever degenerate text the reward model happens to score highly.
-def rlhf_objective(reward, logp_policy, logp_ref, beta=0.1):
+def rlhf_objective(reward, logp_policy, logp_ref, beta):
     return reward - beta * (logp_policy - logp_ref)      # per-token KL estimate
 
-print(&quot;with leash   &quot;, round(rlhf_objective(2.0, -1.2, -1.3), 3))
-print(&quot;policy drifted&quot;, round(rlhf_objective(2.4, -0.2, -3.0), 3))   # reward up, penalised
+for beta in (0.1, 0.5):
+    near    = rlhf_objective(2.0, -1.2, -1.3, beta)      # close to the reference
+    drifted = rlhf_objective(2.4, -0.2, -3.0, beta)      # higher reward, far away
+    print(f&quot;beta={beta}: near {near:.2f}  drifted {drifted:.2f}  -&gt;&quot;,
+          &quot;drift pays&quot; if drifted &gt; near else &quot;drift penalised&quot;)
 # DPO removes the reward model entirely and optimises preferences directly.</textarea>
     <pre class="code-output">Click ▶ Run to execute…</pre>
   </div></div>

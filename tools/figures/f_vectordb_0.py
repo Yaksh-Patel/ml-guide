@@ -5,6 +5,12 @@ width ef grows; latency keeps climbing with it. The curve starts at ef = k,
 because ef below k cannot return k neighbours. Tick marks are the ef values
 the code below the figure sweeps (10, 50, 200). The knobs card on the right
 replaces the old two-column table whose long names ran into their notes.
+
+History: until v2 chunk 6 the code below indexed pure Gaussian noise and
+measured one query, printing recall@10 of 0.00 / 0.50 / 0.50 at ef 10 / 50 /
+200, which contradicted this curve. It now uses low-intrinsic-dimension
+vectors and 200 queries and prints about 0.35 / 0.77 / 0.98, matching the
+drawn recall() (0.39 at ef = k, ~0.95 by ef = 200).
 """
 import math
 from figkit import Fig, BLUE, GREEN, AMBER, RED, FAINT, MUTED, INK, BORD, LABEL, SMALL, TINY

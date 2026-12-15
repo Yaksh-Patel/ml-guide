@@ -7,7 +7,7 @@
 <div class="card cb"><div class="card-title">Why RAG exists</div>
 <ul class="bul">
   <li><strong>LLMs hallucinate</strong> — parametric memory (weights) is unreliable for specific facts, recent events, proprietary knowledge</li>
-  <li><strong>Knowledge cutoff</strong> — fine-tuning on new data is slow, expensive, and degrades general capabilities</li>
+  <li><strong>Knowledge cutoff</strong> — the weights freeze at training time; with RAG, updating what the model knows is an index write, not a training run</li>
   <li><strong>No sourcing</strong> — base LLMs can't cite where a fact came from; RAG retrieves the source document</li>
   <li><strong>Privacy</strong> — sensitive company data can't go into model training; RAG keeps it in a controlled retrieval layer</li>
   <li><strong>Cost</strong> — retrieving and injecting 3–5 relevant passages is vastly cheaper than a 128K-token context</li>
@@ -23,7 +23,7 @@
 <tr><td>Domain-specific reasoning patterns</td><td>Fine-tune (LoRA)</td></tr>
 <tr><td>Both knowledge + style</td><td>RAG + LoRA combined</td></tr>
 </table>
-<div class="box warn" style="margin-top:8px"><div class="bl">Common mistake</div><p>Fine-tuning to inject facts. Fine-tuning teaches the model <em>how</em> to behave, not <em>what</em> to know. Factual knowledge encoded in weights is unreliable and goes stale — always use RAG for knowledge.</p></div>
+<div class="box warn" style="margin-top:8px"><div class="bl">Common mistake</div><p>Fine-tuning to inject facts. Fine-tuning teaches the model <em>how</em> to behave — style, format, persona, task-specific reasoning — not <em>what</em> to know. Facts pushed in through fine-tuning are unreliable: they hallucinate when the question is paraphrased, they go stale the moment the source changes, they cannot be cited, and every refresh is another slow, expensive training run that erodes general capability. Knowledge belongs in a retrieval layer you can update and audit. Combined, the split is clean: LoRA shapes how the model communicates, RAG supplies what it knows.</p></div>
 </div>
 </div>
 
@@ -79,13 +79,33 @@
 <text x="369.0" y="122.0" fill="#22d3a0" font-size="8.5" text-anchor="start" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">search</text>
 <text x="429.0" y="69.0" fill="#8e97b8" font-size="9" text-anchor="start" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">most bad answers are retrieval failures</text>
 </svg>
-</div></div>
+</div>
+<div class="card-body" style="margin-top:10px">The top row runs once per corpus, and again for every document that changes; the bottom row runs on every question, so its latency is the user's latency. Step by step:</div>
+<ol class="num" style="margin-top:8px">
+  <li><strong>Chunk</strong> documents along their structure, with overlap — the decision that most affects quality, costed out below</li>
+  <li><strong>Embed</strong> the chunks in batches offline with a bi-encoder (text-embedding-3, E5, BGE)</li>
+  <li><strong>Index</strong> them in a vector database with the text and metadata (source, timestamp, permissions) stored beside each vector. Index choice, memory and filtered search are covered in <a href="#vectordb">Vector Databases</a></li>
+  <li><strong>At query time</strong>, embed the question with the ingestion model and retrieve wide: ANN top 50–100, plus BM25 for hybrid search, with metadata filters applied in the search</li>
+  <li><strong>Rerank</strong> the candidates with a cross-encoder and keep the best 3–5</li>
+  <li><strong>Generate</strong> from the question plus those chunks, citing the sources they came from</li>
+</ol>
+<div class="card-body" style="margin-top:8px">Steps 1, 4 and 5 decide what the model sees; step 6 only decides how well it uses it. That asymmetry is why the rest of this topic is mostly about retrieval.</div></div>
 
 <!-- Chunking strategies -->
 <div class="card-title">Chunking strategies</div>
 
-<div class="card cb"><div class="card-title">Chunk size, costed out</div>
-<div class="card-body">Chunk size is usually discussed as a quality trade-off. It is also an arithmetic one, and doing the arithmetic makes the decision concrete. Take a 10,000-word document — about <strong>13,300 tokens</strong> at the usual 1.33 tokens per word — chunked with 20% overlap:</div>
+<div class="card cb"><div class="card-title">Chunking — the most underrated RAG decision</div>
+<div class="card-body">Chunk size controls the granularity of retrieval. Too large: retrieved chunks contain irrelevant context, polluting the LLM. Too small: single chunks lack enough context to be useful. There is also a hard ceiling — a chunk must fit the embedding model's own context window (512 tokens for BERT-style encoders, 8,191 for text-embedding-3), and text past it is silently truncated rather than rejected.</div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>Strategy</th><th>How</th><th>Best for</th><th>Chunk size</th></tr>
+<tr><td><strong>Fixed-size</strong></td><td>Split by token/char count with overlap</td><td>Baseline; homogeneous text</td><td>256–512 tokens, 20% overlap</td></tr>
+<tr><td><strong>Sentence / paragraph</strong></td><td>Split on <code>.</code> / <code>\n\n</code></td><td>Prose documents; natural boundaries</td><td>1–5 sentences</td></tr>
+<tr><td><strong>Semantic chunking</strong></td><td>Split where embedding cosine similarity drops between adjacent sentences</td><td>Mixed-topic documents; blog posts</td><td>Variable; avg ~400 tokens</td></tr>
+<tr><td><strong>Recursive character splitter</strong></td><td>Try <code>\n\n</code> → <code>\n</code> → <code>.</code> → <code> </code> in order; respect structure</td><td>General purpose; LangChain default</td><td>512–1024 tokens</td></tr>
+<tr><td><strong>Document-aware</strong></td><td>Respect markdown headers, PDF sections, code blocks as natural boundaries</td><td>Structured docs, codebases, wikis</td><td>Section-sized</td></tr>
+<tr><td><strong>Small-to-big / Parent-child</strong></td><td>Embed small chunks; retrieve parent (larger) chunk for context</td><td>When context needed beyond single chunk</td><td>Child: 128 tok; parent: 512 tok</td></tr>
+</table>
+<div class="card-body" style="margin-top:10px"><strong>Chunk size, costed out.</strong> Size is usually discussed as a quality trade-off. It is also an arithmetic one, and doing the arithmetic makes the decision concrete. Take a 10,000-word document — about <strong>13,300 tokens</strong> at the usual 1.33 tokens per word — chunked with 20% overlap:</div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>Chunk size</th><th>Effective stride</th><th>Chunks produced</th><th>Top-5 context cost</th></tr>
 <tr><td>512 tokens</td><td>410</td><td><strong>33</strong></td><td>2,560 tokens</td></tr>
@@ -99,26 +119,15 @@
 <li><strong>Index size and rerank cost</strong> scale inversely with chunk size</li>
 </ul>
 <div class="card-body" style="margin-top:8px"><strong>The context budget is the constraint people forget.</strong> With an 8K window and roughly 1K reserved for prompt and answer, you can fit about <strong>14</strong> chunks of 512 tokens — so "retrieve top-20" is not available at that chunk size regardless of whether it would help. Chunk size and top-k are one decision.</div>
-<div class="card-body" style="margin-top:8px">The resolution used in practice is to stop coupling them: <strong>retrieve on small chunks and feed the model the larger passage around the hit.</strong> Small-to-big or parent-document retrieval buys the precision of a 128-token match and the completeness of a 512-token context, at the cost of storing the mapping. Usually a better first move than tuning a single chunk size.</div></div>
-<div class="card ca"><div class="card-title">Chunking — the most underrated RAG decision</div>
-<div class="card-body">Chunk size controls the granularity of retrieval. Too large: retrieved chunks contain irrelevant context, polluting the LLM. Too small: single chunks lack enough context to be useful.</div>
-<table class="tbl" style="margin-top:10px">
-<tr><th>Strategy</th><th>How</th><th>Best for</th><th>Chunk size</th></tr>
-<tr><td><strong>Fixed-size</strong></td><td>Split by token/char count with overlap</td><td>Baseline; homogeneous text</td><td>256–512 tokens, 20% overlap</td></tr>
-<tr><td><strong>Sentence / paragraph</strong></td><td>Split on <code>.</code> / <code>\n\n</code></td><td>Prose documents; natural boundaries</td><td>1–5 sentences</td></tr>
-<tr><td><strong>Semantic chunking</strong></td><td>Split where embedding cosine similarity drops between adjacent sentences</td><td>Mixed-topic documents; blog posts</td><td>Variable; avg ~400 tokens</td></tr>
-<tr><td><strong>Recursive character splitter</strong></td><td>Try <code>\n\n</code> → <code>\n</code> → <code>.</code> → <code> </code> in order; respect structure</td><td>General purpose; LangChain default</td><td>512–1024 tokens</td></tr>
-<tr><td><strong>Document-aware</strong></td><td>Respect markdown headers, PDF sections, code blocks as natural boundaries</td><td>Structured docs, codebases, wikis</td><td>Section-sized</td></tr>
-<tr><td><strong>Small-to-big / Parent-child</strong></td><td>Embed small chunks; retrieve parent (larger) chunk for context</td><td>When context needed beyond single chunk</td><td>Child: 128 tok; parent: 512 tok</td></tr>
-</table>
-<div class="box tip" style="margin-top:10px"><div class="bl">Practical guide</div><p>Start with recursive splitter at 512 tokens / 20% overlap. Measure recall@5 on 50 question-answer pairs from your actual corpus. Switch to semantic chunking if recall is low (document topics shift abruptly). Use parent-child chunking if answers keep spanning chunk boundaries.</p></div>
+<div class="card-body" style="margin-top:8px">The resolution used in practice is to stop coupling them: <strong>retrieve on small chunks and feed the model the larger passage around the hit.</strong> Small-to-big or parent-document retrieval buys the precision of a 128-token match and the completeness of a 512-token context, at the cost of storing the mapping. Usually a better first move than tuning a single chunk size.</div>
+<div class="box tip" style="margin-top:10px"><div class="bl">Practical guide</div><p>Start with recursive splitter at 512 tokens / 20% overlap. Measure recall@5 on 50 question-answer pairs from your actual corpus. Switch to semantic chunking if recall is low (document topics shift abruptly). Use parent-child chunking if answers keep spanning chunk boundaries. Whatever the strategy, overlap, and prefer structural boundaries over exact token counts: a hard cut at token 512 separates a claim from its qualifier.</p></div>
 </div>
 
 <!-- Hybrid search -->
 <div class="card-title">Retrieval strategies</div>
 
-<div class="card cp"><div class="card-title">Hybrid search — dense + sparse combined</div>
-<div class="card-body">Dense retrieval (embedding similarity) handles semantic matching but misses exact keywords. Sparse retrieval (BM25) handles exact keywords but misses paraphrases. Hybrid search combines both — consistently outperforms either alone.</div>
+<div class="card cp"><div class="card-title">Hybrid search and reciprocal rank fusion</div>
+<div class="card-body">Dense retrieval (embedding similarity) handles semantic matching but misses exact keywords. Sparse retrieval (BM25) handles exact keywords but misses paraphrases. <strong>Hybrid wins because the two retrievers fail differently.</strong> Dense retrieval misses exact identifiers — a part number, a rare surname, an error code — because they are poorly represented in embedding space; BM25 nails those and misses paraphrase. Their errors are close to uncorrelated, which is exactly the condition under which combining helps, and it consistently beats either alone. The cost is infrastructure: two indexes to build, keep in sync and query on every request.</div>
 <div class="g2" style="margin-top:10px">
 <div>
 <strong style="font-size:12px;color:var(--text)">BM25 — the sparse baseline</strong>
@@ -132,28 +141,25 @@
 </div>
 <div>
 <strong style="font-size:12px;color:var(--text)">Reciprocal Rank Fusion (RRF)</strong>
-<div class="formula math-formula">$$\text{RRF}(d) = \sum_{r \in R} \frac{1}{k + r(d)}, \quad k=60$$</div>
+<div class="formula math-formula">$$\text{RRF}(d) = \sum_{r \in \text{rankers}} \frac{1}{k + \text{rank}_r(d)}, \qquad k \approx 60$$</div>
 <ul class="bul" style="margin-top:6px">
-  <li>Merge ranked lists from dense + sparse without needing score normalisation</li>
+  <li>A cosine similarity and a BM25 score live on different scales, so you cannot add them; RRF discards the scores and uses only the <em>ranks</em></li>
+  <li>Scale-free, so no per-retriever normalisation or tuning</li>
   <li>k=60 is a robust default; larger k reduces impact of top-ranked items</li>
-  <li>Alternative: weighted linear combination of normalised scores (requires calibration)</li>
-  <li>Weaviate hybrid search uses RRF; Qdrant supports configurable fusion</li>
+  <li>Vector databases with hybrid search usually offer both RRF and a weighted score fusion; check which one is the default before comparing numbers</li>
 </ul>
 </div>
 </div>
-<div class="box info" style="margin-top:10px"><div class="bl">BGE-M3: dense + sparse in one model</div><p>BGE-M3 generates dense embeddings, sparse (SPLADE-style) weights, and ColBERT late-interaction vectors from a single encoder. Eliminates the need for separate BM25 + dense pipelines — state-of-the-art on BEIR benchmark for hybrid retrieval.</p></div>
-</div>
-<div class="card cg"><div class="card-title">Fusing two rankings: reciprocal rank fusion</div>
-<div class="card-body">Hybrid search leaves two ranked lists whose scores are not comparable — a cosine similarity and a BM25 score live on different scales, so you cannot simply add them. Reciprocal rank fusion sidesteps that by discarding the scores and using only the <em>ranks</em>:</div>
-<div class="formula math-formula">$$\text{RRF}(d) = \sum_{r \in \text{rankers}} \frac{1}{k + \text{rank}_r(d)}, \qquad k \approx 60$$</div>
-<div class="card-body" style="margin-top:8px">Being scale-free, it needs no per-retriever normalisation or tuning. Watch what it rewards:</div>
+<div class="card-body" style="margin-top:10px">Watch what it rewards:</div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>Document</th><th>Dense rank</th><th>Sparse rank</th><th>RRF score</th></tr>
 <tr><td>A — first in one system, poor in the other</td><td>1</td><td>50</td><td>1/61 + 1/110 = <strong>0.0255</strong></td></tr>
 <tr><td>B — good in both</td><td>5</td><td>5</td><td>1/65 + 1/65 = <strong>0.0308</strong></td></tr>
 </table>
-<div class="card-body" style="margin-top:10px"><strong>B wins, despite never being first in anything.</strong> That is the intended behaviour: agreement between two retrievers with different failure modes is stronger evidence than one confident hit, and a document only one method finds is more often that method's artefact than a better answer. The constant k damps the very top ranks — at k = 60, rank 1 and rank 2 differ by only 3% — so RRF trusts consensus over any single system's confidence.</div>
-<div class="card-body" style="margin-top:8px">Use RRF when you have two or more retrievers and no labelled data. With relevance labels a tuned weighted combination of normalised scores can beat it, at the cost of needing re-tuning whenever either retriever changes.</div></div>
+<div class="card-body" style="margin-top:10px"><strong>B wins, despite never being first in anything.</strong> That is the intended behaviour: agreement between two retrievers with different failure modes is stronger evidence than one confident hit, and a document only one method finds is more often that method's artefact than a better answer. The constant k damps the very top ranks — at k = 60, rank 1 and rank 2 differ by under 2% — so RRF trusts consensus over any single system's confidence.</div>
+<div class="card-body" style="margin-top:8px">Use RRF when you have two or more retrievers and no labelled data. With relevance labels a tuned weighted combination of normalised scores can beat it, at the cost of needing re-tuning whenever either retriever changes.</div>
+<div class="box info" style="margin-top:10px"><div class="bl">BGE-M3: dense + sparse in one model</div><p>BGE-M3 generates dense embeddings, sparse (SPLADE-style) weights, and ColBERT late-interaction vectors from a single encoder. Eliminates the need for separate BM25 + dense pipelines — state-of-the-art on BEIR benchmark for hybrid retrieval.</p></div>
+</div>
 
 <div class="card cc"><div class="card-title">Advanced retrieval patterns</div>
 <table class="tbl">
@@ -170,7 +176,8 @@
 <div class="card-title">Reranking</div>
 
 <div class="card cr"><div class="card-title">Reranking — why retrieval recall ≠ precision</div>
-<div class="card-body">ANN retrieval (bi-encoder) is fast but imprecise — it embeds query and document independently, losing cross-attention signal. A cross-encoder reranker reads query + document together via full attention, producing much more accurate relevance scores. The two-stage pipeline gives you the speed of ANN + the precision of cross-attention.</div>
+<div class="card-body">ANN retrieval uses a bi-encoder: query and document are embedded independently, which is what lets the documents be indexed offline, and also why it is imprecise. A cross-encoder reads query and document together with full attention and scores the pair far more accurately, but it cannot be precomputed (the bi-encoder / cross-encoder split itself is in <a href="#bert">BERT &amp; Encoder Models</a>). So retrieve wide and cheap, rerank narrow and expensive: the speed of ANN plus the precision of cross-attention.</div>
+<div class="card-body" style="margin-top:8px"><strong>The reranker can only reorder what retrieval handed it.</strong> End-to-end recall is capped by first-stage recall at the rerank depth: if the right chunk is not in the top 50, no reranker brings it back. Measure recall@50 (the depth you rerank), not only recall@5 (the depth you send), before spending effort on the reranker.</div>
 <div class="g2" style="margin-top:10px">
 <div>
 <strong style="font-size:12px;color:var(--text)">Cross-encoder reranker</strong>
@@ -198,7 +205,8 @@
 <div class="card-title">RAG evaluation (RAGAS framework)</div>
 
 <div class="card"><div class="card-title">RAGAS metrics — evaluating every stage</div>
-<table class="tbl">
+<div class="card-body">RAGAS is built for RAG specifically and scores each stage separately. Faithfulness and answer relevance need no reference answer, which is what makes them cheap enough to run on sampled production traffic; context recall and answer correctness compare against a ground-truth answer, which is what the golden dataset is for.</div>
+<table class="tbl" style="margin-top:10px">
 <tr><th>Metric</th><th>What it measures</th><th>How computed</th><th>Target</th></tr>
 <tr><td><strong>Faithfulness</strong></td><td>Is the answer supported by the retrieved context? (hallucination check)</td><td>LLM judge: decompose answer into claims, verify each against context</td><td>&gt;0.90</td></tr>
 <tr><td><strong>Answer relevance</strong></td><td>Does the answer address the question?</td><td>Embed generated answer; compute similarity to original question</td><td>&gt;0.85</td></tr>
@@ -229,14 +237,15 @@
 <tr><td><strong>Tree of Thoughts + RAG</strong></td><td>Explore multiple reasoning paths, retrieve at each node</td><td>Complex research questions with ambiguous sub-paths</td></tr>
 <tr><td><strong>ReAct + retrieval tool</strong></td><td>LLM issues Thought → Action(search: "query") → Observation → repeat</td><td>Agent with web search or vector DB as a tool</td></tr>
 <tr><td><strong>Corrective RAG</strong></td><td>After generation, evaluate faithfulness; if low, re-retrieve with corrected query</td><td>High-stakes answer quality; when hallucination is costly</td></tr>
-</table></div>
+</table>
+<div class="card-body" style="margin-top:10px">These are context-window techniques as much as retrieval ones. A multi-hop question answered in one shot needs every hop's evidence in a single context, and the second hop's evidence is usually not what the original question embeds close to. Iterating — retrieve, answer the sub-question, write the next sub-query, retrieve again — keeps each context small and on-topic, and hybrid retrieval at each hop matters more than usual because the follow-up queries are often bare entity names, exactly where dense retrieval is weakest. The price is one retrieval and one model call per hop, so latency and cost grow with the number of hops; cap them.</div></div>
 
 <div class="card"><div class="card-title">Production checklist &amp; common failure modes</div>
 <div class="g2">
 <div>
 <strong style="font-size:12px;color:var(--text)">✅ Production checklist</strong>
 <ul class="bul" style="margin-top:6px">
-  <li>Same embedding model for ingestion and query — enforced at the API layer</li>
+  <li>Same embedding model for ingestion and query, vectors L2-normalised — why, in <a href="#vectordb">Vector Databases</a></li>
   <li>Chunk overlap of 10–20% so context doesn't break at chunk boundaries</li>
   <li>Metadata stored alongside each vector (source, timestamp, category)</li>
   <li>Reranker in the pipeline — bi-encoder retrieval alone is insufficient for precision</li>
@@ -251,7 +260,7 @@
   <li><strong>Low retrieval recall:</strong> chunks too small, embedding model wrong domain — fix: larger chunks + domain-specific embedder</li>
   <li><strong>Low faithfulness:</strong> LLM ignoring context, hallucinating — fix: explicit "answer only from context" system prompt + faithfulness eval</li>
   <li><strong>Context pollution:</strong> irrelevant chunks retrieved — fix: reranker + smaller k</li>
-  <li><strong>Lost in the middle:</strong> LLM ignores documents in the middle of a long context — fix: put most relevant chunks first and last</li>
+  <li><strong>Lost in the middle:</strong> models attend least to the middle of a long context, so put the strongest chunks first and last (<a href="#llm">LLMs: Scaling, Alignment &amp; Use</a>)</li>
   <li><strong>Stale knowledge:</strong> documents not re-indexed after updates — fix: incremental indexing pipeline on document change events</li>
 </ul>
 </div>
@@ -264,7 +273,6 @@
   <li><strong>Skipping reranking</strong> — bi-encoder retrieval has poor precision on hard queries. Cross-encoder reranking is cheap (runs on top-50 docs) and reliably improves quality 5–15%</li>
   <li><strong>Fixed chunk size for all document types</strong> — code, PDFs, tables, prose all have different optimal chunking strategies</li>
   <li><strong>Not evaluating retrieval separately from generation</strong> — if RAGAS scores are low, measure recall@5 on retrieval first. Most RAG failures are retrieval failures, not LLM failures</li>
-  <li><strong>Embedding model mismatch</strong> — using a different model to embed queries vs documents. The embedding space must be identical</li>
   <li><strong>k too large in the prompt</strong> — injecting 20 retrieved chunks fills the context window with noise. 3–5 reranked chunks is typically optimal</li>
 </ul></div>
 
@@ -280,18 +288,16 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>What is RAG?</strong> "RAG grounds LLM outputs in retrieved knowledge. At query time: embed the question, run ANN search over indexed document embeddings, retrieve top-k chunks, inject them into the LLM context, generate a grounded answer. The key insight: the LLM's parametric memory is unreliable for facts — retrieval provides real, current, citable information."</p>
-<p style="margin-top:8px"><strong>Why hybrid search?</strong> "Dense retrieval handles semantic similarity but misses exact keywords. BM25 handles keywords but misses paraphrases. Hybrid search fuses both ranked lists via Reciprocal Rank Fusion — consistently outperforms either alone. BGE-M3 generates dense + sparse signals from a single encoder, making the combination simple."</p>
 <p style="margin-top:8px"><strong>How do you evaluate a RAG pipeline?</strong> "I use RAGAS: faithfulness (are claims supported by context?), context recall (did retrieval find the necessary info?), and answer relevance (does the answer address the question?). I build a golden dataset of 50–100 QA pairs from the actual corpus and run these metrics on every pipeline change. Faithfulness is the first metric to check — it's the hallucination measure."</p>
-<p style="margin-top:8px"><strong>RAG vs fine-tuning?</strong> "RAG for knowledge — facts, current information, sourced answers. Fine-tune for behaviour — style, format, persona, task-specific patterns. The combination is the best of both worlds: LoRA shapes how the model communicates, RAG provides what it knows."</p>
 <p style="margin-top:8px"><strong>Do the chunking arithmetic out loud.</strong> A 10,000-word document is ~13,300 tokens; at 512-token chunks with 20% overlap that is 33 chunks, at 128 it is 130 — so quartering chunk size quadruples the index. And with an 8K window minus ~1K for prompt and answer you fit only about 14 chunks of 512, so chunk size and top-k are one decision. Then give the resolution: <strong>retrieve on small chunks and pass the surrounding parent passage.</strong></p>
-<p style="margin-top:8px"><strong>Know how to fuse hybrid results.</strong> Cosine and BM25 are not on the same scale so you cannot add them — reciprocal rank fusion uses ranks only, 1/(60 + rank) summed across retrievers. It rewards consensus: rank 5 in both scores 0.0308 and beats rank 1 plus rank 50 at 0.0255, deliberately, because agreement between methods with different failure modes is better evidence than one confident hit.</p>
+<p style="margin-top:8px"><strong>Why hybrid search, and how to fuse it.</strong> Dense retrieval misses exact identifiers, BM25 misses paraphrase, and their errors are close to uncorrelated, so combining them beats either. Cosine and BM25 are not on the same scale so you cannot add them — reciprocal rank fusion uses ranks only, 1/(60 + rank) summed across retrievers. It rewards consensus: rank 5 in both scores 0.0308 and beats rank 1 plus rank 50 at 0.0255, deliberately, because agreement between methods with different failure modes is better evidence than one confident hit.</p>
 <p style="margin-top:8px"><strong>The diagnostic that matters most:</strong> log retrieved chunks with every answer. Retrieval failure and generation failure look completely different and have disjoint fixes, and teams that cannot separate them spend weeks tuning a prompt to fix a chunking problem.</p>
 </div>
 
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">The retrieval half done properly: chunking with overlap, hybrid dense plus BM25, then reciprocal-rank fusion and a reranker. Most RAG failures are retrieval failures.</div>
-<pre class="language-python"><code class="language-python">import numpy as np
+<div class="card-body">The retrieval half done properly: chunking with overlap, hybrid dense plus BM25, then reciprocal-rank fusion and a reranker. Most RAG failures are retrieval failures. The dense encoder is a hashed character-trigram stand-in so the block runs without downloading a model; for the PSI question both retrievers rank the PSI document first (dense <code>[2, 0, 1, 3]</code>, sparse <code>[2, 0, 3, 1]</code>) and the fused order keeps it there.</div>
+<pre class="language-python"><code class="language-python">import numpy as np, zlib
 from rank_bm25 import BM25Okapi
 
 docs = [&quot;Gradient boosting fits each tree to the residual of the ensemble so far.&quot;,
@@ -306,24 +312,31 @@ def chunk(text, size=200, overlap=40):
 
 # 2. TWO RETRIEVERS. Dense catches paraphrase, BM25 catches exact terms
 #    (identifiers, error codes, &quot;PSI&quot;) that embeddings smear away.
-rng = np.random.default_rng(0)
-emb = rng.normal(size=(len(docs), 384))
-emb /= np.linalg.norm(emb, axis=1, keepdims=True)
+def embed(texts, dim=384):     # stand-in for a real encoder (BGE, E5):
+    out = np.zeros((len(texts), dim))          # hashed character trigrams
+    for i, t in enumerate(texts):
+        t = f&quot; {t.lower()} &quot;
+        for j in range(len(t) - 2):
+            out[i, zlib.crc32(t[j:j+3].encode()) % dim] += 1
+    return out / np.linalg.norm(out, axis=1, keepdims=True)
+
+emb = embed(docs)
 bm25 = BM25Okapi([d.lower().split() for d in docs])
 
 query = &quot;what does a PSI of 0.3 mean&quot;
-q_emb = rng.normal(size=384); q_emb /= np.linalg.norm(q_emb)
+q_emb = embed([query])[0]
 dense_rank = (emb @ q_emb).argsort()[::-1]
 sparse_rank = np.argsort(bm25.get_scores(query.lower().split()))[::-1]
+print(&quot;dense &quot;, dense_rank.tolist(), &quot; sparse&quot;, sparse_rank.tolist())
 
 # 3. RECIPROCAL RANK FUSION — combines rankings without needing comparable scores
 def rrf(rankings, k=60):
     s = {}
     for r in rankings:
         for pos, doc in enumerate(r):
-            s[doc] = s.get(doc, 0) + 1 / (k + pos + 1)
+            s[int(doc)] = s.get(int(doc), 0) + 1 / (k + pos + 1)
     return sorted(s, key=s.get, reverse=True)
-print(&quot;fused order&quot;, rrf([dense_rank, sparse_rank]))
+print(&quot;fused &quot;, rrf([dense_rank, sparse_rank]))
 
 # 4. RERANK the top ~50 with a cross-encoder, then send ~5 to the model.
 #    Retrieve wide, rerank hard, generate narrow.</code></pre></div>
