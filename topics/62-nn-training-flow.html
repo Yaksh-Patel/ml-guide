@@ -1,7 +1,204 @@
 <section class="section" id="sec-nnflow">
 <div class="sec-title">Training a Neural Net, Step by Step</div>
-<div class="sec-desc">Stub created for ML Atlas v2 wave 2; the chunk that owns this topic replaces it.</div>
+<div class="sec-desc">One PyTorch training run, from a dataset to restored best weights, as a single flowchart. Two loops do the work: an inner loop that runs forward, loss, backward and an optimizer step once per mini-batch, and an outer loop that runs once per epoch and adds validation, the learning-rate schedule and early stopping. The theory behind each box is in <a href="#nn_basics">Perceptron &amp; MLP</a>, <a href="#loss">Loss Functions</a>, <a href="#backprop">Backpropagation &amp; Training Loop</a>, <a href="#optim">Optimizers</a> and <a href="#nnreg">Normalization &amp; Regularization for Deep Nets</a>.</div>
 
-<div class="card cb"><div class="card-title">Coming in this wave</div>
-<div class="card-body">Placeholder.</div></div>
+<div class="card cb"><div class="card-title">How to read this map</div>
+<div class="card-body">Read top to bottom. The <strong>amber</strong> box is the epoch loop; its loop-back on the left starts the next epoch. The <strong>blue</strong> box nested inside it is the mini-batch loop; its loop-back on the right fetches the next batch. The purple band groups the four calls that turn a loss into new weights, in the order they must run. Hexagons are decisions. The grey footnotes follow one tiny network through the map: 2 inputs, 3 ReLU hidden units, 1 output logit, a batch of 4 rows, with every bias at 0 and the weights fixed at round values so you can redo each number by hand. Every number was computed with PyTorch 2.8 and is rounded to 3 or 4 significant figures.</div></div>
+
+<div class="card ca"><div class="card-title">The map</div>
+<div class="flow" data-min="640" aria-label="Flowchart: training a neural network in PyTorch, the mini-batch loop inside the epoch loop, validation and early stopping">
+  <div class="fl-stack">
+
+    <div class="fl-node fl-term" id="nn-start">
+      <div class="fl-t">Training data</div>
+      <div class="fl-b">A <code>Dataset</code> of N rows, served by <code>DataLoader(ds, batch_size=32, shuffle=True)</code></div>
+      <div class="fl-ex"><b>Example</b> N = 1000 rows in batches of 32 is 32 batches per epoch; the last holds 8 rows (<code>drop_last=False</code> is the default).</div>
+    </div>
+
+    <div class="fl-node" id="nn-init">
+      <div class="fl-k">Step 1 · Set up</div>
+      <div class="fl-t">Model, loss function, optimizer, scheduler</div>
+      <div class="fl-b"><code>nn.Linear(in, out)</code> stores its weight as (out, in). The running example: <code>Linear(2, 3)</code>, ReLU, <code>Linear(3, 1)</code>, with <code>BCEWithLogitsLoss</code>.</div>
+      <div class="fl-ex"><b>Example</b> W₁ (3×2) = [[0.5, 0.5], [1, −0.5], [−0.5, 1]], b₁ (3), W₂ (1×3) = [1, −1, 0.5], b₂ (1): 13 parameters.</div>
+    </div>
+
+    <div class="fl-loop" id="nn-epoch" data-tone="amber">
+      <div class="fl-loop-h">Epoch loop · epoch = 1 … E · one pass over the data</div>
+      <div class="fl-stack">
+
+        <div class="fl-node fl-mini" id="nn-train" data-tone="amber">
+          <div class="fl-t">model.train()</div>
+          <div class="fl-b">Dropout on, BatchNorm on batch statistics. The DataLoader reshuffles, so each epoch sees different batches.</div>
+        </div>
+
+        <div class="fl-loop" id="nn-batch" data-tone="blue">
+          <div class="fl-loop-h">Mini-batch loop · one pass per batch · 32 per epoch</div>
+          <div class="fl-stack">
+
+            <div class="fl-node" id="nn-fwd" data-tone="blue">
+              <div class="fl-k">Step 2 · Forward pass</div>
+              <div class="fl-t">Batch in, one logit per row out</div>
+              <div class="fl-f">$$H = \mathrm{ReLU}(X W_1^{\top} + b_1), \qquad z = H W_2^{\top} + b_2$$</div>
+              <div class="fl-b">Autograd records every operation, building the graph that backward will walk.</div>
+              <div class="fl-ex"><b>Example</b> X (4×2) = [[2, 2], [2, 0], [0, 1], [1, 1]] → H (4×3) → z (4×1). Row 1: XW₁ᵀ gives (2, 1, 1), ReLU keeps it, logit = 2 − 1 + 0.5 = 1.5. All four logits: (1.5, −1, 1, 0.75). Rows 2 and 3 each have one negative unit that ReLU sets to 0.</div>
+            </div>
+
+            <div class="fl-node" id="nn-loss" data-tone="blue">
+              <div class="fl-k">Step 3 · Loss</div>
+              <div class="fl-t">One number for the whole batch</div>
+              <div class="fl-f">$$L = -\frac{1}{B}\sum_{i=1}^{B}\Big[y_i \log \sigma(z_i) + (1 - y_i)\log\big(1 - \sigma(z_i)\big)\Big]$$</div>
+              <div class="fl-b"><code>BCEWithLogitsLoss</code> takes logits and applies the sigmoid itself; the default reduction is the mean over the batch.</div>
+              <div class="fl-ex"><b>Example</b> y = (1, 0, 0, 1). σ(z) = (0.818, 0.269, 0.731, 0.679); per-row losses (0.201, 0.313, 1.313, 0.387); L = 0.554. Row 3 (label 0, predicted 0.73) contributes most.</div>
+            </div>
+
+            <div class="fl-zone" data-tone="purple">
+              <div class="fl-zone-h">Backward + update · this order, every batch</div>
+              <div class="fl-stack">
+
+                <div class="fl-node fl-mini" id="nn-zero">
+                  <div class="fl-t">optimizer.zero_grad()</div>
+                  <div class="fl-b"><code>.grad</code> accumulates: without this, the second batch's backward adds to the first. W₂[0, 2]'s grad would read 0.0971 after one backward and 0.194 after two. Since PyTorch 2.0 it sets grads to <code>None</code>.</div>
+                </div>
+
+                <div class="fl-node" id="nn-back" data-tone="purple">
+                  <div class="fl-k">Step 4 · loss.backward()</div>
+                  <div class="fl-t">Chain rule, output to input</div>
+                  <div class="fl-f">$$\delta = \frac{\partial L}{\partial z} = \frac{\sigma(z) - y}{B}, \qquad \frac{\partial L}{\partial W_2} = \delta^{\top} H$$</div>
+                  <div class="fl-b">Fills <code>p.grad</code> for every parameter, the same shape as the parameter: W₁.grad is 3×2, W₂.grad is 1×3, 13 numbers in all.</div>
+                  <div class="fl-ex"><b>Example</b> for W₂[0, 2] (hidden unit 3 to the output) the rows contribute (σ(z) − y) × h₃: (−0.182)(1) + (0.269)(0) + (0.731)(1) + (−0.321)(0.5) = 0.388, divided by B = 4 gives 0.0971. Autograd returns the same 0.0971. Row 2 adds nothing: ReLU zeroed its h₃.</div>
+                </div>
+
+                <div class="fl-node" id="nn-clip">
+                  <div class="fl-k">Step 5 · Clip <span class="fl-tag" data-tone="amber">optional</span></div>
+                  <div class="fl-t">clip_grad_norm_(params, max_norm=1.0)</div>
+                  <div class="fl-f">$$g \leftarrow g \cdot \min\!\Big(1, \frac{c}{\lVert g \rVert}\Big)$$</div>
+                  <div class="fl-b">‖g‖ is one norm over all parameters together, so the direction is kept. Returns the norm before clipping: log it.</div>
+                  <div class="fl-ex"><b>Example</b> here ‖g‖ = 0.294, below 1.0, so nothing changes. A gradient (3, 4) has norm 5 and becomes (0.6, 0.8).</div>
+                </div>
+
+                <div class="fl-node" id="nn-step" data-tone="purple">
+                  <div class="fl-k">Step 6 · optimizer.step()</div>
+                  <div class="fl-t">Move every parameter against its gradient</div>
+                  <div class="fl-f">$$\text{SGD: } \theta \leftarrow \theta - \alpha\, g \qquad \text{Adam: } \theta \leftarrow \theta - \alpha\,\frac{\hat m}{\sqrt{\hat v} + \varepsilon}$$</div>
+                  <div class="fl-b">$\hat m$ and $\hat v$ are Adam's bias-corrected running means of g and g². Defaults: α = 0.001, β = (0.9, 0.999), ε = 1e−8.</div>
+                  <div class="fl-ex"><b>Example</b> SGD with α = 0.1: W₂[0, 2] goes 0.5 − 0.1 × 0.0971 = 0.4903. Adam's first step has $\hat m = g$ and $\sqrt{\hat v} = \lvert g \rvert$, so it moves each parameter by α against the sign of its gradient: 0.5 → 0.499, and all 13 parameters move by 0.001. The batch loss falls from 0.554 to 0.545 after the SGD step.</div>
+                </div>
+
+              </div>
+            </div>
+
+            <div class="fl-node fl-mini" id="nn-schedb">
+              <div class="fl-k">LR schedule <span class="fl-tag" data-tone="blue">per batch</span></div>
+              <div class="fl-t">scheduler.step()</div>
+              <div class="fl-b">Only for schedules counted in batches: <code>OneCycleLR</code>, warmup, cosine over total steps. With <code>OneCycleLR(max_lr=0.1, total_steps=100)</code> the rate starts at 0.004, peaks at 0.1 on step 30 and ends near 0.</div>
+            </div>
+
+            <div class="fl-gate" id="nn-more">
+              <div class="fl-t">More batches in this epoch?</div>
+            </div>
+
+          </div>
+        </div>
+
+        <div class="fl-node" id="nn-val" data-tone="green">
+          <div class="fl-k">Step 7 · Validate</div>
+          <div class="fl-t">model.eval() and torch.no_grad()</div>
+          <div class="fl-b">Forward pass only over the validation set: no backward, no step. <code>eval()</code> turns dropout off and makes BatchNorm use its running statistics; <code>no_grad()</code> skips building the graph. Average the loss over all validation rows.</div>
+        </div>
+
+        <div class="fl-node fl-mini" id="nn-sched">
+          <div class="fl-k">LR schedule <span class="fl-tag" data-tone="amber">per epoch</span></div>
+          <div class="fl-t">scheduler.step()</div>
+          <div class="fl-b"><code>StepLR(step_size=2, gamma=0.5)</code> from 0.1: epochs 1–2 use 0.1, epochs 3–4 use 0.05, epochs 5–6 use 0.025. <code>ReduceLROnPlateau</code> goes here too and takes the val loss: <code>step(val_loss)</code>.</div>
+        </div>
+
+        <div class="fl-gate" id="nn-better">
+          <div class="fl-t">Val loss lower than the best so far?</div>
+        </div>
+
+        <div class="fl-branches">
+          <div class="fl-stack">
+            <div class="fl-node" id="nn-worse">
+              <div class="fl-k">No</div>
+              <div class="fl-t">bad += 1</div>
+              <div class="fl-b">One more epoch without improvement.</div>
+            </div>
+          </div>
+          <div class="fl-stack">
+            <div class="fl-node" id="nn-save" data-tone="green">
+              <div class="fl-k">Yes</div>
+              <div class="fl-t">Save a checkpoint, bad = 0</div>
+              <div class="fl-b">Store a copy of <code>model.state_dict()</code> and the new best val loss.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="fl-gate" id="nn-stop">
+          <div class="fl-t">bad = patience, or epoch = E?</div>
+          <div class="fl-b">No: next epoch. Yes: stop training.</div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="fl-node" id="nn-restore" data-tone="green">
+      <div class="fl-k">Step 8 · Restore</div>
+      <div class="fl-t">Load the best checkpoint, not the last weights</div>
+      <div class="fl-b"><code>model.load_state_dict(best_state)</code>: the final epochs were the ones that got worse.</div>
+      <div class="fl-ex"><b>Example</b> patience 3, val losses 0.70, 0.55, 0.48, 0.50, 0.47, 0.49, 0.51, 0.52. Epoch 4 misses once, then epoch 5 sets a new best (0.47) and resets the count. Epochs 6, 7 and 8 all miss, so training stops after epoch 8 and epoch 5's weights are loaded.</div>
+    </div>
+
+    <div class="fl-node fl-term" id="nn-end" data-tone="green">
+      <div class="fl-t">Trained model</div>
+      <div class="fl-b">Call model.eval() before using it for predictions</div>
+    </div>
+
+  </div>
+  <div class="fl-edges" hidden>
+    <i data-e="nn-start nn-init"></i>
+    <i data-e="nn-init nn-train"></i>
+    <i data-e="nn-train nn-fwd"></i>
+    <i data-e="nn-fwd nn-loss"></i>
+    <i data-e="nn-loss nn-zero"></i>
+    <i data-e="nn-zero nn-back"></i>
+    <i data-e="nn-back nn-clip"></i>
+    <i data-e="nn-clip nn-step"></i>
+    <i data-e="nn-step nn-schedb"></i>
+    <i data-e="nn-schedb nn-more"></i>
+    <i data-e="nn-more nn-fwd" data-route="rail" data-rail="nn-batch" data-side="r" data-label="Yes · next batch" data-tone="blue"></i>
+    <i data-e="nn-more nn-val" data-label="No · epoch done"></i>
+    <i data-e="nn-val nn-sched"></i>
+    <i data-e="nn-sched nn-better"></i>
+    <i data-e="nn-better nn-worse" data-route="side" data-label="No"></i>
+    <i data-e="nn-better nn-save" data-route="side" data-label="Yes"></i>
+    <i data-e="nn-worse nn-stop"></i>
+    <i data-e="nn-save nn-stop"></i>
+    <i data-e="nn-stop nn-train" data-route="rail" data-rail="nn-epoch" data-side="l" data-label="No · next epoch" data-tone="amber"></i>
+    <i data-e="nn-stop nn-restore" data-label="Yes · stop"></i>
+    <i data-e="nn-restore nn-end"></i>
+  </div>
+</div></div>
+
+<div class="card cg"><div class="card-title">What each call changes</div>
+<div class="card-body">Most training-loop bugs are a call in the wrong place, and most of those run without an error. This is what each one touches, checked against PyTorch 2.8.</div>
+<table class="tbl">
+<tr><th>Call</th><th>Changes</th><th>Leaves alone</th></tr>
+<tr><td><code>optimizer.zero_grad()</code></td><td>Every <code>p.grad</code> (set to <code>None</code>)</td><td>Weights, optimizer state</td></tr>
+<tr><td><code>loss.backward()</code></td><td>Adds ∂L/∂p into every <code>p.grad</code>, then frees the graph</td><td>Weights</td></tr>
+<tr><td><code>clip_grad_norm_</code></td><td>Rescales all grads together if their norm is over the limit; returns the norm before clipping</td><td>Weights</td></tr>
+<tr><td><code>optimizer.step()</code></td><td>Weights, and Adam's m and v</td><td>Grads (they stay until the next zero_grad)</td></tr>
+<tr><td><code>scheduler.step()</code></td><td>The learning rate in <code>optimizer.param_groups</code></td><td>Weights, grads</td></tr>
+<tr><td><code>model.eval()</code> / <code>model.train()</code></td><td>Dropout and BatchNorm behaviour</td><td>Gradient tracking: that is <code>torch.no_grad()</code>'s job</td></tr>
+</table>
+<div class="card-body">The shapes follow PyTorch's convention: <code>nn.Linear</code> keeps W as (out, in) and computes XWᵀ + b. The NumPy code in <a href="#backprop">Backpropagation &amp; Training Loop</a> stores W as (in, out) and computes X @ W; it is the same network with the matrix transposed.</div></div>
+
+<div class="card cr"><div class="card-title">Mistakes the map makes visible</div>
+<ul class="bul">
+<li><strong>A per-batch schedule stepped per epoch.</strong> <code>OneCycleLR</code> sized for 32 batches × 10 epochs and stepped once per epoch reaches only step 10 of 320, so it never leaves its warm-up: with <code>max_lr=0.1</code> the rate creeps from 0.004 to 0.0061 over the 10 epochs and never gets near 0.1. Step it where the map puts it.</li>
+<li><strong>Calling <code>scheduler.step()</code> before <code>optimizer.step()</code>.</strong> PyTorch warns ("Detected call of lr_scheduler.step() before optimizer.step()") that the first value of the schedule will be skipped.</li>
+<li><strong>Validating without <code>eval()</code>, or forgetting <code>train()</code> after.</strong> The first gives noisy, batch-dependent val losses; the second trains every later epoch with dropout off. On the map, <code>train()</code> sits at the top of the epoch loop so the rail always passes through it.</li>
+<li><strong>Passing probabilities to the loss.</strong> <code>BCEWithLogitsLoss</code> and <code>CrossEntropyLoss</code> apply the sigmoid or softmax themselves. Feed them logits, as the forward pass box does.</li>
+<li><strong>Logging <code>loss</code> instead of <code>loss.item()</code>.</strong> Keeping the tensor keeps its graph alive, and memory grows every batch.</li>
+</ul>
+<div class="box warn"><div class="bl">state_dict() is not a copy</div><p><code>best_state = model.state_dict()</code> holds references to the live weights, so the "best" checkpoint keeps changing as training goes on. In the example, one more SGD step moves W₂[0, 2] from 0.5 to 0.4903 and the saved dict reads 0.4903 too. Save with <code>copy.deepcopy(model.state_dict())</code> or <code>torch.save(model.state_dict(), path)</code>.</p></div></div>
 </section>

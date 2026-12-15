@@ -1,7 +1,179 @@
 <section class="section" id="sec-kmeansflow">
 <div class="sec-title">k-Means, Step by Step</div>
-<div class="sec-desc">Stub created for ML Atlas v2 wave 2; the chunk that owns this topic replaces it.</div>
+<div class="sec-desc">One k-means fit, from raw points to cluster labels, as a single flowchart. Two loops do the work: Lloyd's loop alternates assigning points and moving centres until nothing changes, and a restart loop around it reruns the whole thing from new starting centres and keeps the best run. Choosing k sits outside both. What the objective assumes, and how to tell whether the clusters mean anything, is in <a href="#clustering">Clustering</a>.</div>
 
-<div class="card cb"><div class="card-title">Coming in this wave</div>
-<div class="card-body">Placeholder.</div></div>
+<div class="card cb"><div class="card-title">How to read this map</div>
+<div class="card-body">Read top to bottom. The <strong>amber</strong> box is the restart loop: one pass per initialisation, and its loop-back arrow on the left starts a new run from fresh centres. The <strong>blue</strong> box nested inside it is Lloyd's loop; its loop-back on the right goes round again with the centres it just moved. Hexagons are decisions. The small print follows one example through the whole map: the five points from <a href="#clustering">Clustering</a>, A = (1, 1), B = (1.5, 2), C = (3, 4), D = (5, 7), E = (3.5, 5), with k = 2. Distances are squared, as k-means uses them, so every number can be checked with a pencil. The purple band at the bottom is not part of a fit: it is how k gets chosen, by running the whole map once per candidate k.</div></div>
+
+<div class="card ca"><div class="card-title">The map</div>
+<div class="flow" data-min="760" aria-label="Flowchart: k-means, restart loop around Lloyd's assign-and-update loop, then prediction and choosing k">
+  <div class="fl-stack">
+
+    <div class="fl-node fl-term" id="km-data">
+      <div class="fl-k">Start</div>
+      <div class="fl-t">n points, p features, a chosen k</div>
+      <div class="fl-b">Features on a common scale first: every step below is a squared distance, so the widest column decides everything.</div>
+      <div class="fl-ex"><b>Running example</b> A (1, 1), B (1.5, 2), C (3, 4), D (5, 7), E (3.5, 5); k = 2.</div>
+    </div>
+
+    <div class="fl-loop" id="km-restart" data-tone="amber">
+      <div class="fl-loop-h">Restart loop · run r = 1 … n_init · keep the lowest inertia</div>
+      <div class="fl-stack">
+
+        <div class="fl-node" id="km-init" data-tone="purple">
+          <div class="fl-k">Step 1 · Initialise <span class="fl-tag" data-tone="purple">random</span></div>
+          <div class="fl-t">Pick k starting centres from the data</div>
+          <div class="fl-b"><strong>random:</strong> k distinct points, uniformly. <strong>k-means++:</strong> the first centre uniformly, then each next one with probability proportional to $D(x)^2$, its squared distance to the nearest centre chosen so far.</div>
+          <div class="fl-f">$$P(x) = \frac{D(x)^2}{\sum_{x'} D(x')^2}$$</div>
+          <div class="fl-ex"><b>Example</b> k-means++ after picking A: $D^2$ for B, C, D, E is 1.25, 13, 52, 22.25 (sum 88.5), so P = 0.014, 0.147, 0.588, 0.251. Far points are likely, not certain. Run 1 below starts from a random draw of A and B; once A is picked, the formula gives B only 0.014.</div>
+        </div>
+
+        <div class="fl-loop" id="km-lloyd" data-tone="blue">
+          <div class="fl-loop-h">Lloyd's loop · iteration i = 1 … max_iter</div>
+          <div class="fl-stack">
+
+            <div class="fl-node" id="km-assign" data-tone="blue">
+              <div class="fl-k">Step 2 · Assign</div>
+              <div class="fl-t">Every point joins its nearest centre</div>
+              <div class="fl-f">$$c_i = \arg\min_{j}\ \lVert x_i - \mu_j \rVert^2$$</div>
+              <div class="fl-b">Centres stay fixed; only labels change. Ties go to the lower-numbered centre.</div>
+              <div class="fl-ex"><b>Example</b> i = 1, centres A and B: C, D, E sit 6.25, 37.25, 13 from B against 13, 52, 22.25 from A, so the clusters are {A} and {B, C, D, E}. i = 2, centres (1, 1) and (3.25, 4.5): B is 1.25 from the first and 9.31 from the second, so it moves: {A, B} and {C, D, E}.</div>
+            </div>
+
+            <div class="fl-gate" id="km-gempty">
+              <div class="fl-t">Did any centre get no points?</div>
+            </div>
+
+            <div class="fl-branches">
+              <div class="fl-stack">
+                <div class="fl-node" id="km-update" data-tone="blue">
+                  <div class="fl-k">No · Step 3 · Update</div>
+                  <div class="fl-t">Move each centre to its cluster's mean</div>
+                  <div class="fl-f">$$\mu_j = \frac{1}{|C_j|} \sum_{x \in C_j} x$$</div>
+                  <div class="fl-ex"><b>Example</b> i = 1: the second centre goes to the mean of B, C, D, E, (3.25, 4.5); inertia 19.25. i = 2: (1.25, 1.5) and (3.833, 5.333); inertia 7.458.</div>
+                </div>
+              </div>
+              <div class="fl-stack">
+                <div class="fl-node fl-mini" id="km-reloc" data-tone="red">
+                  <div class="fl-k">Yes · empty cluster</div>
+                  <div class="fl-t">Re-seed it at the point farthest from its centre</div>
+                  <div class="fl-b">A mean of nothing is undefined. sklearn moves the empty centre onto that point, removes it from its old cluster, and updates the rest as usual.</div>
+                  <div class="fl-ex"><b>Example</b> start at (1, 1) and (20, 20): all five points pick (1, 1). D is farthest (52), so the second centre becomes (5, 7) and the first the mean of A, B, C, E, (2.25, 3).</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="fl-gate" id="km-conv">
+              <div class="fl-t">Labels unchanged, centres moved less than tol, or i = max_iter?</div>
+              <div class="fl-b">Any one of the three stops the loop.</div>
+            </div>
+
+          </div>
+        </div>
+
+        <div class="fl-node" id="km-score" data-tone="amber">
+          <div class="fl-k">Step 4 · Score the run</div>
+          <div class="fl-t">Inertia: total squared distance to the assigned centres</div>
+          <div class="fl-f">$$\text{inertia} = \sum_{i=1}^{n} \lVert x_i - \mu_{c_i} \rVert^2$$</div>
+          <div class="fl-ex"><b>Example</b> run 1 (from A, B) stops at i = 3 with the labels unchanged: inertia 7.458. Run 2 from A and D, the start used in Clustering: C ties at 13 and 13 and goes to the first centre, giving {A, B, C} and {D, E}, which is already stable after one update: inertia 9.958. Both runs converged; only one is good.</div>
+        </div>
+
+        <div class="fl-node fl-mini" id="km-keep" data-tone="amber">
+          <div class="fl-t">Keep this run if its inertia is the lowest so far</div>
+          <div class="fl-b">Its centres, labels and inertia replace the best seen.</div>
+        </div>
+
+        <div class="fl-gate" id="km-more">
+          <div class="fl-t">More runs left (r &lt; n_init)?</div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="fl-node" id="km-model" data-tone="green">
+      <div class="fl-k">Fitted model</div>
+      <div class="fl-t">The best run's centres, labels and inertia</div>
+      <div class="fl-ex"><b>Example</b> centres (1.25, 1.5) and (3.833, 5.333), clusters {A, B} and {C, D, E}, inertia 7.458. sklearn reports <code>n_iter_ = 3</code>: the third pass found the labels unchanged.</div>
+    </div>
+
+    <div class="fl-branches">
+      <div class="fl-stack">
+        <div class="fl-node" id="km-predict">
+          <div class="fl-k">Predict · new point</div>
+          <div class="fl-t">One assignment step, centres frozen</div>
+          <div class="fl-b">The new point takes the label of its nearest centre. Nothing is refitted.</div>
+          <div class="fl-ex"><b>Example</b> (3, 3) is 5.313 from (1.25, 1.5) and 6.139 from (3.833, 5.333), so it joins {A, B}.</div>
+        </div>
+        <div class="fl-node fl-term" id="km-end" data-tone="green">
+          <div class="fl-k">End</div>
+          <div class="fl-t">A cluster label for every point</div>
+          <div class="fl-b">Labels are arbitrary ids: a refit can swap 0 and 1.</div>
+        </div>
+      </div>
+      <div class="fl-stack">
+        <div class="fl-zone" id="km-ksel" data-tone="purple">
+          <div class="fl-zone-h">Choosing k · the whole map once per k</div>
+          <div class="fl-stack">
+            <div class="fl-node fl-mini" id="km-elbow" data-tone="purple">
+              <div class="fl-k">Elbow</div>
+              <div class="fl-t">Best inertia against k</div>
+              <div class="fl-b">It falls at every k by construction, down to 0 at k = n, so look for where the drops get small.</div>
+              <div class="fl-ex"><b>Example</b> k = 1 to 4: 33.1, 7.458, 1.25, 0.625 (and 0 at k = 5). The big drop ends at k = 2.</div>
+            </div>
+            <div class="fl-node fl-mini" id="km-sil" data-tone="purple">
+              <div class="fl-k">Silhouette</div>
+              <div class="fl-t">Mean s over all points, per k</div>
+              <div class="fl-f">$$s = \frac{b - a}{\max(a, b)}$$</div>
+              <div class="fl-b">a: mean distance to its own cluster; b: to the nearest other cluster. Unsquared distances here.</div>
+              <div class="fl-ex"><b>Example</b> k = 2, 3, 4: 0.569, 0.510, 0.249, so k = 2. C scores +0.226 here, against −0.226 in run 2's clustering.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <div class="fl-edges" hidden>
+    <i data-e="km-data km-init"></i>
+    <i data-e="km-init km-assign" data-label="k centres"></i>
+    <i data-e="km-assign km-gempty"></i>
+    <i data-e="km-gempty km-update" data-route="side" data-label="No"></i>
+    <i data-e="km-gempty km-reloc" data-route="side" data-label="Yes"></i>
+    <i data-e="km-update km-conv"></i>
+    <i data-e="km-reloc km-conv"></i>
+    <i data-e="km-conv km-assign" data-route="rail" data-rail="km-lloyd" data-side="r" data-label="No · i ← i + 1" data-tone="blue"></i>
+    <i data-e="km-conv km-score" data-label="Yes"></i>
+    <i data-e="km-score km-keep"></i>
+    <i data-e="km-keep km-more"></i>
+    <i data-e="km-more km-init" data-route="rail" data-rail="km-restart" data-side="l" data-label="Yes · r ← r + 1 · new seed" data-tone="amber"></i>
+    <i data-e="km-more km-model" data-label="No"></i>
+    <i data-e="km-model km-predict"></i>
+    <i data-e="km-model km-ksel" data-dash="1" data-label="refit per k"></i>
+    <i data-e="km-predict km-end"></i>
+  </div>
+</div></div>
+
+<div class="card cg"><div class="card-title">Run 1, one step at a time</div>
+<div class="card-body">Both steps of Lloyd's loop can only lower inertia: assigning picks the nearest centre for each point, and the mean is the point that minimises squared distance to a cluster. Measured after each step of run 1, the total falls every time and stops when a step changes nothing.</div>
+<table class="tbl">
+<tr><th>After</th><th>Centres</th><th>Clusters</th><th>Inertia</th></tr>
+<tr><td>Assign, i = 1</td><td>(1, 1), (1.5, 2)</td><td>{A} {B, C, D, E}</td><td>56.5</td></tr>
+<tr><td>Update, i = 1</td><td>(1, 1), (3.25, 4.5)</td><td>{A} {B, C, D, E}</td><td>19.25</td></tr>
+<tr><td>Assign, i = 2</td><td>(1, 1), (3.25, 4.5)</td><td>{A, B} {C, D, E}</td><td>11.188</td></tr>
+<tr><td>Update, i = 2</td><td>(1.25, 1.5), (3.833, 5.333)</td><td>{A, B} {C, D, E}</td><td>7.458</td></tr>
+<tr><td>Assign, i = 3</td><td>unchanged</td><td>unchanged: stop</td><td>7.458</td></tr>
+</table>
+<div class="card-body">Because inertia never rises and there are finitely many ways to split n points into k groups, the loop must stop. Where it stops depends on the start: these five points have three stable splits, {A, B} {C, D, E} at 7.458, {A, B, C} {D, E} at 9.958 and {A, B, C, E} {D} at 14.25, and Lloyd's loop cannot climb out of any of them. That is the only reason the restart loop exists.</div></div>
+
+<div class="card cc"><div class="card-title">What scikit-learn's KMeans does by default</div>
+<div class="card-body">The map is the textbook algorithm. <code>KMeans(n_clusters=8, init='k-means++', n_init='auto', max_iter=300, tol=1e-4, algorithm='lloyd')</code> (scikit-learn 1.6) fills in the details like this:</div>
+<ul class="bul">
+<li><strong><code>algorithm='lloyd'</code></strong> is the loop on the map. <code>'elkan'</code> reaches the same result but uses the triangle inequality to skip distance computations that cannot change a label; it can be faster on well-separated clusters and uses more memory</li>
+<li><strong>k-means++ is greedy.</strong> For each new centre sklearn draws 2 + ⌊ln k⌋ candidates with the $D^2$ probabilities (2 for k = 2, 3 for k = 3 to 7) and keeps the one that leaves the smallest total $D^2$. From A, candidate E leaves 8.75 and D leaves 20.5, so if both are drawn E wins, and Lloyd's loop from A and E reaches 7.458 where A and D stops at 9.958</li>
+<li><strong><code>n_init='auto'</code> means one run with k-means++</strong>, and 10 runs with <code>init='random'</code> or a callable. An explicit array of starting centres always gets one run. So by default the amber loop on the map goes round once</li>
+<li><strong><code>tol</code> is not an inertia threshold.</strong> After each update sklearn sums the squared distances every centre moved and stops if that is at most <code>tol</code> times the mean per-feature variance of X. Here the variances are 2.06 and 4.56, so the threshold is 1e-4 × 3.31 = 0.000331; run 1's moves were 9.31 and 1.35, and it stopped on unchanged labels instead, which is checked first. If it stops on <code>tol</code> or <code>max_iter</code>, sklearn runs one more assignment so that <code>labels_</code> match <code>cluster_centers_</code></li>
+<li><strong>The best run is the lowest <code>inertia_</code></strong>, the same sum of squared distances as on the map (weighted, if you pass <code>sample_weight</code>)</li>
+<li><strong>Empty clusters</strong> are handled inside the update step, as on the map: each empty centre is moved to one of the points farthest from their current centres, and that point leaves its old cluster</li>
+</ul>
+<div class="box warn"><div class="bl">converged is not the same as found</div><p>A common misreading is that k-means stopping means it found the clustering. It found a split that its own two steps cannot improve. On these five points, the default <code>KMeans(2)</code>, one k-means++ run, reached the best split (7.458) with 643 of 1,000 random seeds; 305 stopped at 9.958 and 52 at 14.25. <code>init='random'</code> with its 10 restarts reached 7.458 with 999 of 1,000. Set <code>n_init</code> above 1 whenever the answer matters, and compare runs with different seeds before trusting any one.</p></div></div>
 </section>
