@@ -1,19 +1,23 @@
 # ML Atlas
 
-A field guide to machine learning and data science in 55 topics — maths foundations
-through classical ML, neural networks, deep learning, NLP, the LLM era, specialised
-domains, and production — plus **Algorithm Maps**: step-by-step flowcharts of single
-algorithms (56 XGBoost, 57 Random Forest). Static site, no build step, hosted on GitHub Pages.
+A field guide to machine learning and data science in 55 topics — maths and statistics
+through evaluation, classical models, trees, neural networks, deep learning, language models,
+applied domains and production — plus **Algorithm Maps**: step-by-step flowcharts of single
+algorithms (XGBoost, Random Forest). Static site, no build step, hosted on GitHub Pages.
 
 Reading order and numbering are defined by the order of `assets/js/topics.js`. The twelve
-groups run foundations → thinking → algorithms → engineering → networks → architectures →
-NLP → LLM era → domains → production → reference → algorithm maps, and file names carry the same number as
-the topic's position.
+groups run Maths & Statistics → Evaluation & Experimentation → Classical Models → Trees &
+Ensembles → Data, Tuning & Interpretation → Neural Network Foundations → Deep Learning
+Architectures → Language Models & the LLM Era → Applied Domains → Production & Governance →
+Reference → Algorithm Maps. A topic's number and file name (`NN-slug.html`) follow its
+position; `tools/renumber.py` keeps them in step. Topic **ids** never change (URLs, reading
+progress and the sandbox's links use them).
 
 **Live:** https://yaksh-patel.github.io/ml-guide/
 
 **Companion:** [Credit Scorecard Sandbox](https://yaksh-patel.github.io/credit-scorecard-sandbox/)
-— an interactive build-and-operate scorecard covering the ground in topics 45, 49 and 52.
+— an interactive build-and-operate scorecard covering the ground in Credit Risk & Scorecards,
+ML System Design and Responsible AI & Fairness.
 Those topics link into the relevant panel; the sandbox links back to the theory.
 
 ---
@@ -33,16 +37,24 @@ up by that. Use the component classes below; don't add page-level `<style>` bloc
 Card titles are sentence case ("Why soft labels are better"); keep capitals for names,
 acronyms and products.
 
-### To add a topic
+### To add or move a topic
 
-1. Write `topics/NN-slug.html` with `<section class="section" id="sec-<id>">`.
-2. Add one entry to **`assets/js/topics.js`** — the single source of truth:
+1. Write `topics/NN-slug.html` with `<section class="section" id="sec-<id>">` (any number
+   prefix will do).
+2. Add one entry to **`assets/js/topics.js`** — the single source of truth — at its place in
+   the reading order (or move an existing entry there):
 
 ```js
-{ id: 'myid', num: '56', title: 'Full Title', blurb: 'One line for the home card',
-  short: 'Sidebar Label', file: 'topics/56-slug.html', time: 12,
+{ id: 'myid', num: '99', title: 'Full Title', blurb: 'One line for the home card',
+  short: 'Sidebar Label', file: 'topics/99-slug.html', time: 12,
   prereqs: ['linalg'] },
 ```
+
+3. Run `python3 tools/renumber.py` (dry run), then `--apply`. It sets every `num` from its
+   position (maps continue after the last topic), `git mv`s each file to `<num>-<slug>.html`
+   and rewrites its `file:`, and fixes prose cross-references of the form `<num> <Title>`
+   ("Derived in 13 Support Vector Machines"). A new topic gets a new id; existing ids never
+   change.
 
 That's it. The sidebar, home grid, learning-path map, search index, prev/next order,
 progress total and breadcrumbs are all derived from that array. **Nothing else needs
@@ -187,8 +199,24 @@ and `--grp-bd` (style.css §1). app.js sets it on `.main` for the current topic,
 group and on each home group, so section numbers, the rail marker, captions, progress bars and
 the Run button all follow the topic's group. Callout colours stay semantic.
 
+| Colour | Groups |
+|---|---|
+| blue | Maths & Statistics |
+| amber | Evaluation & Experimentation, Applied Domains |
+| green | Classical Models, Trees & Ensembles |
+| cyan | Data, Tuning & Interpretation; Production & Governance |
+| purple | Neural Network Foundations, Deep Learning Architectures |
+| accent (teal) | Language Models & the LLM Era, Algorithm Maps, home |
+| neutral (`--text2`) | Reference |
+
+Neighbours in the sidebar never share a colour except the two related pairs (green, purple).
+Red is kept for callouts. Long group names wrap to a balanced second line in the sidebar
+(two lines at most) instead of an ellipsis.
+
 Group icons are `<symbol>`s in the sprite at the top of `index.html` (24px viewBox, 1.5px
-line). A group's `icon:` in `topics.js` is the symbol id; add the symbol with the group.
+line). A group's `icon:` in `topics.js` is the symbol id, `i-g-<group id>`; add the symbol with
+the group. Classical Models is axes with a fitted line, Trees & Ensembles a branching node,
+Evaluation a gauge, Data/Tuning three sliders, Language Models a chat bubble with a sparkle.
 No emoji in the shell.
 
 ### Motion
@@ -231,10 +259,12 @@ live tokens, so a diagram follows both themes for free.
 
 ### Diagrams
 
-Every `.anim-wrap` figure but one (48's power explorer, script-built) is drawn by a module in `tools/figures/` with the kit in
+Every `.anim-wrap` figure but one (Causal Inference's power explorer, script-built) is drawn by a module in `tools/figures/` with the kit in
 `tools/figkit.py`, and swapped into its topic by `python3 tools/figures/build.py <module>`
 (only the `<svg>` changes; wrapper and caption stay). **Edit the module, never the SVG in the
-topic file**: CI runs `build.py --verify`, which fails when the two differ.
+topic file**: CI runs `build.py --verify`, which fails when the two differ. A module is
+`f_<topic id>_<n>.py` with `TARGET = ('<topic id>', n)` (the n-th `.anim-wrap`, from 0); it
+names the topic by id, never by number, so renumbering cannot break it.
 
 - Canvas 560 wide (up to 640). app.js renders at most 1.45 px per unit, so every figure's text
   comes out the same size; labels are 10 / 9 / 8.5 units.
@@ -322,7 +352,7 @@ invariants, the tooling, and the traps that cost real time to find.
   `style.css` remaps onto the live tokens. `tools/svgkit.py` draws in that vocabulary.
 - Topic metadata lives **only** in `assets/js/topics.js`.
 - `{{` and `{%` are fine now that `.nojekyll` exists, but keep them inside
-  `<pre>`/`<textarea>` — there is a dbt snippet in `50-data-engineering`.
+  `<pre>`/`<textarea>` — there is a dbt snippet in Data Engineering for ML (`pipelines`).
 
 ### CI
 
@@ -342,18 +372,20 @@ go red is worse than no check.
 | Path | Does |
 |---|---|
 | `tools/check_topics.py` | structural validation. `--all` or named topics |
-| `tools/assets.py` | asset accounting vs a baseline commit; `blocks()`, `codecard()` |
+| `tools/assets.py` | asset accounting vs a baseline commit, matching each topic by its section id (not its file name); `blocks()`, `codecard()` |
 | `tools/check_css_hooks.py` | every class the JS adds must be matched by a CSS rule — catches dead class hooks, which no smoke test can see |
 | `tools/audit_markup.py` | full tag balance, `.bl` labels, depth-matched boxes, `$` in prose |
 | `tools/kxstrict.mjs` | renders every `$$` block under KaTeX `strict:'error'` |
 | `tools/kxinline.mjs` | same for inline `$…$`, per text node — the display check misses these |
 | `tools/svgkit.py` | the original SVG vocabulary (figures drawn before the figure revamp) |
 | `tools/figkit.py` | v2 drawing kit: 560 canvas, three text sizes, direct labels, colour markers; `Fig.check()` rejects overlapping or off-canvas text |
-| `tools/figures/` | one module per redrawn figure (`TARGET`, `draw()`); `build.py` swaps each into its topic's Nth `.anim-wrap`, keeping wrapper and caption. `--check` writes nothing |
+| `tools/figures/` | one module per redrawn figure, `f_<topic id>_<n>.py`: `TARGET = ('<topic id>', n)`, `draw()`. `build.py` finds the topic's file by id and swaps the figure into its Nth `.anim-wrap`, keeping wrapper and caption. `--check` writes nothing |
 | `tools/figure_lint.mjs` | real-browser figure check: labels cut off by the viewBox, labels printed over each other, render scale per figure. Text over lines is not detected; look at the figure |
+| `tools/renumber.py` | sets every topic's `num` and file name from its position in `topics.js` and fixes `<num> <Title>` prose cross-references; dry run unless `--apply` |
+| `tools/topicmap.py` | reads `topics.js` from Python: `manifest()`, `file_for(id)`, `id_of(file)`. Tools look topics up by id here, never by a hard-coded file name |
 | `tools/run_runners.py` | executes the code inside every `.code-runner` and fails if any errors |
 | `tools/smoke.mjs` | jsdom smoke test: boots the app, renders home, navigates, then asserts 23 invariants — sidebar/home/map counts against the manifest, the app globals, pager and TOC, and that **every** topic in `topics.js` resolves to a file with a matching `id="sec-<id>"` |
-| `tools/layout_check.mjs` | real-browser layout check (puppeteer-core + installed Chrome; serves the repo itself). 8 pages × 6 widths × 2 themes: no sideways scroll, nothing under the "on this page" rail, prose width, rail/dropdown by breakpoint. `--expect-fail` marks known gaps, and an entry that starts passing everywhere fails the run. `--shots DIR` saves screenshots |
+| `tools/layout_check.mjs` | real-browser layout check (puppeteer-core + installed Chrome; serves the repo itself). 14 pages (home, one topic per group, both maps) × 6 widths × 2 themes: no sideways scroll, nothing under the "on this page" rail, prose width, rail/dropdown by breakpoint. `--expect-fail` marks known gaps, and an entry that starts passing everywhere fails the run. `--shots DIR` saves screenshots |
 
 The `.mjs` tools need jsdom, katex and puppeteer-core, which are not vendored:
 
@@ -361,9 +393,9 @@ The `.mjs` tools need jsdom, katex and puppeteer-core, which are not vendored:
 mkdir -p /tmp/domtest && cd /tmp/domtest && npm init -y >/dev/null && npm i jsdom katex puppeteer-core@24.10.0 --silent
 cp <repo>/tools/{smoke,kxstrict,kxinline,layout_check}.mjs .
 node smoke.mjs <repo>      # expect: 23/23 checks passed
-node kxstrict.mjs <repo>   # 153 display formulas: 0 failures, 0 strict warnings
-node kxinline.mjs <repo>   # 192 inline formulas: 0 failures, 0 strict warnings
-node layout_check.mjs <repo>   # ~3 min; same flags as CI
+node kxstrict.mjs <repo>   # 181 display formulas: 0 failures, 0 strict warnings
+node kxinline.mjs <repo>   # 230 inline formulas: 0 failures, 0 strict warnings
+node layout_check.mjs <repo>   # ~1.5 min; same flags as CI
 ```
 
 Install those deps **outside** the repo, as above. A `package.json` at the repo root
@@ -385,7 +417,7 @@ runner is all a pandas example needs.
 
 `tools/run_runners.py` executes all of them in CI. That check exists because a runner
 promises "press Run and it works" and nothing else in the toolchain ever opens one — which
-is how `01-linear-algebra` shipped an assertion that had never been executed, comparing a
+is how Linear Algebra shipped an assertion that had never been executed, comparing a
 covariance spectrum against the SVD of **uncentred** data. It runs under CPython + numpy
 rather than Pyodide, so it is a tight proxy, not a guarantee; keep runners to numpy and the
 stdlib and it stays tight.

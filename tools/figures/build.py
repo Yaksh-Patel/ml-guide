@@ -2,13 +2,15 @@
 """Render figure modules and swap them into their topics.
 
     python3 tools/figures/build.py              # every module in tools/figures/
-    python3 tools/figures/build.py f06_0 f29_1  # named modules
+    python3 tools/figures/build.py f_biasvar_0 f_backprop_1  # named modules
     python3 tools/figures/build.py --check      # render + check layout only, write nothing
     python3 tools/figures/build.py --verify     # also fail if a topic's svg differs from
                                                 # what its module renders (CI)
 
-Each module sets TARGET = ('06-bias-variance', 0) — topic file stem and the
-index of the .anim-wrap in that file — and defines draw() -> figkit.Fig.
+Each module sets TARGET = ('biasvar', 0) — the topic's id (topics.js) and the
+index of the .anim-wrap in its file — and defines draw() -> figkit.Fig. Ids
+never change, so renumbering topics (tools/renumber.py) cannot break a module;
+modules are named f_<id>_<n>.py for the same reason.
 Only the first <svg>…</svg> inside that .anim-wrap is replaced; the wrapper,
 its caption (.anim-title) and anything else in it are left exactly as they are.
 """
@@ -18,6 +20,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
+from topicmap import file_for  # noqa: E402
 
 
 def wraps(src):
@@ -50,8 +53,9 @@ def main():
             for e in errs:
                 print('     ', e)
             continue
-        stem, idx = mod.TARGET
-        path = ROOT / 'topics' / f'{stem}.html'
+        tid, idx = mod.TARGET
+        path = file_for(tid)
+        stem = path.stem
         src = path.read_text()
         a, b = wraps(src)[idx]
         block = src[a:b]

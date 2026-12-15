@@ -3,7 +3,7 @@
 
 The runners promise "press Run and it works". Nothing else in the toolchain
 opens them, so a card that was fine as static prose can be shipped broken --
-that is exactly how 01-linear-algebra reached main with an assert that had
+that is exactly how Linear Algebra reached main with an assert that had
 never once been executed (it compared a covariance spectrum against the SVD of
 UNCENTRED data).
 
@@ -64,7 +64,7 @@ for p, rid, dec, code in scan(paths):
     # A runner must DECLARE every package it imports: data-packages is what the
     # browser loads into Pyodide, so an undeclared import is a ModuleNotFoundError
     # for the reader even when it runs fine here. This is not hypothetical --
-    # 45-credit-risk and 49-responsible-ai both imported pandas and declared only
+    # Credit Risk and Responsible AI both imported pandas and declared only
     # numpy, and only CI (which installs exactly the declared set) caught it.
     missing = imports_of(code) - dec
     if missing:

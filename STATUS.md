@@ -5,24 +5,40 @@ the content audit it works from: [docs/content-audit.md](docs/content-audit.md).
 
 ## Now
 - 2026-12-15: owner said go with the plan's defaults for all seven decisions.
-- Chunk 1 (fix errors) done and committed locally.
-- 2026-12-15: owner's standing rule: as many parallel agents as possible, independent chunks
-  together, nested agents. The plan now runs in **waves** (PLAN-v2 → Waves); one push per wave.
-- Next: **wave 1 = chunk 2 (regroup and reorder)**, then push chunks 1 + 2.
+- Chunks 1 and 2 done and pushed (wave 1).
+- Owner's standing rule: as many parallel agents as possible, independent chunks together,
+  nested agents. The plan runs in **waves** (PLAN-v2 → Waves); one push per wave.
+- Next: **wave 2 = chunks 3, 4, 5, 6, 7, 11, 12** (the five dedupe clusters + four new maps).
 
 ## Next session prompt
-> ML Atlas v2, wave 1 (chunk 2: regroup and reorder). Repo: ml-guide-main.
-> Read STATUS.md, then the Waves section and chunk 2 in docs/PLAN-v2.md.
-> Do the git mv renames and the topics.js regroup yourself first, then spawn the chunk 2
-> agents in parallel as the plan splits it, each in its own worktree, nested agents allowed.
-> Merge, run the full verify list plus layout_check in both sidebar modes, commit, then push
-> chunks 1 + 2. Update STATUS.md and give me the prompt for wave 2.
+> ML Atlas v2, wave 2 (chunks 3, 4, 5, 6, 7, 11, 12). Repo: ml-guide-main.
+> Read STATUS.md, then in docs/PLAN-v2.md the Waves section, the Old → new numbers table and
+> chunks 3–7, 11, 12. Do the groundwork yourself first: stub entries and files for abtest,
+> Explainability and nnreg in topics.js, run tools/renumber.py --apply, commit that, and write
+> the file-ownership table. Then spawn one agent per chunk in parallel, each in its own
+> worktree, nested agents allowed. Merge, run the full verify list plus layout_check in both
+> sidebar modes, commit one commit per chunk, move the assets.py CI baseline after chunk 7,
+> then push wave 2. Update STATUS.md and give me the prompt for wave 3.
 
 ## Local, not pushed
-- fecca26 plan + audit docs
-- chunk 1 commit "v2 chunk 1: fix the content errors" (E1–E16)
+- nothing (wave 1 pushed)
 
 ## Notes for later chunks
+- **Worktree agents start from the wrong commit.** In wave 1 both `isolation: "worktree"`
+  agents got a worktree at 9e92bac (origin/main), not the lead's local HEAD. Commit the
+  groundwork first and tell every agent: "run `git log -1`; if it is not <lead HEAD>, run
+  `git merge --ff-only main` (or `git reset --hard <sha>` on your own branch) before editing".
+  Worktrees land in `.claude/worktrees/` inside the repo; `.claude/` is in `.git/info/exclude`.
+  Remove them after merging (`git worktree remove`, `git branch -D worktree-agent-…`).
+- Numbers: content-audit.md uses the **old** numbers; PLAN-v2 → *Old → new numbers* maps them.
+  Brief agents by topic id and current file name, not by audit number alone.
+- New topics: add the entry to topics.js at its place (any `num`, any number prefix on the
+  file), then `python3 tools/renumber.py --apply`. Figure modules (`f_<id>_<n>.py`) and
+  assets.py work by id, so they survive renumbering. audit_markup.py / run_runners.py still take
+  file stems as arguments (fine with `--all`).
+- Pre-existing mismatch for chunk 10 (home): sidebar header says "55 topics" while the
+  progress counter and end-of-topic block say 57 (they count the two maps). Make them agree
+  when wave 2 adds topics (58 + maps).
 - Static code cards (not runners) need sklearn / xgboost / torch / mlflow to run. A scratch venv
   with those worked: `python3 -m venv <scratch>/venv && pip install numpy scipy scikit-learn
   xgboost pandas pydantic mlflow-skinny` plus `torch --index-url https://download.pytorch.org/whl/cpu`.
@@ -35,6 +51,16 @@ the content audit it works from: [docs/content-audit.md](docs/content-audit.md).
   default `hist`, and the prose now gives the `exact` caveat. Left the figure alone.
 
 ## Log
+- 2026-12-15 — Chunk 2 (wave 1): 12 groups in topics.js (ids math, eval, classical, trees,
+  data, nn, dl, lm, domains, prod, ref, maps), topics renumbered 01–57 and files `git mv`-ed by
+  the new `tools/renumber.py` (also fixes "<num> <Title>" cross-references; one: 04 → "13
+  Support Vector Machines"). New `tools/topicmap.py`; figure modules renamed `f_<id>_<n>.py`
+  with id TARGETs; assets.py matches the baseline by section id (before, every renamed file
+  would have shown as "new" and been skipped). Agents: colours + icons (style.css, index.html:
+  new classical / eval / data / lm icons, long group names wrap to two lines), docs + checks
+  (README, CLAUDE.md, tool comments, layout_check now 14 pages: home + one per group + maps).
+  No prose depended on the old order (checked: no "earlier/later" cross-references, no
+  prerequisite now after its topic). Full verify list green, layout_check 168 + 56 cases.
 - 2026-12-15 — Chunk 1: fixed E1–E16. Code cards re-run in a venv; the printed numbers now
   match the prose: 10 (calibration on a held-out split; AUC 0.926 → 0.925, Brier 0.0367 →
   0.0358; the old card made AUC worse), 18 (early stop on validation, PR-AUC via

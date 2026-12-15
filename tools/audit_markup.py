@@ -2,7 +2,7 @@
 """Section-8 gotcha audits of REVAMP-PLAN.md, in one pass.
 
 Usage:  python3 tools/audit_markup.py            # all topics
-        python3 tools/audit_markup.py 46-gnns    # named topics
+        python3 tools/audit_markup.py 01-linear-algebra   # named topics (file stems)
 
 check_topics.py deliberately watches only div/section, because those are the
 only tags the router depends on. This catches the rest of section 8:

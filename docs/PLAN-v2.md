@@ -44,6 +44,44 @@ plans / progress), and the five-agent content audit in [content-audit.md](conten
 Group sizes go from 2–10 to 3–7. Numbers follow the new order (01–58, maps after); file names
 are renamed to match.
 
+### Old → new numbers (chunk 2)
+
+content-audit.md and the chunk rows above use the **old** numbers (pre chunk 2). Topic ids are
+the stable name; `tools/renumber.py` derives numbers and file names from the order in
+`topics.js` (run it after inserting the wave 2 stubs: abtest, Explainability, `nnreg`).
+
+| old | new | id | topic | old | new | id | topic |
+|---|---|---|---|---|---|---|---|
+| 01 | 01 | `linalg` | Linear Algebra | 30 | 31 | `optim` | Optimizers |
+| 02 | 02 | `prob` | Probability Theory | 31 | 30 | `weightinit` | Weight Initialization |
+| 03 | 03 | `stats` | Statistics & Inference | 32 | 32 | `cnn` | CNNs |
+| 04 | 04 | `calc` | Calculus & Optimization | 33 | 33 | `rnn` | RNNs & LSTMs |
+| 05 | 05 | `mlconcepts` | ML Paradigms | 34 | 34 | `attention` | Attention & Architecture |
+| 06 | 06 | `biasvar` | Bias-Variance Tradeoff | 35 | 35 | `transformers` | Transformers |
+| 07 | 07 | `crossval` | Cross-Validation | 36 | 36 | `transfer` | Transfer & Distillation |
+| 08 | 08 | `metrics` | Evaluation Metrics | 37 | 37 | `tokenization` | Tokenization & Embeddings |
+| 09 | 09 | `confusion` | Confusion Matrix & ROC | 38 | 38 | `bert` | BERT & Encoder Models |
+| 10 | 10 | `calibration` | Calibration & Explainability | 39 | 39 | `llm` | LLMs, SLMs & RLHF |
+| 11 | 11 | `linlog` | Linear & Logistic Regression | 40 | 41 | `rag` | RAG & Retrieval |
+| 12 | 15 | `knn` | k-Nearest Neighbors | 41 | 40 | `vectordb` | Vector Databases |
+| 13 | 14 | `naivebayes` | Naive Bayes | 42 | 42 | `agents` | Agentic AI |
+| 14 | 13 | `svm` | Support Vector Machines | 43 | 43 | `multimodal` | Multimodal Models |
+| 15 | 18 | `dtree` | Decision Trees | 44 | 44 | `timeseries` | Time Series Modeling |
+| 16 | 19 | `rf` | Random Forest | 45 | 45 | `creditrisk` | Credit Risk & Scorecards |
+| 17 | 20 | `boosting` | Gradient Boosting | 46 | 46 | `gnns` | Graph Neural Networks |
+| 18 | 21 | `xgb` | XGBoost Deep Dive | 47 | 47 | `bipartite` | Bipartite Graphs in ML |
+| 19 | 17 | `clustering` | Clustering | 48 | 48 | `causal` | Causal Inference & A/B Testing |
+| 20 | 16 | `dimred` | Dimensionality Reduction | 49 | 52 | `responsibleai` | Responsible AI & Fairness |
+| 21 | 23 | `featureeng` | Feature Engineering | 50 | 49 | `pipelines` | Data Engineering for ML |
+| 22 | 24 | `imbalanced` | Imbalanced Datasets | 51 | 50 | `mlops` | MLOps & Deployment |
+| 23 | 12 | `reg` | Regularization | 52 | 51 | `systemdesign` | ML System Design |
+| 24 | 25 | `hyperparam` | Hyperparameter Tuning | 53 | 55 | `coding` | Python, SQL & DSA |
+| 25 | 22 | `ensemble` | Ensemble Methods | 54 | 53 | `compare` | Model Cheatsheet |
+| 26 | 26 | `nn_basics` | Perceptron & MLP | 55 | 54 | `frameworks` | TF, Keras & PyTorch |
+| 27 | 27 | `activations` | Activation Functions | 56 | 56 | `xgbflow` | XGBoost, Step by Step |
+| 28 | 28 | `loss` | Loss Functions | 57 | 57 | `rfflow` | Random Forest, Step by Step |
+| 29 | 29 | `backprop` | Backpropagation & Training Loop | | | | |
+
 ---
 
 ## Home page

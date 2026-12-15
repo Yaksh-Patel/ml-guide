@@ -51,7 +51,12 @@ const opt = (name, dflt) => {
 };
 const SHOTS = opt('shots', null);
 const EXPECT_FAIL = new Set((opt('expect-fail', '') || '').split(',').filter(Boolean));
-const PAGES = (opt('pages', 'home,linalg,biasvar,confusion,dtree,attention,rag,mlops,xgbflow,rfflow')).split(',');
+// Default pages (topic ids): home, one topic per group, both maps. Each is picked for a
+// layout risk: display maths + runner (linalg), confusion grid + widget (confusion),
+// 5-column tables + .g2 (linlog), 7-column table (ensemble), six tables (hyperparam),
+// three figures + controls (backprop), .g2 grids + figures (attention), 620-wide figure (rag),
+// 8-column table (creditrisk), 6-column tables + two figures (mlops, compare), flowcharts.
+const PAGES = (opt('pages', 'home,linalg,confusion,linlog,ensemble,hyperparam,backprop,attention,rag,creditrisk,mlops,compare,xgbflow,rfflow')).split(',');
 const WIDTHS = (opt('widths', '390,768,1280,1440,1728,2560')).split(',').map(Number);
 const THEMES = ['light', 'dark'];
 const SIDEBAR = opt('sidebar', 'open');

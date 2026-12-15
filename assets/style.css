@@ -122,13 +122,15 @@
    each sidebar group and on each home group header. On .main, --grp drives
    section numbers, the active "on this page" marker, the reading-progress
    bar, the breadcrumb icon and figure captions. Callout colours stay semantic
-   and do not use it. Home, nlp, llmera and 'ref' keep the accent / neutral. */
+   and do not use it. Neighbours in the sidebar differ, except the related
+   pairs classical/trees (green) and nn/dl (purple). Home, lm and maps keep the
+   accent; ref is neutral. Red is left to callouts. */
 .main, [data-group] { --grp: var(--accent); --grp-bg: var(--accent-bg); --grp-bd: var(--accent-bd); }
-:is([data-group="math"], [data-group="mlthink"])        { --grp: var(--blue);   --grp-bg: var(--blue-bg);   --grp-bd: var(--blue-bd); }
-:is([data-group="classical"], [data-group="dataeng"])   { --grp: var(--green);  --grp-bg: var(--green-bg);  --grp-bd: var(--green-bd); }
+[data-group="math"]                                     { --grp: var(--blue);   --grp-bg: var(--blue-bg);   --grp-bd: var(--blue-bd); }
+:is([data-group="eval"], [data-group="domains"])        { --grp: var(--amber);  --grp-bg: var(--amber-bg);  --grp-bd: var(--amber-bd); }
+:is([data-group="classical"], [data-group="trees"])     { --grp: var(--green);  --grp-bg: var(--green-bg);  --grp-bd: var(--green-bd); }
+:is([data-group="data"], [data-group="prod"])           { --grp: var(--cyan);   --grp-bg: var(--cyan-bg);   --grp-bd: var(--cyan-bd); }
 :is([data-group="nn"], [data-group="dl"])               { --grp: var(--purple); --grp-bg: var(--purple-bg); --grp-bd: var(--purple-bd); }
-[data-group="domains"]                                  { --grp: var(--amber);  --grp-bg: var(--amber-bg);  --grp-bd: var(--amber-bd); }
-[data-group="prod"]                                     { --grp: var(--cyan);   --grp-bg: var(--cyan-bg);   --grp-bd: var(--cyan-bd); }
 [data-group="ref"]                                      { --grp: var(--text2);  --grp-bg: var(--bg3);       --grp-bd: var(--border2); }
 
 /* Sprite icons (app.js ico()). Size follows the font; stroke is in the symbol. */
@@ -258,7 +260,13 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
 .sb-grp.grp-current .sb-gl { color: var(--text); font-weight: 600; }
 .sb-gl .grp-icon { width: 16px; height: 16px; color: var(--grp); opacity: .85; }
 .sb-gl:hover .grp-icon, .sb-grp.grp-current .grp-icon { opacity: 1; }
-.sb-gl .grp-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Long group names ("Language Models & the LLM Era") wrap to a balanced second
+   line rather than lose their end to an ellipsis; two lines at most. */
+.sb-gl .grp-name {
+  flex: 1; min-width: 0; text-align: left; line-height: 1.35; text-wrap: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  overflow: hidden; text-overflow: ellipsis;
+}
 /* Per-group progress: a right-aligned mono "4/6", in the group colour once the
    group is complete. On hover and focus it gives its place to the chevron;
    without hover (touch) both show. */
@@ -1472,7 +1480,7 @@ body.flow-open { overflow: hidden; }
   margin-top: 48px; padding: 26px 28px 22px;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
 }
-.tmap-row { display: grid; grid-template-columns: 236px minmax(0, 1fr); align-items: center; gap: 18px; padding: 5px 0; }
+.tmap-row { display: grid; grid-template-columns: 248px minmax(0, 1fr); align-items: center; gap: 18px; padding: 5px 0; }
 .tmap-label { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 13px; color: var(--text2); }
 .tmap-label .ico { width: 16px; height: 16px; color: var(--grp); }
 .tmap-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1524,7 +1532,7 @@ body.flow-open { overflow: hidden; }
   content: ""; position: absolute; left: 0; bottom: -1px; width: 48px; height: 2px; background: var(--grp);
 }
 .grp-label .ico { width: 18px; height: 18px; color: var(--grp); }
-.hg-name { font-family: var(--font-display); font-size: 16px; font-weight: 600; letter-spacing: -.01em; color: var(--text); }
+.hg-name { font-family: var(--font-display); font-size: 16px; font-weight: 600; letter-spacing: -.01em; color: var(--text); text-wrap: balance; }
 .hg-count { margin-left: auto; font-size: 12.5px; color: var(--text3); font-variant-numeric: tabular-nums; }
 .hg-bar { width: 64px; height: 4px; border-radius: 2px; background: var(--bg4); overflow: hidden; flex-shrink: 0; }
 .hg-fill { display: block; height: 100%; width: 0; background: var(--grp); border-radius: 2px; transition: width .6s var(--ease); }

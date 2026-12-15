@@ -24,7 +24,7 @@ window.fetch = async (url) => {
   if (!fs.existsSync(p)) return { ok: false, status: 404, text: async () => '' };
   return { ok: true, status: 200, text: async () => fs.readFileSync(p, 'utf8') };
 };
-window.requestIdleCallback = undefined;   // don't kick off the 55-file index
+window.requestIdleCallback = undefined;   // don't kick off the all-topics index
 
 // hand-run the module graph: jsdom does not execute type="module"
 const { GROUPS, TOPICS, TOTAL } = await import(path.join(ROOT, 'assets/js/topics.js'));
@@ -126,7 +126,7 @@ for (const t of TOPICS) {
 check('every manifest topic resolves to a matching section id',
       manifestProblems.length === 0, manifestProblems.slice(0, 5));
 
-// ---- the Power Explorer widget in 48-causal-inference ----
+// ---- the Power Explorer widget in Causal Inference (`causal`) ----
 // Its <script> only runs because app.js re-creates injected scripts; if that
 // path ever breaks, the readouts stay empty and this catches it.
 await window.nav('causal');

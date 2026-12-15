@@ -15,6 +15,10 @@ blocks() below handles both. Use it, not a hand-rolled regex.
 
 cdf20c9 is the commit immediately BEFORE the prose revamp began — the right
 baseline for checking that a rewrite kept everything.
+
+Topics are matched to the baseline by id (the root  id="sec-<id>"), not by file
+name: v2 renumbered and renamed the files (tools/renumber.py), and a by-name
+match would report every renamed topic as "new" and check nothing.
 """
 import re, subprocess, sys, pathlib
 
@@ -68,6 +72,18 @@ def codecard(src):
 def tables(src):
     return re.findall(r'<table class="tbl"[^>]*>.*?</table>', src, re.S)
 
+SEC = re.compile(r'<section class="section" id="sec-([\w-]+)"')
+
+def baseline_files(base):
+    """{topic id: path} in the baseline commit, from one `git grep`."""
+    out = subprocess.run(['git', 'grep', '-o', '-E', 'id="sec-[a-z0-9_-]+"', base, '--', 'topics/'],
+                         capture_output=True, text=True).stdout
+    by_id = {}
+    for line in out.splitlines():
+        _, path, hit = line.split(':', 2)
+        by_id.setdefault(hit[len('id="sec-'):-1], path)
+    return by_id
+
 if __name__ == '__main__':
     base = sys.argv[1]
     args = sys.argv[2:]
@@ -75,10 +91,13 @@ if __name__ == '__main__':
         args = sorted(q.stem for q in pathlib.Path('topics').glob('*.html'))
     print('%-24s %-46s %s' % ('topic', 'before (' + base[:7] + ')', 'after'))
     n_lost = 0
+    old_by_id = baseline_files(base)
     for name in args:
         p = 'topics/%s.html' % name
-        old = subprocess.run(['git', 'show', '%s:%s' % (base, p)],
-                             capture_output=True, text=True).stdout
+        m = SEC.search(pathlib.Path(p).read_text())
+        old_p = old_by_id.get(m.group(1)) if m else None
+        old = subprocess.run(['git', 'show', '%s:%s' % (base, old_p)],
+                             capture_output=True, text=True).stdout if old_p else ''
         if not old:
             print('%-24s (not in %s -- new topic, nothing to compare)' % (name, base[:7]))
             continue

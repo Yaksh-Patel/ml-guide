@@ -2,7 +2,7 @@
 
 Five read-only agents each read one cluster of topics in full and listed every concept taught in
 more than one place. This file is the working list for the v2 dedupe chunks in
-[PLAN-v2.md](PLAN-v2.md). Topic numbers are the **pre-v2** numbers (before the regroup in chunk 2).
+[PLAN-v2.md](PLAN-v2.md). Topic numbers are the **pre-v2** numbers (before the regroup in chunk 2); PLAN-v2 → *Old → new numbers* maps them.
 
 **Actions.** MERGE: move the content to the canonical home and delete the other copy.
 TRIM+LINK: cut the other copy to one or two sentences plus a link. KEEP: a different angle that

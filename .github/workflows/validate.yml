@@ -1,7 +1,7 @@
 name: validate
 
-# The content of this repo is 56 hand-written HTML fragments. Nothing here is
-# compiled, so nothing catches a broken one except these checks. Each tool exits
+# The content of this repo is hand-written HTML fragments, one per topic. Nothing
+# here is compiled, so nothing catches a broken one except these checks. Each tool exits
 # non-zero on failure -- verified by deliberately introducing each class of break.
 on:
   push:
@@ -40,7 +40,7 @@ jobs:
         run: python3 tools/assets.py cdf20c9 --all
 
       # The interactive runners promise "press Run and it works". Executing them
-      # is what caught a never-run assert in 01-linear-algebra comparing a
+      # is what caught a never-run assert in Linear Algebra comparing a
       # covariance spectrum against the SVD of uncentred data.
       - name: Runners — every interactive code block executes
         run: |
@@ -83,7 +83,7 @@ jobs:
       # rail, prose width, rail/dropdown by breakpoint. Uses the runner's Chrome.
       # Add --expect-fail A<n> only for a known, temporary gap; an entry that
       # starts passing everywhere fails the build until removed.
-      - name: Layout — 8 pages × 6 widths × 2 themes in headless Chrome
+      - name: Layout — 14 pages × 6 widths × 2 themes in headless Chrome
         run: cd /tmp/nodecheck && node layout_check.mjs "$GITHUB_WORKSPACE"
 
       # The rail shows from 1200 px when the sidebar is collapsed (1440 open),
