@@ -220,23 +220,28 @@ export const GROUPS = [
 /* ---- Reading paths (home page Paths tab, PLAN-v2 *Home page*) ----
    Ordered lists of topic ids only: titles, numbers, times and read state come
    from GROUPS, so a path never goes stale. A topic may sit in several paths.
-   id       stable slug (the home tab may link to #home/paths/<id>)
+   Each Algorithm Map sits right after its topic in every path that has that
+   topic (wave 4, decision 9). A reader can follow one path (paths.js): the
+   Continue tile and the end-of-topic button then go along it.
+   id       stable slug (the home tab may link to #home/paths/<id>; 'ml-guide-path' stores it)
    title    path name
    blurb    one line under the name                                      */
 export const PATHS = [
-  { id: 'interview', title: 'Interview sprint', blurb: 'The twenty topics interviews keep coming back to, in a sensible order',
-    topics: ['biasvar', 'crossval', 'metrics', 'confusion', 'linlog', 'reg', 'dtree', 'rf', 'boosting', 'xgb',
-             'imbalanced', 'featureeng', 'nn_basics', 'backprop', 'attention', 'transformers', 'llm', 'rag',
-             'abtest', 'systemdesign'] },
+  { id: 'interview', title: 'Interview sprint', blurb: 'The twenty topics interviews keep coming back to, in a sensible order, with their algorithm maps',
+    topics: ['biasvar', 'crossval', 'metrics', 'confusion', 'linlog', 'reg', 'dtree', 'rf', 'rfflow', 'boosting', 'xgb', 'xgbflow',
+             'imbalanced', 'featureeng', 'nn_basics', 'backprop', 'nnflow', 'attention', 'transformers', 'transformerflow',
+             'llm', 'rag', 'ragflow', 'abtest', 'systemdesign'] },
   { id: 'classical', title: 'Classical ML, start to finish', blurb: 'Evaluation, the classical models, trees and ensembles, then data and interpretation',
     topics: ['mlconcepts', 'biasvar', 'crossval', 'metrics', 'confusion', 'calibration', 'abtest',
-             'linlog', 'reg', 'svm', 'naivebayes', 'knn', 'dimred', 'clustering',
-             'dtree', 'rf', 'boosting', 'xgb', 'ensemble',
+             'linlog', 'reg', 'svm', 'naivebayes', 'knn', 'dimred', 'clustering', 'kmeansflow',
+             'dtree', 'rf', 'rfflow', 'boosting', 'xgb', 'xgbflow', 'ensemble',
              'featureeng', 'imbalanced', 'hyperparam', 'explain'] },
   { id: 'deep', title: 'Deep learning to LLMs', blurb: 'From one neuron to transformers, then the language-model stack',
-    topics: ['nn_basics', 'activations', 'loss', 'backprop', 'weightinit', 'optim', 'nnreg',
-             'cnn', 'rnn', 'attention', 'transformers', 'transfer',
-             'tokenization', 'bert', 'llm', 'vectordb', 'rag', 'agents', 'multimodal'] },
+    topics: ['nn_basics', 'activations', 'loss', 'backprop', 'nnflow', 'weightinit', 'optim', 'nnreg',
+             'cnn', 'rnn', 'attention', 'transformers', 'transformerflow', 'transfer',
+             'tokenization', 'bert', 'llm', 'vectordb', 'rag', 'ragflow', 'agents', 'multimodal'] },
+  { id: 'maths', title: 'Maths refresher', blurb: 'Vectors and matrices, gradients, probability and inference: the maths the rest leans on',
+    topics: ['linalg', 'calc', 'prob', 'stats'] },
   { id: 'stats', title: 'Statistics & experimentation', blurb: 'Probability to inference, honest validation, then experiments and causal effects',
     topics: ['prob', 'stats', 'crossval', 'calibration', 'abtest', 'causal'] },
   { id: 'production', title: 'Production ML', blurb: 'Features and pipelines, deployment and design, then explaining and governing the model',

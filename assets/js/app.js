@@ -294,6 +294,16 @@ function pathStats(pa, p) {
   const ts = pathTopics(pa);
   return { n: ts.filter(t => p[t.id]).length, of: ts.length, next: ts.find(t => !p[t.id]) || null, first: ts[0] };
 }
+/* A topic's short name for a narrow row (H12), the full title for screen
+   readers; the row's `title` carries it for the pointer. */
+const shortName = t => t.short && t.short !== t.title
+  ? `<span aria-hidden="true">${escapeHtml(t.short)}</span><span class="sr-only">${escapeHtml(t.title)}</span>`
+  : escapeHtml(t.title);
+/* The Follow button: its words carry the state (no aria-pressed, whose name
+   must not change), with the path's name for screen readers. */
+const followHtml = (pa, on) => on
+  ? `${CHECK}<span class="hpf-l"><span class="hpf-on">Following</span><span class="hpf-stop" aria-hidden="true">Stop following</span></span><span class="sr-only"> ${escapeHtml(pa.title)}. Press to stop following</span>`
+  : `<span class="hpf-l"><span class="hpf-on">Follow this path</span></span><span class="sr-only">: ${escapeHtml(pa.title)}</span>`;
 
 function buildHome() {
   const sec = $('#sec-home');
@@ -319,42 +329,53 @@ function buildHome() {
       <span class="tpath-bar" aria-hidden="true"><span class="tpath-fill"></span></span>
     </a></li>`).join('');
 
-  // Paths tab: one card per path, its topics as a numbered route
+  // Paths tab: one card per path, its topics as a numbered route. Folded, a
+  // card shows PATH_WINDOW stops around the reader (packPaths); "Show all"
+  // opens it, and so does arriving by #home/paths/<id> (setHomeTab). Phones
+  // fold a card to its header (style.css). Follow sets the active path (paths.js).
   const paths = $('#home-paths-mount');
   if (paths) paths.innerHTML = PATHS.map((pa, k) => {
     const ts = pathTopics(pa);
     const mins = ts.reduce((s, t) => s + (t.time || 0), 0);
+    const nMaps = ts.filter(t => t.group === 'maps').length;
+    const size = `${ts.length - nMaps} topics${nMaps ? ` + ${nMaps} map${nMaps > 1 ? 's' : ''}` : ''} · ${fmtMins(mins)}`;
     return `
-    <article class="hpath" id="path-${pa.id}" data-path="${pa.id}" style="--i:${k}" aria-labelledby="path-${pa.id}-h">
+    <article class="hpath${ts.length <= PATH_WINDOW ? ' hpath-short' : ''}" id="path-${pa.id}" data-path="${pa.id}" style="--i:${k}" aria-labelledby="path-${pa.id}-h">
       <div class="hpath-head">
         <h3 class="hpath-name" id="path-${pa.id}-h">${escapeHtml(pa.title)}</h3>
         <p class="hpath-blurb">${escapeHtml(pa.blurb || '')}</p>
-        <div class="hpath-meta"><span class="hpath-count"></span><span>${ts.length} topics · ${fmtMins(mins)}</span></div>
+        <div class="hpath-meta"><span class="hpath-count"></span><span>${size}</span></div>
         <span class="hpath-bar" aria-hidden="true"><span class="hpath-fill"></span></span>
-        <button class="hpath-toggle" type="button" aria-expanded="false" aria-controls="path-${pa.id}-list"><span class="sr-only">${escapeHtml(pa.title)}: </span><span class="hpath-toggle-l">Show the ${ts.length} topics</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       </div>
       <ol class="hpath-list" id="path-${pa.id}-list">${ts.map((t, i) => `
-        <li><a class="hpath-item" href="#${t.id}" data-topic-id="${t.id}" data-group="${t.group}" style="--i:${i}">
-          <span class="hpi-n">${i + 1}</span><span class="hpi-t">${escapeHtml(t.title)}</span>
-          <span class="hpi-m">${t.time} min</span><span class="hpi-tick">${CHECK}</span><span class="sr-only hpi-sr"></span>
+        <li><a class="hpath-item" href="#${t.id}" data-topic-id="${t.id}" data-group="${t.group}" style="--i:${i}"${t.short && t.short !== t.title ? ` title="${escapeHtml(t.title)}"` : ''}>
+          <span class="hpi-n">${i + 1}</span><span class="hpi-t">${shortName(t)}</span>
+          <span class="hpi-m">${t.time} min</span><span class="sr-only hpi-sr"></span>
         </a></li>`).join('')}
       </ol>
+      <div class="hpath-ctl">
+        <button class="hpath-toggle" type="button" aria-expanded="false" aria-controls="path-${pa.id}-list"><span class="sr-only">${escapeHtml(pa.title)}: </span><span class="hpath-toggle-l">Show all ${ts.length}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <button class="hpath-follow" type="button" data-path="${pa.id}" data-on="false">${followHtml(pa, false)}</button>
+      </div>
       <a class="hpath-go" href="#${ts[0]?.id || 'home'}"></a>
     </article>`;
   }).join('');
   if (paths) {
-    // Phones (style.css §7): a card folds to its header and link; the toggle only shows there.
     paths.addEventListener('click', e => {
+      const f = e.target.closest('.hpath-follow');
+      if (f) {
+        const pa = PATHS.find(x => x.id === f.dataset.path);
+        const on = getActivePath()?.id === pa.id;
+        setActivePath(on ? null : pa.id);   // fires ml-path-change -> paintPathFollow
+        announce(on ? `Stopped following ${pa.title}. Continue goes back to book order.`
+                    : `Following ${pa.title}. Continue and the button at the end of each topic now go along it.`);
+        return;
+      }
       const b = e.target.closest('.hpath-toggle');
       if (b) setPathOpen(b.closest('.hpath'), b.getAttribute('aria-expanded') !== 'true');
     });
-    if ('ResizeObserver' in window) {
-      // a new width, the web font or a fold changes the cards' heights: repack
-      let raf = 0;
-      const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(packPaths); });
-      ro.observe(paths);
-      $$('.hpath', paths).forEach(c => ro.observe(c));
-    }
+    window.addEventListener('ml-path-change', paintPathFollow);
+    paintPathFollow();
   }
 
   // All topics tab: the group filter, then every group (a compact index when
@@ -570,20 +591,23 @@ function applyFilter(sub) {
   $$('#home-filter .hf-chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.filter === (sub || 'all'))));
 }
 
-/* Paths: cards pack into the shortest column. The grid has 4px rows and each
-   card spans its own measured height (plus the gap), so a short path sits
-   under a long one instead of leaving a hole; DOM and reading order stay
-   PATHS order. Only once measured (.hp-masonry), so without layout (jsdom,
-   a hidden panel) it is a plain grid. */
-const PACK_ROW = 4, PACK_GAP = 16;
-function packPaths() {
-  const box = $('#home-paths-mount');
-  if (!box || !box.offsetWidth) return;
-  const cards = $$('.hpath', box);
-  const cols = getComputedStyle(box).gridTemplateColumns.split(' ').filter(Boolean).length;
-  box.classList.toggle('hp-masonry', cols > 1);
-  cards.forEach(c => {
-    c.style.gridRowEnd = cols > 1 ? `span ${Math.ceil((c.getBoundingClientRect().height + PACK_GAP) / PACK_ROW)}` : '';
+/* Paths: a folded card shows a window of PATH_WINDOW stops, the last one read
+   before the reader's next stop, the next stop and the ones after it (H4,
+   decision 2); stops outside it get .hpi-out and hide until the card opens.
+   --i restarts at the window so the tab's row stagger starts at once. The
+   cards sit in a plain grid, so visual and Tab order are both PATHS order.
+   Also called by setHomeTab() when the Paths tab shows. */
+const PATH_WINDOW = 5;
+function packPaths(p = getProgress()) {
+  $$('#home-paths-mount .hpath').forEach(card => {
+    const items = $$('.hpath-item', card);
+    const next = items.findIndex(a => !p[a.dataset.topicId]);
+    const start = Math.max(0, Math.min(next < 0 ? 0 : next - 1, items.length - PATH_WINDOW));
+    const open = card.classList.contains('hpath-open');
+    items.forEach((a, i) => {
+      a.parentElement.classList.toggle('hpi-out', i < start || i >= start + PATH_WINDOW);
+      a.style.setProperty('--i', String(open ? i : Math.max(0, i - start)));
+    });
   });
 }
 function setPathOpen(card, open) {
@@ -593,8 +617,21 @@ function setPathOpen(card, open) {
   if (b) {
     b.setAttribute('aria-expanded', String(open));
     const l = $('.hpath-toggle-l', b);
-    if (l) l.textContent = open ? 'Hide the topics' : `Show the ${$$('.hpath-item', card).length} topics`;
+    if (l) l.textContent = open ? 'Show less' : `Show all ${$$('.hpath-item', card).length}`;
   }
+  packPaths();
+}
+/* The followed path's card is marked and its button says Following. */
+function paintPathFollow() {
+  const id = getActivePath()?.id || null;
+  PATHS.forEach(pa => {
+    const card = $(`#home-paths-mount .hpath[data-path="${pa.id}"]`);
+    if (!card) return;
+    const on = pa.id === id;
+    card.classList.toggle('hpath-active', on);
+    const b = $('.hpath-follow', card);
+    if (b && b.dataset.on !== String(on)) { b.dataset.on = String(on); b.innerHTML = followHtml(pa, on); }
+  });
 }
 
 /* Like replay(), but on a timer: the class drives staggered animations on
@@ -680,10 +717,13 @@ function paintHome(p, done) {
     if (goEl && t) {
       goEl.href = '#' + t.id;
       goEl.dataset.group = t.group;
-      goEl.innerHTML = `<span class="hpath-go-k">${s.next ? (s.n ? 'Continue this path' : 'Start this path') : 'Path complete · revisit'}</span>
-        <span class="hpath-go-t">${escapeHtml(t.title)}</span><svg aria-hidden="true"><use href="#i-chev-right"/></svg>`;
+      if (t.short && t.short !== t.title) goEl.title = t.title; else goEl.removeAttribute('title');
+      goEl.innerHTML = `<span class="hpath-go-k">${s.next ? (s.n ? `Continue · stop ${pa.topics.indexOf(s.next.id) + 1} of ${s.of}` : 'Start this path') : 'Path complete · revisit'}</span>
+        <span class="hpath-go-t">${shortName(t)}</span><svg aria-hidden="true"><use href="#i-chev-right"/></svg>`;
     }
   });
+  packPaths(p);
+  paintPathFollow();
 }
 
 /* Learning path preview: the map's right-hand panel names the stop under the
