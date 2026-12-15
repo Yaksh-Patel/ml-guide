@@ -94,7 +94,9 @@
 </ul></div>
 
 <div class="card"><div class="card-title">Concrete 2-layer gradient computation (step-by-step)</div>
-<div class="formula math-formula">$$\begin{aligned}
+<div class="card-body">For a 2-input, 3-unit ReLU, 1-output sigmoid network trained with binary cross-entropy, the result is short. At the output the sigmoid and cross-entropy derivatives cancel, so the error signal is just <strong>prediction minus label</strong>. Each weight gradient is that layer's error signal times its input, transposed (an outer product), and each bias gradient is the error signal itself. The hidden error signal is the output error <strong>routed back through the transposed weights and masked by the ReLU gate</strong> (zero wherever the unit was off). Then every weight takes a step of size α against its gradient.</div>
+<details class="deep"><summary>Show the step-by-step derivation</summary>
+<div class="deep-body"><div class="formula math-formula">$$\begin{aligned}
 \text{Architecture: } x\,(2D) \rightarrow h\,(3D,\text{ReLU}) \rightarrow \hat{y}\,(1D,\text{sigmoid}) \\
 \textbf{--- OUTPUT LAYER ---} \\
 \frac{\partial L}{\partial \hat{y}} = \frac{\hat{y}-y}{\hat{y}(1-\hat{y})} \quad \text{(BCE w.r.t. } \hat{y}\text{)} \\
@@ -111,7 +113,7 @@
 \textbf{--- WEIGHT UPDATE ---} \\
 W^2 \leftarrow W^2 - \alpha \cdot \frac{\partial L}{\partial W^2} \\
 W^1 \leftarrow W^1 - \alpha \cdot \frac{\partial L}{\partial W^1}
-\end{aligned}$$</div></div>
+\end{aligned}$$</div></div></details></div>
 
 <div class="anim-wrap"><div class="anim-title">Gradient descent: loss surface + parameter update steps</div>
 <svg viewBox="0 0 560 290" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2" data-still="5.14">

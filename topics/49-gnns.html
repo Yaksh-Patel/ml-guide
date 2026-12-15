@@ -63,13 +63,16 @@
 \end{aligned}$$</div>
 <div class="card-body" style="margin-top:8px">Two design decisions are hiding in that first line, and both have a reason worth knowing.</div>
 <div class="card-body" style="margin-top:8px"><strong>The self-loop.</strong> Without $+I$, a node's new state is built purely from its neighbours and its own features are discarded at every layer. Two layers in, a node's embedding would say nothing about the node. $\tilde{A} = A + I$ puts the node in its own neighbourhood so UPDATE and AGGREGATE fuse into one multiply.</div>
-<div class="card-body" style="margin-top:8px"><strong>The symmetric normalisation.</strong> The coefficient on the edge $v \leftarrow u$ works out to $1/\sqrt{\tilde{d}_v \tilde{d}_u}$ — it is scaled down by <em>both</em> endpoints' degrees. Put numbers through it. Take a node $v$ with 3 neighbours ($\tilde{d}_v = 4$): two ordinary nodes of degree 3, and one hub of degree 999.</div>
+<div class="card-body" style="margin-top:8px"><strong>The symmetric normalisation.</strong> The coefficient on the edge $v \leftarrow u$ works out to $1/\sqrt{\tilde{d}_v \tilde{d}_u}$ — it is scaled down by <em>both</em> endpoints' degrees.</div>
+<details class="deep"><summary>Show the worked example: a hub against an ordinary peer</summary>
+<div class="deep-body"><div class="card-body">Put numbers through it. Take a node $v$ with 3 neighbours ($\tilde{d}_v = 4$): two ordinary nodes of degree 3, and one hub of degree 999.</div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>Message from</th><th>Symmetric $1/\sqrt{\tilde{d}_v\tilde{d}_u}$</th><th>Row-normalised (mean) $1/\tilde{d}_v$</th></tr>
 <tr><td>ordinary peer, degree 3</td><td><strong>0.250</strong></td><td>0.250</td></tr>
 <tr><td>hub, degree 999</td><td><strong>0.016</strong></td><td>0.250</td></tr>
-</table>
-<div class="card-body" style="margin-top:10px">The hub is discounted by a factor of <strong>15.8</strong> under symmetric normalisation and not at all under mean aggregation. That is the argument for the two exponents in one line: <strong>a neighbour's message is worth less when that neighbour talks to everyone.</strong> A node connected to a thousand things says almost nothing specific about you, and the symmetric form encodes precisely that. Drop it on a graph with a heavy-tailed degree distribution — which is every real social or e-commerce graph — and the symptom is embeddings collapsing by popularity: everything within one hop of a hub looks the same, and the model's top predictions become the globally popular items regardless of the query node.</div>
+</table></div>
+</details>
+<div class="card-body" style="margin-top:10px">Next to ordinary degree-3 peers, a hub of degree 999 is discounted by a factor of <strong>15.8</strong> under symmetric normalisation and not at all under mean aggregation. That is the argument for the two exponents in one line: <strong>a neighbour's message is worth less when that neighbour talks to everyone.</strong> A node connected to a thousand things says almost nothing specific about you, and the symmetric form encodes precisely that. Drop it on a graph with a heavy-tailed degree distribution — which is every real social or e-commerce graph — and the symptom is embeddings collapsing by popularity: everything within one hop of a hub looks the same, and the model's top predictions become the globally popular items regardless of the query node.</div>
 <div class="g2" style="margin-top:10px">
 <div>
 <pre class="formula">import torch

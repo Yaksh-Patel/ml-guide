@@ -1319,8 +1319,52 @@ details.qa-a > summary { cursor: pointer; }
 /* ─── 5c. Folded derivations (PLAN-v2 chunk 9; markup contract in assets/js/deep.js) ───
    Owned by chunk 9 in wave 3. <details class="deep"> inside a card. */
 details.deep { margin: 12px 0 0; }
-details.deep > summary { cursor: pointer; }
-.deep-body { }
+/* The control: a quiet pill in the group colour, a chevron that turns, the
+   label swapped Show/Hide by deep.js. Native <details>: keyboard and
+   find-in-page work without JS. */
+details.deep > summary {
+  display: inline-flex; align-items: center; gap: 7px;
+  list-style: none; cursor: pointer; user-select: none;
+  padding: 5px 14px 5px 9px; border: 1px solid var(--grp-bd, var(--border2)); border-radius: 999px;
+  font-family: var(--font-body); font-size: var(--fs-small); font-weight: 500; line-height: 1.4;
+  color: var(--grp, var(--accent));
+  transition: background .16s var(--ease), border-color .16s var(--ease);
+}
+details.deep > summary::-webkit-details-marker { display: none; }
+details.deep > summary::before {
+  content: ''; flex: none; width: 14px; height: 14px; background: currentColor;
+  -webkit-mask: var(--deep-chev) center / contain no-repeat; mask: var(--deep-chev) center / contain no-repeat;
+  transition: transform .2s var(--ease);
+}
+details.deep { --deep-chev: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='m9 6 6 6-6 6'/></svg>"); }
+details.deep[open] > summary::before { transform: rotate(90deg); }
+details.deep > summary:hover { background: var(--grp-bg, var(--bg3)); border-color: var(--grp, var(--border2)); }
+details.deep > summary:focus-visible { outline-offset: 3px; border-radius: 999px; }
+/* The open body: a subtle rule in the group tint. Its children get the same
+   rhythm and reading size as a section's direct children (§5, "Open sections"). */
+.deep-body { margin-top: 16px; padding: 2px 0 2px 20px; border-left: 2px solid var(--grp-bd, var(--border2)); }
+.deep-body > * + * { margin-top: 15px !important; }
+.deep-body > :is(.math-formula, .formula, .formula-block, pre) { margin-block: 20px !important; }
+.deep-body > :is(.tbl, .tbl-wrap, .box, .g2, .g3, .cgrid) { margin-block: 24px !important; }
+.deep-body > :first-child { margin-top: 0 !important; }
+.deep-body > :last-child { margin-bottom: 0 !important; }
+.deep-body > .card-body, .deep-body > :is(ul, ol) > li { font-size: 16px; line-height: 1.72; }
+.deep-body > .box.mem { padding-left: 16px; }
+@media (max-width: 560px) { .deep-body { padding-left: 14px; } }
+/* Smooth open where the browser can animate to height:auto; it snaps elsewhere. */
+@media (prefers-reduced-motion: no-preference) {
+  details.deep { interpolate-size: allow-keywords; }
+  details.deep::details-content {
+    block-size: 0; overflow-x: visible; overflow-y: clip;
+    transition: block-size .26s var(--ease), content-visibility .26s allow-discrete;
+  }
+  details.deep[open]::details-content { block-size: auto; }
+}
+/* Print folds open (deep.js also opens them on beforeprint). */
+@media print {
+  details.deep > summary { display: none; }
+  details.deep::details-content { content-visibility: visible; block-size: auto; transition: none; }
+}
 
 /* ═══ 6. CODE RUNNERS ═════════════════════════════════════ */
 /* The single source of runner styles. prism-theme.css used to restyle these

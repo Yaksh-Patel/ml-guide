@@ -13,31 +13,34 @@
 <div class="formula math-formula">$$\mathcal{L}^{(t)} \simeq \sum_i \Big[ g_i f_t(x_i) + \tfrac{1}{2} h_i f_t(x_i)^2 \Big] + \gamma T + \tfrac{1}{2}\lambda \sum_j w_j^2$$</div>
 <div class="card-body" style="margin-top:8px">Now fix the tree's <em>structure</em> and ask for its best leaf values. Every row in leaf j gets the same output w<sub>j</sub>, so grouping the sums by leaf and writing G<sub>j</sub> = Σg<sub>i</sub>, H<sub>j</sub> = Σh<sub>i</sub> over the rows landing in that leaf, each leaf contributes G<sub>j</sub>w<sub>j</sub> + ½(H<sub>j</sub> + λ)w<sub>j</sub>². <strong>That is a one-dimensional quadratic in w<sub>j</sub></strong> — so it has an exact minimum, not an approximate one:</div>
 <div class="formula math-formula">$$w_j^{*} = -\frac{G_j}{H_j + \lambda} \qquad\text{with optimal value}\qquad -\frac{1}{2}\,\frac{G_j^2}{H_j + \lambda}$$</div>
-<div class="card-body" style="margin-top:8px"><strong>This is what the Hessian buys.</strong> First-order boosting knows only which direction to move and must borrow a step size from the learning rate; second-order boosting knows the curvature, so it can compute how far to move in one shot. Where the loss is flat (small h) it takes a big step; where the loss curves sharply (large h) it takes a small one. That is also why λ appears in a denominator — it is ridge regression on the leaf values:</div>
-<table class="tbl" style="margin-top:10px">
+<div class="card-body" style="margin-top:8px"><strong>This is what the Hessian buys.</strong> First-order boosting knows only which direction to move and must borrow a step size from the learning rate; second-order boosting knows the curvature, so it can compute how far to move in one shot. Where the loss is flat (small h) it takes a big step; where the loss curves sharply (large h) it takes a small one. That is also why λ appears in a denominator — it is ridge regression on the leaf values.</div>
+<details class="deep"><summary>Show the worked example: one leaf, three penalties</summary>
+<div class="deep-body"><table class="tbl">
 <tr><th>Leaf with G = −6, H = 3</th><th>w* = 6/(3 + λ)</th></tr>
 <tr><td>λ = 0</td><td><strong>2.00</strong> — unregularised</td></tr>
 <tr><td>λ = 1</td><td><strong>1.50</strong></td></tr>
 <tr><td>λ = 10</td><td><strong>0.46</strong> — leaf outputs pulled hard toward zero</td></tr>
-</table>
+</table></div></details>
 <div class="card-body" style="margin-top:10px">Small leaves are the ones λ affects most: a leaf with few rows has a small H, so λ dominates its denominator and its output is shrunk aggressively. <strong>Regularisation is automatically strongest exactly where the evidence is thinnest</strong>, which is a much better behaviour than a uniform cap on depth.</div></div>
 
 <div class="card cp"><div class="card-title">The split score is not a heuristic — it is the objective</div>
 <div class="card-body">Since every structure has a known optimal value, comparing two structures is arithmetic. Splitting one leaf into L and R replaces one −½G²/(H+λ) term with two, and adds one leaf at price γ:</div>
 <div class="formula math-formula">$$\text{Gain} = \frac{1}{2}\left[\frac{G_L^2}{H_L+\lambda} + \frac{G_R^2}{H_R+\lambda} - \frac{G^2}{H+\lambda}\right] - \gamma$$</div>
 <div class="card-body" style="margin-top:8px">Compare this with the Gini gain of an ordinary decision tree: that one measures class purity, a proxy for what you care about. <strong>This measures the actual reduction in the actual objective.</strong> Nothing is being approximated except the second-order Taylor step itself.</div>
-<div class="card-body" style="margin-top:8px"><strong>Work one through.</strong> A node has G = 4, H = 10, and λ = 1. A candidate split sends gradient mass 6 with Hessian 5 to the left and −2 with Hessian 5 to the right:</div>
+<details class="deep"><summary>Show a split worked through</summary>
+<div class="deep-body"><div class="card-body"><strong>Work one through.</strong> A node has G = 4, H = 10, and λ = 1. A candidate split sends gradient mass 6 with Hessian 5 to the left and −2 with Hessian 5 to the right:</div>
 <div class="formula math-formula">$$\begin{aligned}
 \text{Gain} &= \tfrac{1}{2}\left[\frac{6^2}{5+1} + \frac{(-2)^2}{5+1} - \frac{4^2}{10+1}\right] - \gamma \\
 &= \tfrac{1}{2}\big[6.000 + 0.667 - 1.455\big] - \gamma \;=\; \mathbf{2.606} - \gamma
 \end{aligned}$$</div>
-<table class="tbl" style="margin-top:10px">
+<table class="tbl">
 <tr><th>γ</th><th>Gain</th><th>Outcome</th></tr>
 <tr><td>0</td><td>+2.606</td><td>split accepted</td></tr>
 <tr><td>2</td><td>+0.606</td><td>accepted, marginally</td></tr>
 <tr><td>3</td><td><strong>−0.394</strong></td><td><strong>rejected — this is the pruning</strong></td></tr>
 </table>
-<div class="card-body" style="margin-top:10px">So <strong>γ is a minimum-gain threshold denominated in the units of the objective</strong>, and with <code>tree_method='hist'</code> (the default since XGBoost 2.0) pruning is not a separate pass over a grown tree — a split that does not pay γ is never made. The older <code>'exact'</code> method does it the other way: it makes every split with positive gain down to <code>max_depth</code>, then a prune pass removes splits whose gain is below γ from the bottom up, so a weak split survives if a split beneath it pays. Note also why this split was worth making: the two children have gradients of <em>opposite sign</em> (leaf values −1.00 and +0.33), meaning the rows were pulling in different directions and averaging them was costing real objective. That is what a good split looks like in gradient space.</div></div>
+<div class="card-body">Note also why this split was worth making: the two children have gradients of <em>opposite sign</em> (leaf values −1.00 and +0.33), meaning the rows were pulling in different directions and averaging them was costing real objective. That is what a good split looks like in gradient space.</div></div></details>
+<div class="card-body" style="margin-top:10px">So <strong>γ is a minimum-gain threshold denominated in the units of the objective</strong>, and with <code>tree_method='hist'</code> (the default since XGBoost 2.0) pruning is not a separate pass over a grown tree — a split that does not pay γ is never made. The older <code>'exact'</code> method does it the other way: it makes every split with positive gain down to <code>max_depth</code>, then a prune pass removes splits whose gain is below γ from the bottom up, so a weak split survives if a split beneath it pays.</div></div>
 
 <div class="anim-wrap"><div class="anim-title">XGBoost = gradient boosting + four engineering decisions</div>
 <svg viewBox="0 0 560 216" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">

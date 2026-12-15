@@ -64,9 +64,12 @@
 <tr><td>between 0 and C</td><td>exactly on the margin, yᵢf(xᵢ) = 1</td><td>support vector; these are the points that pin down b</td></tr>
 <tr><td>C</td><td>inside the margin or misclassified, yᵢf(xᵢ) ≤ 1</td><td>support vector at the cap: C is the most weight a single outlier can ever get</td></tr>
 </table>
-<div class="box mem"><div class="bl">worked — a three-point dual by hand</div>
+<div class="card-body">On a toy problem you can solve the dual by hand: the far point gets α = 0, the two nearest points share the weight as support vectors, and the dual value equals the primal one.</div>
+<details class="deep"><summary>Show the worked example: a three-point dual by hand</summary>
+<div class="deep-body"><div class="box mem"><div class="bl">worked — a three-point dual by hand</div>
 <p>Take x₁ = (1, 1) with y = +1, x₂ = (−1, −1) with y = −1, and x₃ = (3, 3) with y = +1. Guess that x₃ is too far away to matter, α₃ = 0. Then Σαᵢyᵢ = 0 forces α₁ = α₂ = α, so w = α(x₁ − x₂) = 2α(1, 1), and the dual objective is 2α − ½‖w‖² = 2α − 4α², maximised at <strong>α = ¼</strong>. That gives w = (0.5, 0.5), and y₁(wᵀx₁ + b) = 1 gives b = 0.</p>
 <p style="margin-top:8px">Now check it. x₃ has y₃f(x₃) = 3 &gt; 1, beyond the margin, so α₃ = 0 was consistent. The margin 2/‖w‖ = 2√2 ≈ 2.83 is exactly the distance between x₁ and x₂, and the dual value 0.25 equals the primal ½‖w‖² = 0.25: zero duality gap. A brute-force grid search over the dual, and separately over the primal, lands on the same α = (0.25, 0.25, 0) and w = (0.5, 0.5).</p></div></div>
+</details></div>
 
 <div class="card cg"><div class="card-title">Support vectors: the model is a handful of rows</div>
 <div class="card-body">Because hinge loss is flat at zero for comfortably-classified points, those points contribute nothing to the gradient and nothing to the solution. Only points sitting <em>on</em> the margin or violating it have non-zero weight. These are the support vectors, and the consequence is unusual:</div>

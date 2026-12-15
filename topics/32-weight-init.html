@@ -29,12 +29,13 @@
 \text{Xavier: }\ & W \sim \mathcal{N}\!\left(0,\ \tfrac{2}{n_{\text{in}}+n_{\text{out}}}\right) \ \text{ or }\ \text{Uniform}\!\left(-\sqrt{\tfrac{6}{n_{\text{in}}+n_{\text{out}}}},\ \sqrt{\tfrac{6}{n_{\text{in}}+n_{\text{out}}}}\right) \\[4pt]
 \text{He: }\ & W \sim \mathcal{N}\!\left(0,\ \tfrac{2}{n_{\text{in}}}\right) \ \text{ or }\ \text{Uniform}\!\left(-\sqrt{\tfrac{6}{n_{\text{in}}}},\ \sqrt{\tfrac{6}{n_{\text{in}}}}\right)
 \end{aligned}$$</div>
-<div class="card-body" style="margin-top:8px">The normal and uniform forms have the same variance: Uniform(−a, a) has variance a²/3, so a = √(3 · Var(w)), which is where the 6 comes from.</div>
-<table class="tbl" style="margin-top:10px">
+<details class="deep"><summary>Show where the 6 comes from, and the stds at two widths</summary>
+<div class="deep-body"><div class="card-body">The normal and uniform forms have the same variance: Uniform(−a, a) has variance a²/3, so a = √(3 · Var(w)), which is where the 6 comes from.</div>
+<table class="tbl">
 <tr><th>Layer width n<sub>in</sub></th><th>Xavier std √(1/n<sub>in</sub>)</th><th>He std √(2/n<sub>in</sub>)</th></tr>
 <tr><td>256</td><td>0.0625</td><td><strong>0.0884</strong></td></tr>
 <tr><td>1,024</td><td>0.0313</td><td><strong>0.0442</strong></td></tr>
-</table>
+</table></div></details>
 <div class="card-body" style="margin-top:10px">Note that the standard deviations differ by only √2 ≈ 1.41 — a difference that looks trivial per layer and compounds to 1,024× over ten. <strong>That is the lesson of this topic in one line:</strong> per-layer factors are multiplicative, so small errors in scale are exponential in depth. Same arithmetic as vanishing gradients (<a href="#backprop">Backpropagation &amp; Training Loop</a>), applied to the forward pass.</div>
 <div class="card-body" style="margin-top:8px"><strong>The rule reduces to: He for ReLU and its variants (leaky ReLU, ELU), Xavier for tanh and sigmoid.</strong> Framework defaults are usually reasonable but not always what you want — PyTorch's <code>Linear</code> defaults to a Kaiming-uniform variant with a setting appropriate for leaky ReLU, so if you are stacking tanh layers you should say so explicitly rather than inherit it.</div></div>
 
