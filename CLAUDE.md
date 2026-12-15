@@ -1,6 +1,9 @@
 # ML Atlas
 
-v2 in progress: read `STATUS.md` first, then the current chunk in `docs/PLAN-v2.md`.
+v2 in progress: read `STATUS.md` first, then the current wave in `docs/PLAN-v2.md`.
+**Always use as many parallel agents as the work splits into** (independent chunks together,
+agents spawning nested agents; *Waves → How a wave runs* in the plan). End every session by
+giving the owner the exact prompt for the next one, and put it in STATUS.md too.
 
 Static site (no build step), GitHub Pages. 55 topic fragments in `topics/`, router in
 `assets/js/app.js`, the **only** topic manifest in `assets/js/topics.js`, the whole design system
@@ -14,8 +17,8 @@ tools and traps. Read the relevant README section before touching that area.
 - Rewrite *around* diagrams, code and tables, never retype them; check with `tools/assets.py`.
 - Diagrams use the legacy hexes; style.css §8 maps them to theme tokens.
 - `.mjs` tools and their npm deps live in `/tmp/domtest`, never a `package.json` in the repo.
-- Commit each chunk locally; push 2–3 chunks together (each push runs CI + a Pages deploy).
-  Push a single chunk only if it is major or the owner wants it live.
+- Commit each chunk locally; push once per wave when it is green (each push runs CI + a Pages
+  deploy). Agents never commit; the lead merges their worktrees and commits.
 
 ## Verify
 ```bash

@@ -7,13 +7,14 @@ repeated content; a home page that is not one long scroll, with tabs in the spir
 plans / progress), and the five-agent content audit in [content-audit.md](content-audit.md).
 
 **Working rules**
-- One chunk per session by default; run several in a row only when he says so. Opus 5.5.
-  Read `STATUS.md` first, update it last.
-- **Push in batches**: commit each chunk locally, push 2–3 chunks together depending on the size
-  of the changes (each push runs CI and a Pages deploy). Push a single chunk only if it is major
-  or he wants to see it live. STATUS says which commits are local.
-- Parallel agents for wide content work (one cluster or group each, disjoint files); re-check
-  every claimed fix against the prose before committing.
+- **One wave per session** (see *Waves* below): the chunks in a wave run at the same time, by
+  parallel agents. "Go ahead with the next chunk" means the next wave. Opus 5.5.
+  Read `STATUS.md` first, update it last, and end the session with the prompt for the next one.
+- **Always as many parallel agents as the work splits into** (owner's standing rule,
+  2026-12-15). Details in *Waves → How a wave runs*.
+- **Push once per wave** (wave 1 also carries chunk 1): commit each chunk locally, push when the
+  wave is green (each push runs CI and a Pages deploy). STATUS says which commits are local.
+- Re-check every claimed fix an agent reports against the prose before committing.
 - Topic **ids never change**: URLs (`#xgb`), reading progress and the credit-scorecard sandbox's
   links all use ids, so renumbering and renaming files is safe. A new topic gets a new id.
 - Every chunk ends green on the CLAUDE.md verify list plus `layout_check` (both sidebar modes).
@@ -127,8 +128,41 @@ land), the dedupe before the frame (summaries are written on final content), the
 | 12 | **Two more maps** | *Transformer forward pass* (tokens → embeddings + position → N × [attention → add & norm → FFN → add & norm] → logits → sampling) and *RAG pipeline* (ingest → chunk → embed → index; query → retrieve → rerank → generate → evaluate). Small "map" links from their topics | M | F |
 | 13 | **Final pass** | Fable 5.2 critique of the new home and three topic pages, fixes, README / CLAUDE.md updated, full verify | M | F |
 
-Push batches: **A** = 1 + 2, **B** = 3 + 4, **C** = 5 + 6 + 7, **D** = 8 + 9, **E** = 10 + 11,
-**F** = 12 + 13. The owner can ask to see any chunk live sooner.
+The Push batch column is superseded by the waves below (one push per wave). The owner can ask
+to see any chunk live sooner.
+
+### Waves (which chunks run together)
+
+| Wave | Chunks | Why together / why not earlier | Push |
+|---|---|---|---|
+| 1 | 2 | Renames every topic file and rewrites `topics.js`; everything after depends on the new paths, so it runs alone (split internally) | chunks 1 + 2 |
+| 2 | 3, 4, 5, 6, 7, 11, 12 | The five dedupe clusters are mostly disjoint files; the four map pages are new files | wave 2 |
+| 3 | 8, 9, 10 | Frame and folds need the deduped content; home needs the final topic list. Different parts of each file, mergeable | wave 3 |
+| 4 | 13 | Critique of the finished site, then parallel fixes | wave 4 |
+
+**How a wave runs**
+- **Lead (the main session)** does the shared groundwork first, alone: in wave 1 the `git mv`
+  renames and the `topics.js` regroup; in wave 2 the stub entries for the new topics (`abtest`,
+  Explainability, `nnreg`) and the file-ownership table below; in wave 3 the empty
+  component CSS/JS hooks the three chunks share.
+- **One agent per chunk**, all spawned in one message, each in its own git worktree under the
+  scratchpad (`isolation: "worktree"`). Agents do **not** commit; the lead squash-merges each
+  worktree, resolves conflicts, re-verifies and commits one commit per chunk.
+- **Nested agents:** each chunk agent splits its own work further (one sub-agent per topic or
+  per group of topics, disjoint files, same worktree) and spawns them in parallel. Use
+  general-purpose agents, not forks (a fork cannot delegate). If a chunk agent finds it cannot
+  spawn agents, it does the work itself and says so; the lead then splits that chunk into more
+  top-level agents next time instead.
+- **One owner per file per wave.** A move between topics is two edits from the same
+  content-audit row: the destination's owner adds the content (taking the best copy), the
+  source's owner trims to a sentence plus a link. Nobody edits a file they do not own; anything
+  needed in someone else's file goes in the agent's report for the lead to apply.
+- Map pages (11, 12) create their own files only; the lead adds the "See it as a flowchart"
+  links into the topic pages after the merge.
+- Every brief gives the agent: the chunk's rows from this plan, the audit rows, the files it
+  owns, the CLAUDE.md rules, and "run every code card you touch and check the prose's numbers".
+- Within chunk 2 (wave 1) the split is: prose "topic N" references (one agent per group),
+  style.css colours + group icons, README / CLAUDE.md / home counts + layout_check page list.
 
 ---
 

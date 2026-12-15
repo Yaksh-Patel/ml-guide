@@ -5,9 +5,18 @@ the content audit it works from: [docs/content-audit.md](docs/content-audit.md).
 
 ## Now
 - 2026-12-15: owner said go with the plan's defaults for all seven decisions.
-- Chunk 1 (fix errors) done and committed locally. Next: **chunk 2 (regroup and reorder)**,
-  then push batch A (chunks 1 + 2 together).
-- Pushes are batched: 2–3 chunks per push (plan → Push batch column).
+- Chunk 1 (fix errors) done and committed locally.
+- 2026-12-15: owner's standing rule: as many parallel agents as possible, independent chunks
+  together, nested agents. The plan now runs in **waves** (PLAN-v2 → Waves); one push per wave.
+- Next: **wave 1 = chunk 2 (regroup and reorder)**, then push chunks 1 + 2.
+
+## Next session prompt
+> ML Atlas v2, wave 1 (chunk 2: regroup and reorder). Repo: ml-guide-main.
+> Read STATUS.md, then the Waves section and chunk 2 in docs/PLAN-v2.md.
+> Do the git mv renames and the topics.js regroup yourself first, then spawn the chunk 2
+> agents in parallel as the plan splits it, each in its own worktree, nested agents allowed.
+> Merge, run the full verify list plus layout_check in both sidebar modes, commit, then push
+> chunks 1 + 2. Update STATUS.md and give me the prompt for wave 2.
 
 ## Local, not pushed
 - fecca26 plan + audit docs
