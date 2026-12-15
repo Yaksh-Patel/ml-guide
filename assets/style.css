@@ -1301,7 +1301,7 @@ body.flow-open { overflow: hidden; }
    colour stepped toward the text colour so small text on a tint stays
    >= 4.5:1 in both themes (the same mix as .box .bl). */
 #topic-container > .section:not(#sec-home) { --grp-ink: color-mix(in srgb, var(--grp) 80%, var(--text)); }
-.read-first, .related, .rel-list > li { --grp-ink: color-mix(in srgb, var(--grp) 80%, var(--text)); }
+.read-first, .rf-chip, .related, .rel-list > li { --grp-ink: color-mix(in srgb, var(--grp) 80%, var(--text)); }
 
 /* The description sits close above the frame; the first section after the
    tldr panel needs no rule (the panel already separates it). */
@@ -1333,6 +1333,14 @@ body.flow-open { overflow: hidden; }
 .rf-tick, .rel-tick { display: none; width: 13px; height: 13px; color: var(--grp-ink); }
 .rf-chip.rf-read { color: var(--text2); background: var(--grp-bg); }
 .rf-chip.rf-read .rf-tick { display: block; }
+.rf-chip:focus-visible { outline-color: var(--grp); }
+/* The generated map chip (frame.js, T6): another view of this page, not a
+   prerequisite, so it is dashed, in the maps colour, and sits at the end of
+   the row (at the start on phones, where the end scrolls off-screen). */
+.rf-chip.rf-map { border-style: dashed; color: var(--grp-ink); }
+.rf-chip.rf-map:hover { color: var(--grp-ink); border-style: solid; }
+.rf-chip.rf-map .ico { width: 15px; height: 15px; vertical-align: 0; }
+.rf-chip + .rf-chip.rf-map { margin-left: auto; }
 
 /* In 30 seconds: a quiet panel under the description. The group colour
    runs along the top edge and marks each bullet. */
@@ -1385,13 +1393,15 @@ body.flow-open { overflow: hidden; }
 .qa-q { font-size: 16px; font-weight: 500; line-height: 1.6; color: var(--text); overflow-wrap: anywhere; }
 details.qa-a { margin-top: 10px; }
 details.qa-a > summary {
-  display: inline-flex; align-items: center; gap: 6px; list-style: none;
+  position: relative; display: inline-flex; align-items: center; gap: 6px; list-style: none;
   padding: 4px 12px 4px 8px; border: 1px solid var(--grp-bd); border-radius: 999px;
   font-size: var(--fs-caption); font-weight: 600; line-height: 1.4; color: var(--grp-ink);
   cursor: pointer; user-select: none;
   transition: background .18s var(--ease), border-color .18s var(--ease);
 }
 details.qa-a > summary::-webkit-details-marker { display: none; }
+/* A bigger hit area than the pill shows (T3): 28 px drawn, 46 px to tap. */
+details.qa-a > summary::after { content: ''; position: absolute; inset: -9px -6px; }
 details.qa-a > summary::before {
   content: ''; flex: none; width: 14px; height: 14px; background: currentColor;
   -webkit-mask: var(--chev) center / contain no-repeat; mask: var(--chev) center / contain no-repeat;
@@ -1409,13 +1419,17 @@ details.qa-a[open] > summary::before { transform: rotate(90deg); }
 .qa-body p + p, .qa-body > * + * { margin-top: .6em; }
 .qa-body .katex-display { margin: .5em 0; }
 .qa-all {
-  display: block; background: none; border: 0; padding: 4px 2px;
+  display: block; width: fit-content; text-align: left; background: none; border: 0; padding: 10px 2px;
   font: inherit; font-size: var(--fs-caption); color: var(--text2);
   text-decoration: underline; text-decoration-color: var(--border2); text-underline-offset: 3px;
   cursor: pointer; transition: color .16s var(--ease);
 }
 .qa-all:hover { color: var(--text); text-decoration-color: currentColor; }
-#topic-container > .section:not(#sec-home) > .card.check > .qa-all { margin-top: 10px !important; }
+/* Under the list's left edge, not centred under it (T8): the list is a
+   --prose-w column centred in the card, so start where that column starts. */
+#topic-container > .section:not(#sec-home) > .card.check > .qa-all {
+  margin: 4px auto 0 max(0px, (100% - var(--prose-w)) / 2) !important;
+}
 
 /* Related: a grid of link cards, each in the colour of the page it opens.
    The whole card is the link (the anchor's ::after covers it). */
@@ -1463,10 +1477,66 @@ details.qa-a[open] > summary::before { transform: rotate(90deg); }
 .rel-link.rel-map .rel-t { color: var(--text); }
 .rel-why { font-size: var(--fs-caption); line-height: 1.5; color: var(--text2); }
 
+@media (max-width: 768px) {
+  .rf-chip { min-height: 36px; }
+}
+/* Phones (T1, T5, T7): a tighter frame so the first section starts on the
+   first screen; Read first is one row that scrolls sideways, edge to edge,
+   with a fade at whichever end has more; Related is a plain list, not a
+   second set of cards above the pager. */
 @media (max-width: 560px) {
-  .tldr { padding: 16px 16px 16px 15px; }
+  .read-first {
+    flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+    margin-top: 10px; padding: 4px 16px;              /* room for the focus ring inside the scroller */
+    --rf-fade-l: 0px; --rf-fade-r: 16px;              /* no scroll timeline: fade the end padding only */
+    scroll-padding-inline: 24px; scrollbar-width: none;
+    -webkit-mask: linear-gradient(90deg, transparent, #000 var(--rf-fade-l), #000 calc(100% - var(--rf-fade-r)), transparent);
+            mask: linear-gradient(90deg, transparent, #000 var(--rf-fade-l), #000 calc(100% - var(--rf-fade-r)), transparent);
+  }
+  .read-first::-webkit-scrollbar { display: none; }
+  .rf-label { flex: none; margin-right: 0; letter-spacing: .04em; }
+  .rf-chip { flex: none; white-space: nowrap; }
+  #topic-container > .section:not(#sec-home) > .read-first { margin-inline: -16px !important; }   /* edge to edge (the !important rule at the top of §4 centres blocks) */
+  /* The map chip leads on a phone, where the end of the row is off-screen. */
+  .rf-chip.rf-map { order: -1; }
+  .rf-chip + .rf-chip.rf-map { margin-left: 0; margin-right: 6px; }
+  #topic-container > .section:not(#sec-home) > .read-first + .tldr { margin-top: 12px; }
+
+  .tldr { margin-top: 16px; padding: 14px 14px 14px 13px; }
+  .tldr ul { gap: 7px; margin-top: 10px; }
+  .tldr li { font-size: 15px; line-height: 1.5; }
+  #topic-container > .section:not(#sec-home) > .tldr + .card,
+  #topic-container > .section:not(#sec-home) > .tldr + .card-title { margin-top: 36px; }
+
   .qa > li { padding: 14px 14px 14px 14px; }
   .qa > li::before { position: static; display: block; margin-bottom: 4px; }
+
+  .related { margin-top: 44px; }
+  .rel-list { gap: 0; margin-top: 6px; }
+  .rel-list > li {
+    padding: 12px 0 12px 14px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
+    background: none; box-shadow: none;
+  }
+  .rel-list > li::before { top: 12px; bottom: 12px; }
+  .rel-list > li:hover { transform: none; box-shadow: none; }
+  .rel-list > li:has(.rel-link:focus-visible) { outline-offset: -2px; border-radius: 4px; }
+}
+/* The fade follows the scroll where the browser can link them: none at the
+   start edge until it has scrolled, none at the end edge once there. A row
+   that fits has no active scroll timeline, so it keeps the base values
+   (0 / 16 px: only the empty end padding fades). */
+@property --rf-fade-l { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --rf-fade-r { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@supports (animation-timeline: scroll()) {
+  @media (max-width: 560px) {
+    .read-first { animation: rf-fade linear both; animation-timeline: scroll(self inline); }
+  }
+}
+@keyframes rf-fade {
+  0%   { --rf-fade-l: 0px;  --rf-fade-r: 56px; }
+  10%  { --rf-fade-l: 32px; }
+  90%  { --rf-fade-r: 56px; }
+  100% { --rf-fade-l: 32px; --rf-fade-r: 0px; }
 }
 
 /* Motion: the tldr's top edge draws and its bullets settle in on arrival;
@@ -1480,6 +1550,9 @@ details.qa-a[open] > summary::before { transform: rotate(90deg); }
   .tldr li:nth-child(3) { animation-delay: .26s; }
   .tldr li:nth-child(n+4) { animation-delay: .33s; }
   .read-first .rf-chip { animation: tldr-in .36s var(--ease) backwards; }
+  .read-first .rf-chip:nth-child(3) { animation-delay: .05s; }
+  .read-first .rf-chip:nth-child(n+4) { animation-delay: .1s; }
+  .read-first .rf-chip.rf-map { animation-delay: .16s; }
   .card.check { interpolate-size: allow-keywords; }
   details.qa-a::details-content {
     block-size: 0; overflow: clip;

@@ -37,7 +37,12 @@
    without JS, minus the chips and the link titles):
    - Read first: nav.read-first[aria-label] > span.rf-label +
      a.rf-chip[data-group] > span.rf-num + span.rf-t + svg.rf-tick,
-     one chip per prereq, in prereq order. None when prereqs is empty.
+     one chip per prereq, in prereq order. Then, when the Related list
+     links an Algorithm Map (group "maps") and this page is not a map
+     itself, one a.rf-chip.rf-map[data-group="maps"] > svg.ico + span.rf-t
+     "See it as a map" + svg.rf-tick, to the first such map (wave 4, T6).
+     No prereqs: the nav holds only the map chip and no label. No prereqs
+     and no map: no nav. On phones the row is one line that scrolls (5b).
    - Related: each EMPTY a.rel-link gets span.rel-num + span.rel-t from
      BY_ID (titles never go stale), plus span.rel-kind "map" and .rel-map
      on Algorithm Map pages. The link and its li get data-group (--grp).
@@ -60,6 +65,8 @@ const TICK = '<svg class="ico rf-tick" aria-hidden="true"><use href="#i-check"/>
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const label = (t, read) => `${t.num} ${t.title}${t.group === 'maps' ? ' (Algorithm Map)' : ''}${read ? ', read' : ''}`;
 const hrefId = a => (a.getAttribute('href') || '').replace(/^#/, '');
+const MAP_T = 'See it as a map';
+const chipLabel = (a, t, read) => a.classList.contains('rf-map') ? `${MAP_T}: ${label(t, read)}` : label(t, read);
 
 /* topic: the BY_ID entry. isRead: id -> bool (app.js owns progress). */
 export function initFrame(section, topic, { isRead } = {}) {
@@ -79,7 +86,7 @@ export function paintFrame(section, isRead) {
     if (!t) return;
     const read = !!isRead(t.id);
     a.classList.toggle(a.classList.contains('rf-chip') ? 'rf-read' : 'rel-read', read);
-    if (a.dataset.filled) a.setAttribute('aria-label', label(t, read));
+    if (a.dataset.filled) a.setAttribute('aria-label', chipLabel(a, t, read));
   });
 }
 
@@ -91,20 +98,33 @@ function headings(section) {
 }
 
 /* Read-first chips, inserted after .sec-desc (or after the title if a
-   page has no description). Nothing when prereqs is empty. */
+   page has no description), plus the generated map chip. Nothing when
+   there are no prereqs and no map to point at. */
 function readFirst(section, topic) {
   if (section.querySelector(':scope > .read-first')) return;   // a re-run (retry) keeps the first
   const pre = (topic.prereqs || []).map(id => BY_ID[id]).filter(Boolean);
-  if (!pre.length) return;
+  const map = topic.group === 'maps' ? null : relatedMap(section);
+  if (!pre.length && !map) return;
   const anchor = section.querySelector(':scope > .sec-desc') || section.querySelector(':scope > .sec-title');
   if (!anchor) return;
   const nav = document.createElement('nav');
   nav.className = 'read-first';
-  nav.setAttribute('aria-label', 'Read first');
-  nav.innerHTML = '<span class="rf-label" aria-hidden="true">Read first</span>' + pre.map(t =>
+  nav.setAttribute('aria-label', pre.length ? 'Read first' : 'Algorithm Map');
+  nav.innerHTML = (pre.length ? '<span class="rf-label" aria-hidden="true">Read first</span>' : '') + pre.map(t =>
     `<a class="rf-chip" data-filled="1" data-group="${t.group}" href="#${t.id}" aria-label="${esc(label(t, false))}">` +
-    `<span class="rf-num">${t.num}</span><span class="rf-t">${esc(t.short || t.title)}</span>${TICK}</a>`).join('');
+    `<span class="rf-num">${t.num}</span><span class="rf-t">${esc(t.short || t.title)}</span>${TICK}</a>`).join('') +
+    (map ? `<a class="rf-chip rf-map" data-filled="1" data-group="maps" href="#${map.id}" aria-label="${esc(`${MAP_T}: ${label(map, false)}`)}">` +
+      `<svg class="ico" aria-hidden="true"><use href="#i-g-maps"/></svg><span class="rf-t">${MAP_T}</span>${TICK}</a>` : '');
   anchor.after(nav);
+}
+
+/* The first Algorithm Map the Related list links (Related puts it first). */
+function relatedMap(section) {
+  for (const a of section.querySelectorAll(':scope > .related a.rel-link[href]')) {
+    const t = BY_ID[hrefId(a)];
+    if (t && t.group === 'maps') return t;
+  }
+  return null;
 }
 
 /* Related: fill each empty a.rel-link with "<num> Title" from BY_ID, set

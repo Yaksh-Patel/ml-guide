@@ -277,7 +277,7 @@ await window.nav('explain');
 await new Promise(r => setTimeout(r, 400));
 {
   const sec = d.getElementById('sec-explain');
-  const chips = [...sec.querySelectorAll('.read-first .rf-chip')].map(a => a.getAttribute('href').slice(1));
+  const chips = [...sec.querySelectorAll('.read-first .rf-chip:not(.rf-map)')].map(a => a.getAttribute('href').slice(1));
   check('Read-first chips === prereqs, in order', chips.join() === BY_ID.explain.prereqs.join(), chips);
   const first = BY_ID.explain.prereqs[0];
   window.localStorage.setItem('ml-guide-progress-v2', JSON.stringify({ [first]: Date.now() }));
@@ -297,6 +297,13 @@ await new Promise(r => setTimeout(r, 400));
 await window.nav('rf');
 await new Promise(r => setTimeout(r, 400));
 check('a map in Related is marked .rel-map', !!d.querySelector('#sec-rf a.rel-link.rel-map[href="#rfflow"]'));
+check('a topic whose Related links a map gets a "See it as a map" chip after its prereq chips',
+      (() => { const c = [...d.querySelectorAll('#sec-rf .read-first .rf-chip')]; const m = c[c.length - 1];
+               return c.length === BY_ID.rf.prereqs.length + 1 && m?.classList.contains('rf-map') && m.getAttribute('href') === '#rfflow' && m.dataset.group === 'maps'; })());
+check('a map page gets no map chip', (await (async () => {
+  await window.nav('rfflow'); await new Promise(r => setTimeout(r, 300));
+  return !!d.querySelector('#sec-rfflow .read-first') && !d.querySelector('#sec-rfflow .rf-map');
+})()));
 check('topics with no prereqs get no Read-first row', (await (async () => {
   await window.nav('linalg'); await new Promise(r => setTimeout(r, 300));
   return !d.querySelector('#sec-linalg .read-first');
