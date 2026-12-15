@@ -1,5 +1,7 @@
 # ML Atlas
 
+v2 in progress: read `STATUS.md` first, then the current chunk in `docs/PLAN-v2.md`.
+
 Static site (no build step), GitHub Pages. 55 topic fragments in `topics/`, router in
 `assets/js/app.js`, the **only** topic manifest in `assets/js/topics.js`, the whole design system
 in `assets/style.css` (tokens at the top). README has the full architecture, invariants,
@@ -12,7 +14,8 @@ tools and traps. Read the relevant README section before touching that area.
 - Rewrite *around* diagrams, code and tables, never retype them; check with `tools/assets.py`.
 - Diagrams use the legacy hexes; style.css §8 maps them to theme tokens.
 - `.mjs` tools and their npm deps live in `/tmp/domtest`, never a `package.json` in the repo.
-- Push once per chunk. Pages cancels overlapping builds.
+- Commit each chunk locally; push 2–3 chunks together (each push runs CI + a Pages deploy).
+  Push a single chunk only if it is major or the owner wants it live.
 
 ## Verify
 ```bash

@@ -1,0 +1,146 @@
+# ML Atlas v2: structure, dedupe, page frame, home, maps
+
+Drafted 2026-12-15. Inputs: the owner's picks from the layout suggestions (1 even out the groups,
+2 move misplaced topics, 3 link the maps from their topics, 4 reading paths, 5 prerequisites on
+topic pages, 7 one frame for every page, 8 fold long derivations, 10 more maps), his asks (merge
+repeated content; a home page that is not one long scroll, with tabs in the spirit of SQL Atlas's
+plans / progress), and the five-agent content audit in [content-audit.md](content-audit.md).
+
+**Working rules**
+- One chunk per session by default; run several in a row only when he says so. Opus 5.5.
+  Read `STATUS.md` first, update it last.
+- **Push in batches**: commit each chunk locally, push 2–3 chunks together depending on the size
+  of the changes (each push runs CI and a Pages deploy). Push a single chunk only if it is major
+  or he wants to see it live. STATUS says which commits are local.
+- Parallel agents for wide content work (one cluster or group each, disjoint files); re-check
+  every claimed fix against the prose before committing.
+- Topic **ids never change**: URLs (`#xgb`), reading progress and the credit-scorecard sandbox's
+  links all use ids, so renumbering and renaming files is safe. A new topic gets a new id.
+- Every chunk ends green on the CLAUDE.md verify list plus `layout_check` (both sidebar modes).
+  `tools/assets.py` will show counts moving between topics in the dedupe chunks: a figure or
+  table that moves is fine, one that disappears must be listed as a deliberate removal in the
+  commit message. After chunk 7, move the CI baseline (`cdf20c9`) to the post-dedupe commit.
+
+---
+
+## Target structure (12 groups, 58 topics + maps)
+
+| # | Group | Topics, in order | Change |
+|---|---|---|---|
+| 1 | **Maths & Statistics** | Linear Algebra · Probability · Statistics & Inference · Calculus & Optimization | 02's t / CLT / Wilson move into 03 |
+| 2 | **Evaluation & Experimentation** | ML Paradigms · Bias-Variance · Cross-Validation · Evaluation Metrics · Confusion Matrix & ROC · Calibration · **A/B Testing & Experimentation** (new) | 10 split (explainability moves to group 6); A/B half of 48 joins here |
+| 3 | **Classical Models** | Linear & Logistic · Regularization · SVM · Naive Bayes · kNN · Dimensionality Reduction · Clustering | Regularization moves next to the model that needs it; unsupervised pair joins (12 bridges to it) |
+| 4 | **Trees & Ensembles** | Decision Trees · Random Forest · Gradient Boosting · **XGBoost, LightGBM & CatBoost** · Ensemble Methods | 25 moves here from Data & Model Engineering; 17's library cards merge into 18 |
+| 5 | **Data, Tuning & Interpretation** | Feature Engineering · Imbalanced Datasets · Hyperparameter Tuning · **Explainability** (new) | Explainability = 10's half + 16's importance + 49's method rows |
+| 6 | **Neural Network Foundations** | Perceptron & MLP · Activations · Loss Functions · Backpropagation · Weight Initialization · Optimizers · **Normalisation & Regularisation for Deep Nets** (new) | new topic from 23's neural half, 29's normalisation, part of 31 |
+| 7 | **Deep Learning Architectures** | CNNs · RNNs & LSTMs · **Attention** · Transformers · Transfer & Distillation | 34 becomes attention only |
+| 8 | **Language Models & the LLM Era** | Tokenization & Embeddings · BERT & Encoders · **LLMs: Scaling, Alignment & Use** · Vector Databases · RAG · Agentic AI · Multimodal | two groups merged; Vector DBs before RAG (its prerequisite) |
+| 9 | **Applied Domains** | Time Series · Credit Risk · GNNs · **Bipartite Graphs & Recommendation** · **Causal Inference & Uplift** | 48 keeps its causal half |
+| 10 | **Production & Governance** | Data Engineering · MLOps · ML System Design · Responsible AI | 49 joins production (it argues fairness belongs in the pipeline) |
+| 11 | **Reference** | Model Cheatsheet · TF, Keras & PyTorch · Python, SQL & DSA | 53 is interview drill, not production |
+| 12 | **Algorithm Maps** | XGBoost · Random Forest · + four new maps (chunk 11–12) | stays a group: a different format, and it grows to 6 |
+
+Group sizes go from 2–10 to 3–7. Numbers follow the new order (01–58, maps after); file names
+are renamed to match.
+
+---
+
+## Home page
+
+Today: 5,678 px at 1440 and 3,326 px on a phone; every topic appears three times (sidebar, the
+learning-path dots, the card grid).
+
+**New layout** (SQL Atlas's pattern: a short top, summary tiles, then one thing at a time):
+
+1. **Compact header** — "ML Atlas" title line, one-sentence sub, the animated network kept but
+   smaller (he likes the motion). About half today's height.
+2. **Three tiles in a row** (stack on phones):
+   - *Continue* — the next topic, its group, minutes, Start / Continue button.
+   - *Your progress* — the ring, n / 58 read, one thin bar per group.
+   - *Reading paths* — each path's name and n / m read; clicking opens the Paths tab.
+3. **Tab strip** with a sliding underline (SQL Atlas `tabstrip`), state in the URL (`#home/paths`):
+   - **Paths** (default) — four or five ordered reading paths, each a card with its topics as a
+     numbered list and a progress bar.
+   - **Map** — today's learning-path map and preview panel, unchanged.
+   - **All topics** — the card grid, with a group filter row instead of twelve stacked groups
+     (phones keep the compact rows).
+   - **Progress** — per-group completion, "stored in this browser only", Reset, and the Keys sheet.
+4. **The Atlas series** and the footer, as now.
+
+Target: no tab panel longer than about 1.5 screens at 1440; first screen shows header, tiles and
+the tab strip.
+
+**Reading paths** (draft, a `PATHS` array in `topics.js`, ids only):
+- *Interview sprint* (~20): bias-variance, CV, metrics, confusion/ROC, linear & logistic,
+  regularization, trees, RF, boosting, XGBoost, imbalanced, feature engineering, MLP, backprop,
+  attention, transformers, LLMs, RAG, A/B testing, system design.
+- *Classical ML, start to finish*: groups 2–5.
+- *Deep learning to LLMs*: groups 6–8.
+- *Statistics & experimentation*: probability, statistics, A/B testing, causal inference,
+  calibration, cross-validation.
+- *Production ML*: feature engineering, data engineering, MLOps, system design, responsible AI,
+  credit risk.
+
+**Getting home from a topic** (open decision, see the end). Since 2026-12-13 the top-bar Home
+pill is gone: home is the logo at the top of the sidebar and the `h` key; on phones Search took
+the Home slot, so home is two taps (open the drawer, tap the logo). Recommendation: keep that,
+and make the breadcrumb a real path — **ML Atlas › Group** — where "ML Atlas" links home and the
+group opens All topics filtered to it; phones get a "Home" link in the end-of-topic block.
+
+---
+
+## Topic page frame (every page)
+
+Top, after the title and description:
+- **Read first** — chips for the topic's prerequisites, generated from `topics.js` (no content).
+- **In 30 seconds** — three or four bullets: what it is, the one formula or idea, when to use it,
+  the trap.
+
+Body: the sections, de-duplicated (chunks 3–7), with long derivations folded (chunk 9).
+
+Bottom, before the existing end-of-topic block:
+- **Check yourself** — three to five questions, each answer behind a reveal. This replaces the
+  restated numbers in "Mistakes" / "In an interview" (the audit found most topics restate their
+  worked numbers three or four times).
+- **Related** — links to the canonical homes this topic points at, plus its Algorithm Map if any.
+
+---
+
+## Chunks
+
+Risk first: wrong content before structure, structure before the dedupe (it decides where things
+land), the dedupe before the frame (summaries are written on final content), then home and maps.
+
+| # | Chunk | Does | Size | Push batch |
+|---|---|---|---|---|
+| 1 | **Fix errors** | content-audit §1, E1–E16: contradictions, code bugs, wrong blurb/title, prerequisites. Run the touched code cards | M | A |
+| 2 | **Regroup and reorder** | `topics.js` to the 12 groups (labels, icons, colours, order), file renames to the new numbers, `num` fields, group colours in style.css §1, new group icons, home/README/CLAUDE counts, "topic N" references in prose, layout_check page list. No content moves yet; new topics are not created yet | M | A |
+| 3 | **Dedupe: maths, stats, evaluation** | §2 (M1–M18), 02 → 03 move, 08 / 09 rescope, **split 48** into A/B Testing (new `abtest`) and Causal Inference & Uplift, **split 10** (Calibration stays; Explainability created as a stub that chunk 4 fills) | L | B |
+| 4 | **Dedupe: classical, trees, ensembles** | §3 (C1–C17): 17's cards → 18, bagging-vs-boosting → 25, importance → Explainability, leak demo → 07, 23 classical half stays | L | B |
+| 5 | **Dedupe: neural nets and architectures** | §4 (D1–D20): 34 → Attention, 35 owns the block / position / variants / KV, **new `nnreg`** topic from 23 + 29 + 31, LR tables → 30, 26 / 29 / 53 / 55 code dedupe | L | C |
+| 6 | **Dedupe: language models** | §5 (L1–L17): 39 rewritten to its new outline, ReAct / memory / multi-agent → 42, RAG pipeline → 40, chunking, RRF, [CLS] → 38 | L | C |
+| 7 | **Dedupe: domains, production, reference** | §6 (P1–P21): 46 / 47, 52 trims, PSI / drift, feature store, 54 tables-plus-links, within-topic restating in 45 / 50 / 52 / 55. Move the assets.py CI baseline | M | C |
+| 8 | **Topic page frame** | Read-first chips (JS, from prereqs), "In 30 seconds" and "Check yourself" components (CSS + a reveal), "Related" block; then content for all 58 topics by parallel agents, one group each | L | D |
+| 9 | **Fold long derivations** | a `details.deep` "Show the derivation" component (keyboard, search still indexes it, opens when a search hit lands inside); apply to the fold candidates in content-audit §4 and any found in chunks 3–7 | M | D |
+| 10 | **Home page** | header, tiles, tab strip with URL state, Paths (`PATHS` in topics.js), Map, All topics with group filter, Progress; breadcrumb path (once decided); layout_check and smoke updated for the tabs | L | E |
+| 11 | **Maps linked + two new maps** | "See it as a flowchart" callout in Random Forest and XGBoost; new maps: *Training a neural net* (forward → loss → backprop → optimizer step, epoch loop) and *k-means* (init → assign → update → converge gate, k selection) | M | E |
+| 12 | **Two more maps** | *Transformer forward pass* (tokens → embeddings + position → N × [attention → add & norm → FFN → add & norm] → logits → sampling) and *RAG pipeline* (ingest → chunk → embed → index; query → retrieve → rerank → generate → evaluate). Small "map" links from their topics | M | F |
+| 13 | **Final pass** | Fable 5.2 critique of the new home and three topic pages, fixes, README / CLAUDE.md updated, full verify | M | F |
+
+Push batches: **A** = 1 + 2, **B** = 3 + 4, **C** = 5 + 6 + 7, **D** = 8 + 9, **E** = 10 + 11,
+**F** = 12 + 13. The owner can ask to see any chunk live sooner.
+
+---
+
+## Decisions for the owner (defaults in bold; the chunks follow the default unless told otherwise)
+
+1. **Group names** as in the table above.
+2. **Home navigation:** **keep the logo + `h`, breadcrumb becomes "ML Atlas › Group" with both
+   parts as links, and a Home link in the end-of-topic block on phones**; or bring the top-bar
+   Home button back.
+3. **Home tabs:** **Paths · Map · All topics · Progress**, Paths first.
+4. **Reading paths:** the five drafted above.
+5. **Splits:** 48 → A/B + Causal, 10 → Calibration + Explainability, new deep-net normalisation &
+   regularisation topic: **yes to all three**.
+6. **46 / 47 stay two topics** (merged they would be ~75k).
+7. **Algorithm Maps stay their own group** rather than folding into Reference.
