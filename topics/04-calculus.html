@@ -1,6 +1,6 @@
 <section class="section" id="sec-calc">
 <div class="sec-title">Calculus &amp; Optimization</div>
-<div class="sec-desc">You never compute a derivative by hand in ML — a framework does it. What you do need is the ability to read a gradient and say why training stalled, exploded, or converged to something useless. That reading is what this topic is for.</div>
+<div class="sec-desc">A framework computes every derivative for you, so the skill that matters is reading a gradient well enough to say why training stalled, exploded or converged to something useless.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>The gradient holds one slope per parameter and points uphill, so every training step is $\theta \leftarrow \theta - \alpha \nabla L$.</li>
@@ -122,7 +122,7 @@ f'(x) &= \lim_{h \to 0} \frac{f(x+h) - f(x)}{h} \\
 <div class="card-body">At a critical point the gradient is zero, so it can no longer tell you anything. The Hessian can. Each of its eigenvalues is the curvature along the matching eigenvector u: step a distance t that way and the function changes by ½λt², up if λ &gt; 0, down if λ &lt; 0.</div>
 <div class="formula math-formula">$$f(x^* + t\,u) \approx f(x^*) + \tfrac{1}{2}\,t^2\, u^{T} \nabla^2 f(x^*)\, u = f(x^*) + \tfrac{1}{2}\,\lambda\, t^2$$</div>
 <div class="card-body">So the signs of the eigenvalues decide: all positive is a minimum, all negative a maximum, mixed signs a saddle, and a zero eigenvalue leaves it open.</div>
-<details class="deep"><summary>Show the four cases, and a worked saddle</summary>
+<details class="deep"><summary>Show the four cases and a worked saddle</summary>
 <div class="deep-body"><table class="tbl">
 <tr><th>Hessian eigenvalues</th><th>The point is</th><th>Example at the origin</th><th>Eigenvalues there</th></tr>
 <tr><td>all positive</td><td><strong>local minimum</strong>: curves up in every direction</td><td>x² + y²</td><td>2, 2</td></tr>
@@ -137,7 +137,7 @@ f'(x) &= \lim_{h \to 0} \frac{f(x+h) - f(x)}{h} \\
 <div class="card cg"><div class="card-title">Convex sets, and when a local minimum is guaranteed to be global</div>
 <div class="card-body">The convexity card above is about the function. The guarantee also needs the <strong>feasible set</strong>, the region you are allowed to search, to be convex. A set is convex if the straight segment between any two of its points stays inside it; a function is convex if the chord between any two points on its graph never dips below the graph.</div>
 <div class="formula math-formula">$$x, y \in C,\ \theta \in [0,1] \;\Rightarrow\; \theta x + (1-\theta)\, y \in C \qquad\qquad f\big(\theta x + (1-\theta)\, y\big) \le \theta f(x) + (1-\theta) f(y)$$</div>
-<details class="deep"><summary>Show examples of convex sets, and Jensen's inequality</summary>
+<details class="deep"><summary>Show convex sets, Jensen's inequality</summary>
 <div class="deep-body"><table class="tbl">
 <tr><th>Convex sets</th><th>Not convex</th></tr>
 <tr><td>a half-space aᵀx ≤ b: any single linear constraint</td><td>a ring 1 ≤ ‖x‖ ≤ 2: the segment across the hole leaves it</td></tr>
@@ -150,7 +150,7 @@ f'(x) &= \lim_{h \to 0} \frac{f(x+h) - f(x)}{h} \\
 <div class="box ideal"><div class="bl">the guarantee</div>
 <p>Minimise a convex function over a convex set and <strong>every local minimum is a global minimum</strong>; the set of minimisers is itself convex, so if two points tie, the whole segment between them ties too. Make the function <strong>strictly</strong> convex and there is <em>at most one</em> minimiser. "At most" matters: eˣ is strictly convex and never attains a minimum, and unregularised logistic regression on separable data is the same story, with weights that grow forever.</p></div>
 <div class="card-body" style="margin-top:8px">You rarely prove convexity from the definition. You build the objective from pieces whose convexity is known, using operations that preserve it.</div>
-<details class="deep"><summary>Show the operations that preserve convexity</summary>
+<details class="deep"><summary>Show what operations preserve convexity</summary>
 <div class="deep-body"><table class="tbl">
 <tr><th>Operation that preserves convexity</th><th>Where it does the work in ML</th></tr>
 <tr><td>non-negative weighted sum</td><td>a loss summed over examples, plus λ times a penalty</td></tr>
@@ -160,7 +160,7 @@ f'(x) &= \lim_{h \to 0} \frac{f(x+h) - f(x)}{h} \\
 <tr><td>intersection (for sets)</td><td>several constraints imposed at once</td></tr>
 </table>
 <div class="card-body">Products, ratios and minimums do not preserve it, and neither does stacking two layers with a nonlinearity between them, because the output then depends on products of weights.</div></div></details>
-<div class="card-body">Applied to the models in the list above:</div>
+<div class="card-body">Which of the usual objectives are convex:</div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>Objective</th><th>Convex in the weights?</th><th>Why, and what follows</th></tr>
 <tr><td><strong>Least squares</strong></td><td>yes; strictly only if X has full column rank</td><td>affine map, then a square. With perfectly collinear features many weight vectors tie</td></tr>
@@ -171,15 +171,14 @@ f'(x) &= \lim_{h \to 0} \frac{f(x+h) - f(x)}{h} \\
 <tr><td><strong>Neural network</strong></td><td>no</td><td>swapping hidden units gives the same loss at two different weight vectors, and the midpoint between them is worse (worked below)</td></tr>
 <tr><td><strong>k-means</strong></td><td>no</td><td>cluster assignments are discrete; different seeds land in different local optima, hence <code>n_init</code> and k-means++</td></tr>
 </table>
-<details class="deep"><summary>Show why no network's loss is convex</summary>
-<div class="deep-body"><div class="box mem"><div class="bl">worked — why no network's loss is convex</div>
-<p>Fit y = |x| on x ∈ {−2, −1, 1, 2} with two ReLU units, f(x) = v₁·ReLU(a₁x) + v₂·ReLU(a₂x). The weights (a₁, a₂, v₁, v₂) = (1, −1, 1, 1) fit exactly: MSE 0. Swap the two units, (−1, 1, 1, 1): also MSE 0. The midpoint (0, 0, 1, 1) predicts 0 everywhere, <strong>MSE 2.5</strong>. Convexity would require the midpoint's loss to be at most the average of 0 and 0. Every network with interchangeable hidden units has this symmetry, so no amount of data makes its loss convex.</p></div></div></details></div>
+<div class="box mem"><div class="bl">worked — why no network's loss is convex</div>
+<p>Fit y = |x| on x ∈ {−2, −1, 1, 2} with two ReLU units, f(x) = v₁·ReLU(a₁x) + v₂·ReLU(a₂x). The weights (a₁, a₂, v₁, v₂) = (1, −1, 1, 1) fit exactly: MSE 0. Swap the two units, (−1, 1, 1, 1): also MSE 0. The midpoint (0, 0, 1, 1) predicts 0 everywhere, <strong>MSE 2.5</strong>. Convexity would require the midpoint's loss to be at most the average of 0 and 0. Every network with interchangeable hidden units has this symmetry, so no amount of data makes its loss convex.</p></div></div>
 
 <div class="card cb"><div class="card-title">Lagrange multipliers: optimising along a constraint</div>
 <div class="card-body">Many ML problems read "minimise this, but only over points that satisfy that": a unit-length direction, a weight budget, probabilities that sum to one. Setting ∇f = 0 no longer works, because the unconstrained minimum is usually not on the constraint.</div>
 <div class="card-body" style="margin-top:8px"><strong>The geometry.</strong> Walk along the constraint surface g(x) = c. As long as ∇f has any component along the surface, you can slide that way and lower f. You stop when it has none: when ∇f is perpendicular to the surface, which means parallel to ∇g. In contour terms, the lowest contour of f you can reach just <strong>touches</strong> the constraint, tangent to it. The Lagrangian packages that condition, plus the constraint itself, as one stationary point:</div>
 <div class="formula math-formula">$$\mathcal{L}(x,\lambda) = f(x) - \lambda\,\big(g(x) - c\big) \qquad \nabla_x \mathcal{L} = 0 \;\Leftrightarrow\; \nabla f = \lambda\, \nabla g \qquad \frac{\partial \mathcal{L}}{\partial \lambda} = 0 \;\Leftrightarrow\; g(x) = c$$</div>
-<details class="deep"><summary>Show the worked example, and what λ means</summary>
+<details class="deep"><summary>Show a worked example and what λ means</summary>
 <div class="deep-body"><div class="box mem"><div class="bl">worked — minimise x² + 2y² subject to x + y = 3</div>
 <p>∇f = (2x, 4y) and ∇g = (1, 1). Parallel means 2x = λ and 4y = λ, so x = λ/2 and y = λ/4. The constraint gives 3λ/4 = 3, so <strong>λ = 4, (x, y) = (2, 1), f = 6</strong>. Numerical check: substitute y = 3 − x and scan x on a fine grid; the minimum sits at x = 2.000 with f = 6.000.</p>
 <p style="margin-top:8px"><strong>What λ means.</strong> Relax the constraint to x + y = 3.01 and the best f rises from 6 to 6.0401: a slope of 4.007, which is λ. The multiplier is the price of the constraint, the change in the optimum per unit of slack (exactly, f* = 2c²/3, whose derivative at c = 3 is 4). A multiplier near zero says the constraint is barely costing you anything.</p></div></div></details>
@@ -221,14 +220,13 @@ h_i(x) &\le 0 && \text{primal feasibility} \\
 \mu_i\, h_i(x) &= 0 && \text{complementary slackness}
 \end{aligned}$$</div>
 <div class="card-body" style="margin-top:8px"><strong>Complementary slackness is the one that earns its keep.</strong> For every constraint, either it is active (h = 0, the solution is pressed against it, and μ can be positive) or it is slack (h &lt; 0, the constraint is irrelevant, and its multiplier is exactly zero). Never both slack and priced. That single line is where SVM support vectors come from.</div>
-<details class="deep"><summary>Show the worked example: active or slack</summary>
-<div class="deep-body"><div class="box mem"><div class="bl">worked — the same problem, as an inequality</div>
-<p>Minimise x² + 2y² subject to x + y ≥ 3, written h = 3 − x − y ≤ 0. The unconstrained minimum (0, 0) is infeasible, so the constraint must be active: the answer is again (2, 1) with <strong>μ = 4 &gt; 0</strong>. Loosen it to x + y ≥ −1 and (0, 0) is feasible; the constraint is slack, <strong>μ = 0</strong>, and the answer is (0, 0) with f = 0. Complementary slackness is what chooses between the two cases.</p></div></div></details>
 <div class="card-body" style="margin-top:8px"><strong>The dual problem.</strong> Minimise the Lagrangian over x for a fixed μ and you get the dual function q(μ). For any μ ≥ 0 it is a lower bound on the true optimum p*, convex problem or not (<strong>weak duality</strong>). The dual problem asks for the best such bound:</div>
 <div class="formula math-formula">$$q(\mu) = \min_x \Big( f(x) + \textstyle\sum_i \mu_i h_i(x) \Big) \le p^* \quad \text{for every } \mu \ge 0 \qquad\qquad d^* = \max_{\mu \ge 0}\, q(\mu) \le p^*$$</div>
 <div class="card-body" style="margin-top:8px">When the problem is convex and <strong>Slater's condition</strong> holds (some point satisfies every inequality strictly), the bound is tight: d* = p*, <strong>strong duality</strong>. Then you can solve whichever side is easier and read the other off the KKT conditions.</div>
-<details class="deep"><summary>Show the dual of the worked example</summary>
-<div class="deep-body"><div class="box mem"><div class="bl">worked — the dual of the example</div>
+<details class="deep"><summary>Show the worked example and its dual</summary>
+<div class="deep-body"><div class="box mem"><div class="bl">worked — the same problem, as an inequality</div>
+<p>Minimise x² + 2y² subject to x + y ≥ 3, written h = 3 − x − y ≤ 0. The unconstrained minimum (0, 0) is infeasible, so the constraint must be active: the answer is again (2, 1) with <strong>μ = 4 &gt; 0</strong>. Loosen it to x + y ≥ −1 and (0, 0) is feasible; the constraint is slack, <strong>μ = 0</strong>, and the answer is (0, 0) with f = 0. Complementary slackness is what chooses between the two cases.</p></div>
+<div class="box mem" style="margin-top:10px"><div class="bl">worked — the dual of the example</div>
 <p>L = x² + 2y² + μ(3 − x − y). Minimising over x and y gives x = μ/2, y = μ/4, so q(μ) = 3μ − 3μ²/8. Any μ gives a bound: q(2) = 4.5 ≤ 6. Maximising, q′(μ) = 3 − 3μ/4 = 0 at μ = 4, and <strong>q(4) = 6 = p*</strong>. The gap is zero, as Slater promises: the problem is convex and (5, 5) is strictly feasible. The dual's maximiser is the multiplier from the primal.</p></div></div></details>
 <div class="card-body" style="margin-top:8px">Why bother with the dual at all? Because sometimes it is the simpler problem, with fewer variables or a structure the primal hides. Where that pays off in ML:</div>
 <table class="tbl" style="margin-top:10px">
@@ -342,10 +340,8 @@ print(f&quot;constrained optimum ({px:.1f}, {py:.1f}), multiplier {mult:.1f}, f 
 <aside class="related" aria-labelledby="rel-calc"><div class="rel-h" id="rel-calc">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#backprop"></a><span class="rel-why">the chain rule run over a real computation graph, gradient-norm diagnostics and clipping</span></li>
-<li><a class="rel-link" href="#activations"></a><span class="rel-why">sigmoid's 0.25 ceiling compounded over many layers, worked through</span></li>
 <li><a class="rel-link" href="#optim"></a><span class="rel-why">learning rates, schedules, and how loosely Adam resembles a diagonal Newton step</span></li>
 <li><a class="rel-link" href="#svm"></a><span class="rel-why">the dual derived in full: kernels and support vectors from the KKT conditions</span></li>
 <li><a class="rel-link" href="#reg"></a><span class="rel-why">ridge and lasso as constraint budgets with a multiplier λ</span></li>
-<li><a class="rel-link" href="#dimred"></a><span class="rel-why">PCA as a Lagrange problem whose answer is the top eigenvector</span></li>
 </ul></aside>
 </section>

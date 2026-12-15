@@ -1,10 +1,10 @@
 <section class="section" id="sec-transformers">
 <div class="sec-title">Transformers</div>
-<div class="sec-desc">Attention explains why the architecture works. This topic is about what it costs to build and serve one — because every design choice that distinguishes a 2017 transformer from a 2024 one is a response to an arithmetic problem: attention is quadratic in sequence length, the KV cache can exceed the model itself, and the naive implementation is bound by memory bandwidth rather than compute.</div>
+<div class="sec-desc">Every change from the 2017 transformer to today's answers an arithmetic problem, from attention that grows with the square of sequence length to a KV cache bigger than the model.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>A stack of identical pre-norm blocks: multi-head attention, then a d → 4d → d feed-forward network, each inside a residual connection.</li>
-<li>Each layer holds 12d² parameters, two thirds of them in the feed-forward network. Attention scores grow with T²; the KV cache with context times batch.</li>
+<li>Each layer holds 12d² parameters, two thirds of them in the feed-forward network. Attention scores grow with T² and, computed naively, wait on memory bandwidth, not compute; the KV cache grows with context times batch.</li>
 <li>Decoder-only for generation, encoder-only for understanding and embeddings, encoder-decoder when input and output differ, as in translation.</li>
 <li>The trap: judging cost by parameter count. At batch 32 and 4K context a 7B model's KV cache is nearly five times its weights.</li>
 </ul></div>
@@ -237,10 +237,7 @@ print(f&quot;attn {attn_p/1e6:.2f}M   mlp {mlp_p/1e6:.2f}M   ratio {mlp_p/attn_p
 <aside class="related" aria-labelledby="rel-transformers"><div class="rel-h" id="rel-transformers">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#transformerflow"></a><span class="rel-why">the whole forward pass on one zoomable map, with a worked number at every step</span></li>
-<li><a class="rel-link" href="#attention"></a><span class="rel-why">the operation inside the block: queries, keys, values and the √dₖ divisor</span></li>
 <li><a class="rel-link" href="#nnreg"></a><span class="rel-why">what LayerNorm does, and why sequence models normalise per token</span></li>
 <li><a class="rel-link" href="#activations"></a><span class="rel-why">the gated SwiGLU activation in modern feed-forward layers</span></li>
-<li><a class="rel-link" href="#rnn"></a><span class="rel-why">the fixed-size recurrent state that still wins where the KV cache cannot fit</span></li>
-<li><a class="rel-link" href="#llm"></a><span class="rel-why">working with long context windows that are not used uniformly</span></li>
-</ul></aside>
+<li><a class="rel-link" href="#rnn"></a><span class="rel-why">the fixed-size recurrent state that still wins where the KV cache cannot fit</span></li></ul></aside>
 </section>

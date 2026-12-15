@@ -1,9 +1,9 @@
 <section class="section" id="sec-nnreg">
 <div class="sec-title">Normalization &amp; Regularization for Deep Nets</div>
-<div class="sec-desc">The layers and training tricks that make a deep network both trainable and general: normalisation (BatchNorm, LayerNorm, RMSNorm), dropout, weight decay done properly with AdamW, and label smoothing. Each is a line of code, and each has one detail that decides whether it helps or silently does nothing — which slice a norm takes its statistics from, the 1/(1−p) in dropout, where the decay sits relative to Adam's denominator. The classical penalties these build on (L1, L2, early stopping) are in <a href="#reg">Regularization</a>.</div>
+<div class="sec-desc">Normalisation, dropout and weight decay are each one line of code, and each has one detail that decides whether it helps or silently does nothing.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
-<li>The tricks that make a deep net trainable and general: normalisation layers, dropout, decoupled weight decay and label smoothing.</li>
+<li>The tricks that make a deep net trainable and general: normalisation layers, dropout, decoupled weight decay and label smoothing. Inverted dropout scales survivors by 1/(1−p).</li>
 <li>Every norm computes $(x-\mu)/\sigma$, then a learned γ and β. BatchNorm takes μ and σ across the batch, LayerNorm across one sample's features.</li>
 <li>LayerNorm or RMSNorm in transformers, BatchNorm in convnets at batch 16 and up, and AdamW with biases and norm gains excluded from decay.</li>
 <li>The trap: L2 in the loss under Adam is not weight decay. The adaptive denominator divides it, so the loudest parameters barely decay.</li>
@@ -253,10 +253,7 @@ for gap in (2.0, 4.51, 8.0, 16.0):
 <aside class="related" aria-labelledby="rel-nnreg"><div class="rel-h" id="rel-nnreg">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#reg"></a><span class="rel-why">the classical penalties these build on: L1, L2 and early stopping</span></li>
-<li><a class="rel-link" href="#optim"></a><span class="rel-why">Adam's adaptive denominator, which is what makes L2 and weight decay differ</span></li>
 <li><a class="rel-link" href="#transformers"></a><span class="rel-why">where the norm sits inside a block: pre-norm against the 2017 post-norm</span></li>
 <li><a class="rel-link" href="#frameworks"></a><span class="rel-why">every train/eval switch and the other silent PyTorch bugs</span></li>
-<li><a class="rel-link" href="#calibration"></a><span class="rel-why">measuring the overconfidence that label smoothing reduces</span></li>
-<li><a class="rel-link" href="#weightinit"></a><span class="rel-why">the cases where initialisation still matters despite normalisation</span></li>
-</ul></aside>
+<li><a class="rel-link" href="#calibration"></a><span class="rel-why">measuring the overconfidence that label smoothing reduces</span></li></ul></aside>
 </section>

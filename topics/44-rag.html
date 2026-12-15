@@ -1,6 +1,6 @@
 <section class="section" id="sec-rag">
 <div class="sec-title">RAG &amp; Retrieval</div>
-<div class="sec-desc">A language model cannot tell you what it does not know, and it cannot tell you that it does not know. RAG addresses both by putting the answer in the context window rather than hoping it is in the weights — which turns a knowledge problem into a <em>retrieval</em> problem. That is a real improvement, and it relocates the failure: almost every disappointing RAG system is retrieving the wrong chunks, and the model is faithfully summarising them.</div>
+<div class="sec-desc">A language model cannot tell you what it does not know, so RAG puts the answer in the prompt and moves the usual failure from the model to retrieval.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Retrieval-augmented generation puts the relevant passages in the prompt, so facts come from an index you can update and cite rather than from the weights.</li>
@@ -370,8 +370,6 @@ print(&quot;fused &quot;, rrf([dense_rank, sparse_rank]))
 <li><a class="rel-link" href="#ragflow"></a><span class="rel-why">the whole pipeline on one zoomable map, with a worked number at each step</span></li>
 <li><a class="rel-link" href="#vectordb"></a><span class="rel-why">index choice, memory and filtered search under the retriever</span></li>
 <li><a class="rel-link" href="#bert"></a><span class="rel-why">why a bi-encoder retrieves and a cross-encoder reranks</span></li>
-<li><a class="rel-link" href="#llm"></a><span class="rel-why">lost in the middle, and why a bigger context is not better recall</span></li>
-<li><a class="rel-link" href="#agents"></a><span class="rel-why">retrieval as a tool inside a multi-step agent loop</span></li>
 <li><a class="rel-link" href="#transfer"></a><span class="rel-why">LoRA, for the style half of RAG plus fine-tuning</span></li>
 </ul></aside>
 </section>

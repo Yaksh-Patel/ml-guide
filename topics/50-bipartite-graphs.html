@@ -1,10 +1,10 @@
 <section class="section" id="sec-bipartite">
 <div class="sec-title">Bipartite Graphs &amp; Recommendation</div>
-<div class="sec-desc">A recommender starts from a bipartite graph: users on one side, items on the other, an edge wherever someone clicked, bought or rated. Two kinds of thing with edges only between the kinds sounds like a triviality about graph colouring, and it is the reason recommendation has the algorithms it has. With no user–user edges, "similar users" is not something you can look up; it has to be <em>inferred through the items they share</em>, which is a two-hop walk, which is collaborative filtering. This topic is the home of that idea and what grew from it — the rating matrix and why it is over 98% empty, matrix factorisation, collaborative filtering, the propagation models that generalise both, and cold start — plus the other thing bipartiteness buys: matching and assignment that are exactly solvable here while the general-graph versions need far heavier machinery.</div>
+<div class="sec-desc">With no user–user edges, similar users can only be found through the items they share, and that one bipartite constraint is why recommendation has the algorithms it has.</div>
 
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
-<li>A graph with two node sets and edges only between them: in recommendation, users and items, with an edge wherever someone interacted.</li>
+<li>A graph with two node sets and edges only between them: in recommendation, users and items, with an edge wherever someone interacted. Matching and assignment on it are solved exactly (Hall, König).</li>
 <li>Similar users are found only through shared items: $A^2$ splits into $RR^T$ and $R^TR$, so user- and item-based CF are one operator.</li>
 <li>Rating matrices are over 98% empty, so fit matrix factorisation on observed entries only, with ALS or SGD, and evaluate a ranking rather than RMSE.</li>
 <li>The trap: calling it SVD, or trusting degree normalisation to remove popularity bias. Cold start is a degree-zero node with nothing to propagate.</li>
@@ -283,7 +283,6 @@ print(f&quot;norm v4/v3 = {norm[0, v4] / norm[0, v3]:.3f}&quot;)   # 1.768
 <ul class="rel-list">
 <li><a class="rel-link" href="#gnns"></a><span class="rel-why">LightGCN and PinSage, the propagation models built on this graph</span></li>
 <li><a class="rel-link" href="#systemdesign"></a><span class="rel-why">candidate generation, ranking, position bias and latency in a real recommender</span></li>
-<li><a class="rel-link" href="#linalg"></a><span class="rel-why">SVD proper, the complete-matrix decomposition that matrix factorisation is misnamed after</span></li>
 <li><a class="rel-link" href="#metrics"></a><span class="rel-why">recall@k and NDCG@k, the ranking metrics a recommender ships on</span></li>
 <li><a class="rel-link" href="#coding"></a><span class="rel-why">BFS and the other graph patterns behind the 2-colouring test</span></li>
 </ul></aside>

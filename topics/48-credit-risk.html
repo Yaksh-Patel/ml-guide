@@ -1,6 +1,6 @@
 <section class="section" id="sec-creditrisk">
 <div class="sec-title">Credit Risk &amp; Scorecards</div>
-<div class="sec-desc">The one domain in this atlas where interpretability is a legal requirement rather than a preference, the probability must be honest because it gets multiplied by money, and the training data is systematically biased by the decisions your previous model made. Those three constraints — not the algorithms — are what make credit modelling its own discipline.</div>
+<div class="sec-desc">In credit, the law demands an explanation, every probability is multiplied by money, and your training data only contains the people your last model approved.</div>
 
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
@@ -232,8 +232,6 @@ print(&quot;psi shifted  &quot;, round(psi(df.score, df.score + 40), 4))
 <ul class="rel-list">
 <li><a class="rel-link" href="#calibration"></a><span class="rel-why">turning a well-ranked score into a PD you can multiply by exposure</span></li>
 <li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">why resampling and class weights shift the base rate</span></li>
-<li><a class="rel-link" href="#xgb"></a><span class="rel-why">how monotone constraints keep a GBM defensible to a regulator</span></li>
-<li><a class="rel-link" href="#mlops"></a><span class="rel-why">the drift taxonomy behind PSI, and label delay as a lagging indicator</span></li>
 <li><a class="rel-link" href="#pipelines"></a><span class="rel-why">the as-of join that separates observation point from performance window</span></li>
 <li><a class="rel-link" href="#responsibleai"></a><span class="rel-why">proxies such as postcode, and disparate impact on protected groups</span></li>
 </ul></aside>

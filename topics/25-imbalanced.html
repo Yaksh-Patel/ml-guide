@@ -1,6 +1,6 @@
 <section class="section" id="sec-imbalanced">
 <div class="sec-title">Handling Imbalanced Datasets</div>
-<div class="sec-desc">At 0.1% fraud, predicting "no" for everything scores 99.9% accuracy. The instinct is that the data is broken and needs rebalancing. Usually it is not: <strong>the metric is wrong and the threshold is wrong</strong>, and both are free to fix. Resampling changes the base rate your model believes in, so it belongs last — after you have decided what you are measuring and where you are cutting.</div>
+<div class="sec-desc">At 0.1% fraud, predicting "no" for everything scores 99.9% accuracy, and the fix is usually a free change of metric and threshold, not rebalanced data.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>A model trained on rare positives is usually reporting honest low probabilities. What breaks is the metric (accuracy) and the cut (0.5).</li>
@@ -197,7 +197,6 @@ print(&quot;positive rate&quot;, yte.mean().round(3))</code></pre></div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#calibration"></a><span class="rel-why">recalibrating reweighted or resampled scores back onto the true prevalence</span></li>
 <li><a class="rel-link" href="#confusion"></a><span class="rel-why">the confusion matrix that shows why ROC-AUC flatters a rare class</span></li>
-<li><a class="rel-link" href="#metrics"></a><span class="rel-why">PR-AUC, F-beta and MCC, and what every classification metric is blind to</span></li>
 <li><a class="rel-link" href="#crossval"></a><span class="rel-why">stratified splitters, so no fold ends up with zero positives</span></li>
 <li><a class="rel-link" href="#loss"></a><span class="rel-why">focal loss next to the other losses, and what each one optimises</span></li>
 </ul></aside>

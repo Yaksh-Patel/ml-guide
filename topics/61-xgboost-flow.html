@@ -1,9 +1,10 @@
 <section class="section" id="sec-xgbflow">
 <div class="sec-title">XGBoost, Step by Step</div>
-<div class="sec-desc">One XGBoost binary classifier, from raw rows to a 0/1 prediction, as a single flowchart. Two loops do the work: an outer loop that adds one tree at a time and refreshes every row's gradient after each, and an inner loop that grows each tree greedily, one node at a time. The derivations behind the formulas are in <a href="#xgb">XGBoost — Deep Dive</a> and <a href="#boosting">Gradient Boosting</a>.</div>
+<div class="sec-desc">XGBoost is sequential because each new tree is grown on gradients that every earlier tree has already changed, and you can check each number on this map by hand.</div>
 
 <div class="card cb"><div class="card-title">How to read this map</div>
-<div class="card-body">Read top to bottom. The <strong>amber</strong> box is the outer boosting loop: it runs once per tree, and its loop-back arrow on the left is the feedback that makes boosting sequential (new probabilities, so new gradients and Hessians). The <strong>blue</strong> box nested inside it is the inner loop that builds one tree; its loop-back on the right returns to the next open node. Hexagons are decisions. The small grey footnotes are worked numbers you can check by hand: they follow one example through the whole map, with λ = 1, γ = 0 and η = 0.3. The green band at the bottom is prediction on a new row, after training has finished.</div></div>
+<div class="card-body">Read top to bottom. Use the zoom controls, or Fit, to see the whole chart.</div>
+<details class="deep"><summary>Show how to read this map</summary><div class="deep-body"><div class="card-body">The <strong>amber</strong> box is the outer boosting loop: it runs once per tree, and its loop-back arrow on the left is the feedback that makes boosting sequential (new probabilities, so new gradients and Hessians). The <strong>blue</strong> box nested inside it is the inner loop that builds one tree; its loop-back on the right returns to the next open node. Hexagons are decisions. The small grey footnotes are worked numbers you can check by hand: they follow one example through the whole map, with λ = 1, γ = 0 and η = 0.3. The green band at the bottom is prediction on a new row, after training has finished.</div></div></details></div>
 
 <div class="card ca"><div class="card-title">The map</div>
 <div class="flow" aria-label="Flowchart: XGBoost binary classifier, training loop and prediction">

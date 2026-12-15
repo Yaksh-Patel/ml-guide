@@ -1,6 +1,6 @@
 <section class="section" id="sec-hyperparam">
 <div class="sec-title">Hyperparameter Tuning</div>
-<div class="sec-desc">The cheapest way to make a model better, and the easiest place to fool yourself. Every score you <em>select on</em> becomes optimistic, so the important discipline is not which search algorithm you pick — it is knowing which data you are allowed to look at, and whether the difference you just chased is bigger than your own measurement noise.</div>
+<div class="sec-desc">Tuning is the cheapest way to improve a model and the easiest place to fool yourself, because every score you <em>select on</em> becomes optimistic.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Choosing the settings fitting cannot learn (learning rate, λ, depth, C) by scoring candidates on validation folds, never on the test set.</li>
@@ -249,9 +249,7 @@ print(f&quot;nested honest estimate {outer.mean():.4f} +/- {outer.std():.4f}&quo
 <ul class="rel-list">
 <li><a class="rel-link" href="#crossval"></a><span class="rel-why">why the selected score is biased, and how nested CV removes the bias</span></li>
 <li><a class="rel-link" href="#boosting"></a><span class="rel-why">the full tuning order and ranges for gradient boosting</span></li>
-<li><a class="rel-link" href="#rf"></a><span class="rel-why">why max_features is the forest's one knob and depth is left alone</span></li>
 <li><a class="rel-link" href="#optim"></a><span class="rel-why">the learning rate, the hyperparameter that matters most in a network</span></li>
 <li><a class="rel-link" href="#svm"></a><span class="rel-why">C and γ, the coupled pair that must be tuned together</span></li>
-<li><a class="rel-link" href="#reg"></a><span class="rel-why">what λ trades off, and why it is searched on a log scale</span></li>
 </ul></aside>
 </section>

@@ -1,6 +1,6 @@
 <section class="section" id="sec-crossval">
 <div class="sec-title">Cross-Validation</div>
-<div class="sec-desc">Every model-selection decision you make consumes a little of your test set's credibility. Cross-validation is how you make those decisions without spending the one honest estimate you have left — and how you find out that your excellent score was leakage, before someone else does.</div>
+<div class="sec-desc">Every model-selection decision quietly spends some of your test set's credibility, and cross-validation is how you decide without spending the one honest estimate you have left.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Train on k−1 folds, score the one left out, rotate. Report the mean and the fold standard deviation: the spread says how far to trust the mean.</li>
@@ -284,8 +284,6 @@ print(&quot;temporal  &quot;, cross_val_score(pipe, X, y, cv=TimeSeriesSplit(5))
 <ul class="rel-list">
 <li><a class="rel-link" href="#featureeng"></a><span class="rel-why">target encoding, the worst single-column leak, and its out-of-fold fix</span></li>
 <li><a class="rel-link" href="#hyperparam"></a><span class="rel-why">how far best-of-n overstates, for 10, 100 and 1,000 trials</span></li>
-<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">why SMOTE must sit inside the CV fold</span></li>
-<li><a class="rel-link" href="#boosting"></a><span class="rel-why">the optimistic validation score that early stopping leaves behind</span></li>
-<li><a class="rel-link" href="#timeseries"></a><span class="rel-why">forward-chaining validation for time-ordered data, and the rolling-window leak</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">why SMOTE must sit inside the CV fold</span></li><li><a class="rel-link" href="#timeseries"></a><span class="rel-why">forward-chaining validation for time-ordered data, and the rolling-window leak</span></li>
 </ul></aside>
 </section>

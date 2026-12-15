@@ -1,6 +1,6 @@
 <section class="section" id="sec-explain">
 <div class="sec-title">Explainability</div>
-<div class="sec-desc">Two questions that sound alike: which features does the model lean on overall (global), and why did it score this one row the way it did (local). This topic covers the three kinds of feature importance and the trap in each, SHAP and its additivity guarantee, LIME, partial dependence and ICE curves, and the thing none of them can tell you: what causes the outcome.</div>
+<div class="sec-desc">Attribution methods tell you what a model leans on, overall or for one row, and none of them can tell you what causes the outcome.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Two different questions: which features the model leans on overall (global), and why it scored one particular row the way it did (local).</li>
@@ -221,7 +221,6 @@ print(f&quot;base {base:.3f} + sum(phi) {phi[0].sum():.3f} = {base + phi[0].sum(
 <aside class="related" aria-labelledby="rel-explain"><div class="rel-h" id="rel-explain">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#dtree"></a><span class="rel-why">counting split thresholds, and why a unique id can isolate any row</span></li>
-<li><a class="rel-link" href="#rf"></a><span class="rel-why">where impurity importance comes from, and the forest code that ranks by permutation instead</span></li>
 <li><a class="rel-link" href="#responsibleai"></a><span class="rel-why">why a clear explanation is not fairness, and counterfactuals as recourse</span></li>
 <li><a class="rel-link" href="#causal"></a><span class="rel-why">the question attributions cannot answer: what happens if you change a feature</span></li>
 <li><a class="rel-link" href="#featureeng"></a><span class="rel-why">leaks, which a clean SHAP plot will explain beautifully</span></li>

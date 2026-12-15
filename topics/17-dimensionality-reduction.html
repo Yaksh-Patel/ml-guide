@@ -1,6 +1,6 @@
 <section class="section" id="sec-dimred">
 <div class="sec-title">Dimensionality Reduction</div>
-<div class="sec-desc">Two unrelated jobs share this chapter: <strong>compressing features</strong> so a model trains on less noise, and <strong>projecting to two dimensions</strong> so a human can look at the data. PCA does the first and can do the second; t-SNE does only the second and is routinely misused for the first. Keeping the two apart is most of what there is to get right here — a t-SNE plot is a picture, not a feature space.</div>
+<div class="sec-desc">Compressing features for a model and drawing a picture for a human are different jobs, and most mistakes here come from treating a t-SNE plot as both.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Two different jobs: compress features so a model sees less noise (PCA), or project to two dimensions so a human can look (t-SNE, UMAP).</li>
@@ -205,7 +205,6 @@ print(&quot;tsne output&quot;, emb.shape, &quot;| has transform():&quot;, hasatt
 
 <aside class="related" aria-labelledby="rel-dimred"><div class="rel-h" id="rel-dimred">Related</div>
 <ul class="rel-list">
-<li><a class="rel-link" href="#linalg"></a><span class="rel-why">eigenvectors, the SVD, and why forming XᵀX squares the condition number</span></li>
 <li><a class="rel-link" href="#knn"></a><span class="rel-why">the curse of dimensionality that reducing first attacks</span></li>
 <li><a class="rel-link" href="#clustering"></a><span class="rel-why">the step that usually follows PCA to 50 and UMAP to 2</span></li>
 <li><a class="rel-link" href="#crossval"></a><span class="rel-why">why PCA, like a scaler, must be fitted inside each fold</span></li>

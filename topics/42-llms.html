@@ -1,6 +1,6 @@
 <section class="section" id="sec-llm">
 <div class="sec-title">LLMs: Scaling, Alignment &amp; Use</div>
-<div class="sec-desc">How a next-token predictor becomes a usable assistant, and how to use one well: what scaling laws say about model size against training data, how RLHF, DPO and ORPO change what the model optimises for, how temperature and top-p shape every output, and how prompting, long contexts, hallucination and evaluation behave in practice. Retrieval and agents build on this in their own topics.</div>
+<div class="sec-desc">Pretraining yields a next-token predictor, and the gap between that and a usable assistant is filled by preference training, sampling settings and evaluation, each with its own quiet failure.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>A decoder-only Transformer pretrained on next-token prediction, then made into an assistant by supervised fine-tuning and preference training (RLHF, DPO or ORPO).</li>
@@ -379,7 +379,5 @@ for beta in (0.1, 0.5):
 <li><a class="rel-link" href="#transformers"></a><span class="rel-why">how RoPE, grouped-query attention, RMSNorm and SwiGLU work</span></li>
 <li><a class="rel-link" href="#rag"></a><span class="rel-why">choosing what goes into the context, and retrieve versus fine-tune</span></li>
 <li><a class="rel-link" href="#agents"></a><span class="rel-why">ReAct, tool calls and managing an agent's growing history</span></li>
-<li><a class="rel-link" href="#mlops"></a><span class="rel-why">serving cost: KV cache, quantisation and batching</span></li>
-<li><a class="rel-link" href="#transfer"></a><span class="rel-why">LoRA fine-tuning and distilling a large model into an SLM</span></li>
 </ul></aside>
 </section>

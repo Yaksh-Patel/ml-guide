@@ -1,6 +1,6 @@
 <section class="section" id="sec-gnns">
 <div class="sec-title">Graph Neural Networks</div>
-<div class="sec-desc">Every model up to this point assumed your rows were independent. A social network, a molecule, a payments graph and a user–item log all break that assumption in the same way: most of what you want to know about a node is written in its neighbours, not in its own feature vector. A GNN is the machinery for reading that — each node repeatedly rewrites its own representation from its neighbours', so structure stops being metadata and becomes a feature. Without it you are hand-engineering degree counts and triangle counts, and throwing away everything about <em>who</em> those neighbours are.</div>
+<div class="sec-desc">Every earlier model assumed rows are independent, but in a social network, a molecule or a payments graph most of what you know about a node sits in its neighbours.</div>
 
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
@@ -72,7 +72,7 @@
 <div class="card-body" style="margin-top:8px">Two design decisions are hiding in that first line, and both have a reason worth knowing.</div>
 <div class="card-body" style="margin-top:8px"><strong>The self-loop.</strong> Without $+I$, a node's new state is built purely from its neighbours and its own features are discarded at every layer. Two layers in, a node's embedding would say nothing about the node. $\tilde{A} = A + I$ puts the node in its own neighbourhood so UPDATE and AGGREGATE fuse into one multiply.</div>
 <div class="card-body" style="margin-top:8px"><strong>The symmetric normalisation.</strong> The coefficient on the edge $v \leftarrow u$ works out to $1/\sqrt{\tilde{d}_v \tilde{d}_u}$ — it is scaled down by <em>both</em> endpoints' degrees.</div>
-<details class="deep"><summary>Show the worked example: a hub against an ordinary peer</summary>
+<details class="deep"><summary>Show a hub's weight against a peer's</summary>
 <div class="deep-body"><div class="card-body">Put numbers through it. Take a node $v$ with 3 neighbours ($\tilde{d}_v = 4$): two ordinary nodes of degree 3, and one hub of degree 999.</div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>Message from</th><th>Symmetric $1/\sqrt{\tilde{d}_v\tilde{d}_u}$</th><th>Row-normalised (mean) $1/\tilde{d}_v$</th></tr>
@@ -467,7 +467,5 @@ for layer in range(1, 9):
 <li><a class="rel-link" href="#bipartite"></a><span class="rel-why">matrix factorisation as a zero-layer GNN, plus cold start and matching</span></li>
 <li><a class="rel-link" href="#attention"></a><span class="rel-why">the attention GAT restricts to a graph's edges</span></li>
 <li><a class="rel-link" href="#xgb"></a><span class="rel-why">boosting on hand-built neighbourhood aggregates, the baseline a GNN must beat</span></li>
-<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">weighted and focal losses for rare node labels such as fraud</span></li>
-<li><a class="rel-link" href="#linalg"></a><span class="rel-why">the adjacency and degree matrices behind the propagation step</span></li>
-</ul></aside>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">weighted and focal losses for rare node labels such as fraud</span></li></ul></aside>
 </section>

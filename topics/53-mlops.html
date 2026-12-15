@@ -1,6 +1,6 @@
 <section class="section" id="sec-mlops">
 <div class="sec-title">MLOps &amp; Deployment</div>
-<div class="sec-desc">A model becomes a service when four things exist: a <strong>pinned artifact</strong> you can identify and rebuild, a <strong>contract at the edge</strong> that rejects bad input loudly, a <strong>monitor</strong> that can wake someone up, and a <strong>rollback you have actually executed</strong>. Everything else in this topic is a variation on those four. The reason MLOps is harder than ordinary deployment is that a model is a function of data as well as code, so it can break while every test passes, every service stays green, and nothing in the logs changes — the failure mode is silence, and the discipline is about converting silence into signal.</div>
+<div class="sec-desc">A model can break while every test passes, every service stays green and the logs look normal, so MLOps is the work of turning that silence into a signal.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Turning a trained model into a service: a pinned artifact, a validated input contract, a monitor that can page someone, and a rehearsed rollback.</li>
@@ -411,7 +411,6 @@ ROUTING = {&#x27;champion&#x27;: 0.9, &#x27;challenger&#x27;: 0.1}</code></pre><
 <li><a class="rel-link" href="#pipelines"></a><span class="rel-why">the NULL-versus-0.0 skew example and how point-in-time joins work</span></li>
 <li><a class="rel-link" href="#systemdesign"></a><span class="rel-why">the replica arithmetic, and where a latency budget comes from</span></li>
 <li><a class="rel-link" href="#creditrisk"></a><span class="rel-why">the PSI formula and where the 0.10 and 0.25 bands come from</span></li>
-<li><a class="rel-link" href="#transformers"></a><span class="rel-why">the KV cache and grouped-query attention behind the 0.33 MB per token</span></li>
 <li><a class="rel-link" href="#abtest"></a><span class="rel-why">the sample size a real champion-challenger comparison needs</span></li>
 </ul></aside>
 </section>

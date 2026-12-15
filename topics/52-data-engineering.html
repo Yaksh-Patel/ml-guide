@@ -1,6 +1,6 @@
 <section class="section" id="sec-pipelines">
 <div class="sec-title">Data Engineering for ML</div>
-<div class="sec-desc">The two failures that kill more production models than any modelling mistake are <strong>training–serving skew</strong> and <strong>point-in-time leakage</strong>, and they are the same bug wearing different clothes: the offline job can see the future and across the whole dataset, while the live service sees one row at one instant. Almost everything here — feature stores, as-of joins, table formats with time travel, idempotent partitioned writes — exists to make the offline world obey the constraints the online world cannot escape. Get that right and the modelling is the easy part; get it wrong and you ship a model with a beautiful offline score and no production value.</div>
+<div class="sec-desc">Training–serving skew and point-in-time leakage kill more production models than any modelling mistake, and both come from an offline job that can see what the live service cannot.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>The pipelines that turn raw events into training sets and live features, built so the offline job sees only what the live service could see.</li>

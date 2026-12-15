@@ -1,6 +1,6 @@
 <section class="section" id="sec-weightinit">
 <div class="sec-title">Weight Initialization</div>
-<div class="sec-desc">A network's first forward pass happens before any learning, and its activations either hold their scale through the layers or shrink and blow up geometrically. Initialisation is the one chance to set that scale deliberately — and the formulas people memorise as Xavier and He are just the answer to "what variance keeps the signal from dying", derived in two lines.</div>
+<div class="sec-desc">A network's activations hold their scale through the layers or else vanish or explode geometrically, and initialisation is the one chance to set that scale before learning begins.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Random weights break the symmetry between units; their variance decides whether the signal keeps its scale through the layers.</li>
@@ -36,7 +36,7 @@
 \text{Xavier: }\ & W \sim \mathcal{N}\!\left(0,\ \tfrac{2}{n_{\text{in}}+n_{\text{out}}}\right) \ \text{ or }\ \text{Uniform}\!\left(-\sqrt{\tfrac{6}{n_{\text{in}}+n_{\text{out}}}},\ \sqrt{\tfrac{6}{n_{\text{in}}+n_{\text{out}}}}\right) \\[4pt]
 \text{He: }\ & W \sim \mathcal{N}\!\left(0,\ \tfrac{2}{n_{\text{in}}}\right) \ \text{ or }\ \text{Uniform}\!\left(-\sqrt{\tfrac{6}{n_{\text{in}}}},\ \sqrt{\tfrac{6}{n_{\text{in}}}}\right)
 \end{aligned}$$</div>
-<details class="deep"><summary>Show where the 6 comes from, and the stds at two widths</summary>
+<details class="deep"><summary>Show where the 6 comes from, plus stds</summary>
 <div class="deep-body"><div class="card-body">The normal and uniform forms have the same variance: Uniform(−a, a) has variance a²/3, so a = √(3 · Var(w)), which is where the 6 comes from.</div>
 <table class="tbl">
 <tr><th>Layer width n<sub>in</sub></th><th>Xavier std √(1/n<sub>in</sub>)</th><th>He std √(2/n<sub>in</sub>)</th></tr>
@@ -212,7 +212,6 @@ print(&quot;Xavier + tanh     &quot;, propagate(lambda n: np.sqrt(1/n), tanh)[:6
 <li><a class="rel-link" href="#backprop"></a><span class="rel-why">the same multiplicative arithmetic, applied to gradients in the backward pass</span></li>
 <li><a class="rel-link" href="#nnreg"></a><span class="rel-why">how normalisation resets scale every step, and why its γ and β now hold the leverage</span></li>
 <li><a class="rel-link" href="#activations"></a><span class="rel-why">why ReLU halves the variance, and dying units that a bad init causes</span></li>
-<li><a class="rel-link" href="#rnn"></a><span class="rel-why">why an LSTM's forget-gate bias starts at 1</span></li>
 <li><a class="rel-link" href="#transfer"></a><span class="rel-why">starting from pretrained weights and initialising only the new head</span></li>
 </ul></aside>
 </section>

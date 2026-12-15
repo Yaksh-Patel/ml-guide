@@ -1,6 +1,6 @@
 <section class="section" id="sec-cnn">
 <div class="sec-title">Convolutional Neural Networks (CNNs)</div>
-<div class="sec-desc">A convolution is a fully-connected layer with two constraints imposed on it: each output may only look at a small neighbourhood, and every output must use the <em>same</em> weights. Both constraints are assumptions about images — that nearby pixels are related, and that a feature means the same thing wherever it appears. They cost you generality and buy a factor of a hundred million in parameters, which is the whole trade.</div>
+<div class="sec-desc">A convolution is a dense layer forced to look locally and reuse its weights, two assumptions about images that cut the parameter count by a factor of hundreds of millions.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>A dense layer restricted to small neighbourhoods, with one set of weights reused everywhere: nearby pixels are related, and an edge is an edge anywhere.</li>
@@ -278,7 +278,6 @@ print(&quot;torch out&quot;, block(torch.randn(1, 3, 224, 224)).shape)   # [1, 6
 
 <aside class="related" aria-labelledby="rel-cnn"><div class="rel-h" id="rel-cnn">Related</div>
 <ul class="rel-list">
-<li><a class="rel-link" href="#backprop"></a><span class="rel-why">why a product of per-layer factors vanishes, the problem the residual "+1" solves</span></li>
 <li><a class="rel-link" href="#nnreg"></a><span class="rel-why">batchnorm, groupnorm for small detection batches, and the model.eval() trap</span></li>
 <li><a class="rel-link" href="#transfer"></a><span class="rel-why">fine-tuning a pretrained backbone, which is how CNNs are actually shipped</span></li>
 <li><a class="rel-link" href="#rnn"></a><span class="rel-why">the same weight sharing, applied across time instead of space</span></li>

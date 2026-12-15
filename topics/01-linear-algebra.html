@@ -1,6 +1,6 @@
 <section class="section" id="sec-linalg">
 <div class="sec-title">Linear Algebra</div>
-<div class="sec-desc">Not a prerequisite you clear and forget — the notation ML is written in. A dataset is a matrix, a layer is a matrix product, a similarity is a dot product, and a regulariser is a norm. Once these four sentences read as literal rather than metaphorical, most ML papers become parseable.</div>
+<div class="sec-desc">Once a dataset reads as a matrix and a similarity as a dot product, most ML papers stop looking like symbols and start reading as plain instructions.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>The notation ML is written in: a dataset is an (n × d) matrix, a layer is a matrix product, a similarity is a dot product, a regulariser is a norm.</li>
@@ -102,7 +102,7 @@
 <div class="formula math-formula">$$\kappa(A) = \frac{\sigma_{\max}}{\sigma_{\min}} \qquad \kappa(X^{T}X) = \kappa(X)^2 \qquad \kappa(X^{T}X + \lambda I) = \frac{\lambda_{\max} + \lambda}{\lambda_{\min} + \lambda}$$</div>
 <div class="card-body" style="margin-top:8px">The middle identity is the one with consequences. The eigenvalues of XᵀX are the squared singular values of X (the SVD card below), so their ratio is squared too: <strong>forming XᵀX squares the condition number</strong>. A mildly collinear dataset at κ(X) ≈ 10⁴ becomes κ(XᵀX) ≈ 10⁸, and half of float64's 16 digits are gone before the solve starts.</div>
 <div class="card-body">So nearly singular data is invertible on paper and unstable in practice: a tiny change in y swings the OLS weights by whole units, and ridge's +λI is what steadies them.</div>
-<details class="deep"><summary>Show the worked example: nearly singular, and the ridge fix</summary>
+<details class="deep"><summary>Show ridge fixing a near-singular fit</summary>
 <div class="deep-body"><div class="box mem"><div class="bl">worked</div>
 <p>Change one total from 2 to 2.01, the kind of rounding real data has. Now X has rank 3 and det(XᵀX) = 0.0035, so on paper everything is invertible. But κ(X) = 1,529 and κ(XᵀX) = 2.34 million, exactly 1,529². With y = [1, 2, 3, 4], OLS gives w = [−10.49, −10.71, 11.43]; nudge a single y by 0.01 and it becomes [−11.49, −11.71, 12.43]. Ridge adds λ to every eigenvalue, which barely touches the largest (46.21) and rescues the smallest (0.00002). At λ = 1, κ drops to 47.2, w = [0.39, 0.15, 0.54], and the same nudge moves it only in the third decimal. Ridge is exactly this +λI; <a href="#reg">Regularization</a> covers choosing λ and <a href="#linlog">Linear &amp; Logistic Regression</a> the fit it stabilises.</p></div></div></details>
 <div class="box warn"><div class="bl">so never solve least squares through XᵀX</div>
@@ -308,7 +308,5 @@ print(&quot;max |cov(L z) - C|&quot;, np.abs(np.cov(L @ Z) - C).max().round(3))<
 <li><a class="rel-link" href="#dimred"></a><span class="rel-why">PCA as the eigenvectors of the covariance, computed through the SVD</span></li>
 <li><a class="rel-link" href="#reg"></a><span class="rel-why">choosing λ for ridge's +λI, and why the L1 ball's corners zero out weights</span></li>
 <li><a class="rel-link" href="#linlog"></a><span class="rel-why">the least-squares fit that rank and conditioning decide the stability of</span></li>
-<li><a class="rel-link" href="#calc"></a><span class="rel-why">a PSD Hessian as the test for convexity, and Lagrange's route to the eigenvalue equation</span></li>
-<li><a class="rel-link" href="#attention"></a><span class="rel-why">scaled dot products in action, and where the √d_k goes</span></li>
-</ul></aside>
+<li><a class="rel-link" href="#calc"></a><span class="rel-why">a PSD Hessian as the test for convexity, and Lagrange's route to the eigenvalue equation</span></li></ul></aside>
 </section>

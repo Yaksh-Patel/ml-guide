@@ -1,9 +1,9 @@
 <section class="section" id="sec-frameworks">
 <div class="sec-title">TensorFlow, Keras &amp; PyTorch</div>
-<div class="sec-desc">The framework war is effectively over — PyTorch won research and most of industry, and TensorFlow kept the deployment ecosystem. So nobody is really testing which you prefer. What the question is testing is whether you have <em>actually trained models</em>, and that shows up in four bugs: gradients that accumulate because you forgot to zero them, dropout left on at inference, a loss that returns infinity because the sigmoid saturated, and a validation loop quietly building a graph it will never use. None of the four raises an error in the usual case. The worked section below lists them with their symptoms and fixes, and puts a number on the one that arrives soonest: a float32 sigmoid that rounds to exactly 1.0 at a logit of about 17.</div>
+<div class="sec-desc">The framework question is not about preference but about whether you have actually trained models, which shows in four bugs that usually raise no error.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
-<li>A side-by-side reference for the PyTorch, TensorFlow and Keras training APIs, plus the four silent bugs that show whether you have really trained a model.</li>
+<li>A side-by-side reference for the PyTorch, TensorFlow and Keras training APIs, plus the four silent bugs that show whether you have really trained a model: unzeroed gradients, dropout on at inference, a saturated sigmoid, a validation loop building a graph.</li>
 <li>Both frameworks now run eagerly and compile the hot loop, so the choice is ecosystem: deployment target, Hugging Face, TPUs.</li>
 <li>Keras gives you the training loop to configure; PyTorch gives you the pieces and you write the loop yourself.</li>
 <li>The trap: a float32 sigmoid is exactly 1.0 from a logit of about 17. Output raw logits and use <code>BCEWithLogitsLoss</code>.</li>
@@ -354,7 +354,6 @@ for z in (16.0, 17.0, 30.0):
 <aside class="related" aria-labelledby="rel-frameworks"><div class="rel-h" id="rel-frameworks">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#nnflow"></a><span class="rel-why">the whole training loop on one map: forward, loss, backward, step</span></li>
-<li><a class="rel-link" href="#backprop"></a><span class="rel-why">the gradient-norm arithmetic behind a forgotten zero_grad()</span></li>
 <li><a class="rel-link" href="#loss"></a><span class="rel-why">why every loss should take logits rather than probabilities</span></li>
 <li><a class="rel-link" href="#nnreg"></a><span class="rel-why">why BatchNorm and dropout behave differently in train and eval mode</span></li>
 <li><a class="rel-link" href="#coding"></a><span class="rel-why">the rest of the coding round: pandas, SQL windows and complexity</span></li>

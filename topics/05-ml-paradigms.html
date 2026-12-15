@@ -1,6 +1,6 @@
 <section class="section" id="sec-mlconcepts">
 <div class="sec-title">ML Paradigms</div>
-<div class="sec-desc">Before any algorithm choice, one decision dominates everything downstream: what your data actually brings with it. Labels, no labels, labels you manufacture, or a reward that arrives late. Get the framing wrong and no amount of model tuning recovers it — you will be solving a different problem well.</div>
+<div class="sec-desc">Choose the wrong paradigm for what your data brings and no amount of model tuning recovers it, because you will be solving a different problem well.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>The paradigm is set by what the data brings: labels, nothing, labels manufactured from the input itself, or a reward that arrives late.</li>
@@ -172,9 +172,7 @@ def reward(action, state): return 1.0 if action == np.argmax(state) else -0.1</c
 
 <aside class="related" aria-labelledby="rel-mlconcepts"><div class="rel-h" id="rel-mlconcepts">Related</div>
 <ul class="rel-list">
-<li><a class="rel-link" href="#metrics"></a><span class="rel-why">ranking metrics such as NDCG, and why accuracy fails on rare positives</span></li>
-<li><a class="rel-link" href="#bert"></a><span class="rel-why">masked language modelling, self-supervision at scale</span></li>
-<li><a class="rel-link" href="#llm"></a><span class="rel-why">next-token pretraining, and RLHF as reinforcement learning in practice</span></li>
+<li><a class="rel-link" href="#metrics"></a><span class="rel-why">ranking metrics such as NDCG, and why accuracy fails on rare positives</span></li><li><a class="rel-link" href="#llm"></a><span class="rel-why">next-token pretraining, and RLHF as reinforcement learning in practice</span></li>
 <li><a class="rel-link" href="#multimodal"></a><span class="rel-why">contrastive learning with CLIP, where the negatives come free from the batch</span></li>
 <li><a class="rel-link" href="#systemdesign"></a><span class="rel-why">a ranking system built end to end, with three paradigms in one recommender</span></li>
 </ul></aside>

@@ -1,6 +1,6 @@
 <section class="section" id="sec-nn_basics">
 <div class="sec-title">Perceptron &amp; Multi-Layer Perceptron</div>
-<div class="sec-desc">A neural network is a stack of linear maps with a non-linearity wedged between each pair. Take the non-linearities out and the whole tower algebraically collapses into a single matrix — no matter how many layers you built. That collapse is the cleanest way to see what the activation function is <em>for</em>, and what depth actually buys you.</div>
+<div class="sec-desc">Strip the non-linearities out of a neural network and every layer collapses into one matrix, which is the clearest way to see what activations and depth are for.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>A stack of linear layers with a non-linearity between each pair. Each hidden layer builds new features, which is how two ReLU units solve XOR.</li>
@@ -271,6 +271,5 @@ print(&quot;with ReLU   :&quot;, np.allclose(nonlin, one),
 <li><a class="rel-link" href="#activations"></a><span class="rel-why">which non-linearity goes in the hidden layers, and which output g each task needs</span></li>
 <li><a class="rel-link" href="#loss"></a><span class="rel-why">why the last layer emits raw logits and the softmax lives inside the loss</span></li>
 <li><a class="rel-link" href="#backprop"></a><span class="rel-why">the backward pass for this network, written out by hand</span></li>
-<li><a class="rel-link" href="#xgb"></a><span class="rel-why">the tree model to benchmark first on tabular data</span></li>
 </ul></aside>
 </section>

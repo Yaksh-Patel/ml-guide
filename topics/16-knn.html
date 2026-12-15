@@ -1,6 +1,6 @@
 <section class="section" id="sec-knn">
 <div class="sec-title">k-Nearest Neighbors (KNN)</div>
-<div class="sec-desc">The only algorithm here that never builds a model — it keeps the training set and answers each query by looking up who is nearby. That makes it the cleanest test of a question worth asking early: is there any local structure in this data at all? It also makes it the idea underneath every vector database, semantic search box and RAG retriever in production today.</div>
+<div class="sec-desc">KNN never builds a model and only looks up who is nearby, yet that idea now runs every vector database, semantic search box and RAG retriever.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>No training: keep the rows, and answer each query with a vote or average over its k nearest neighbours.</li>
@@ -259,7 +259,5 @@ print(&quot;k=25 distance-weighted&quot;,
 <li><a class="rel-link" href="#dimred"></a><span class="rel-why">the better representation that lifts the curse of dimensionality</span></li>
 <li><a class="rel-link" href="#rag"></a><span class="rel-why">the k-nearest-chunks query at the heart of every RAG pipeline</span></li>
 <li><a class="rel-link" href="#biasvar"></a><span class="rel-why">the trade that k moves along, from memorising to predicting the majority</span></li>
-<li><a class="rel-link" href="#crossval"></a><span class="rel-why">why the scaler must be fitted inside each fold</span></li>
-<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">thresholds and weighting when the positive class is rare</span></li>
 </ul></aside>
 </section>

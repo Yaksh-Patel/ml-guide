@@ -1,6 +1,6 @@
 <section class="section" id="sec-timeseries">
 <div class="sec-title">Time Series Modeling</div>
-<div class="sec-desc">Every other topic here assumes rows are exchangeable. Here they are not, and almost every mistake in the field is that assumption leaking back in — a shuffled split, a centred rolling window, a feature computed over the whole series. The models are the easy part; the discipline is making sure nothing in your pipeline knows something it could not have known at the time.</div>
+<div class="sec-desc">Time-series rows are not exchangeable, and almost every forecasting mistake is a pipeline step that quietly knows something it could not have known at prediction time.</div>
 
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
@@ -222,6 +222,5 @@ print(f&quot;seasonal naive MAE = {(df.y - df.y.shift(7)).abs().mean():.3f}&quot
 <li><a class="rel-link" href="#pipelines"></a><span class="rel-why">the point-in-time join that stops revised data from leaking into training</span></li>
 <li><a class="rel-link" href="#featureeng"></a><span class="rel-why">fitting scalers and encoders inside the training window only</span></li>
 <li><a class="rel-link" href="#xgb"></a><span class="rel-why">the boosted model behind the lag-feature baseline</span></li>
-<li><a class="rel-link" href="#rnn"></a><span class="rel-why">LSTM and GRU, the sequence models in the deep learning table</span></li>
 </ul></aside>
 </section>

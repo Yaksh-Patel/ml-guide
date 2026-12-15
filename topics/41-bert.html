@@ -1,6 +1,6 @@
 <section class="section" id="sec-bert">
 <div class="sec-title">BERT &amp; Encoder Models</div>
-<div class="sec-desc">BERT's bet was that <em>understanding</em> needs to see both directions at once, so it gave up the ability to generate in exchange for it. The bet was right for its tasks and it cost BERT the future, because the objective that enables bidirectionality also throws away most of its training signal. Both halves of that trade are worth understanding — encoder models are still the correct tool for retrieval and classification, and the reason they stopped scaling is the more interesting lesson.</div>
+<div class="sec-desc">BERT bought bidirectional understanding by giving up generation, a trade that still wins at retrieval and classification and that explains why decoders, not encoders, went on to scale.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>A transformer encoder pretrained by masking 15% of tokens and reconstructing them, so every position sees both its left and right context.</li>
@@ -254,7 +254,6 @@ print(&quot;mean&quot;, mean_pooled.shape, &quot;| cls&quot;, cls.shape)
 <aside class="related" aria-labelledby="rel-bert"><div class="rel-h" id="rel-bert">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#transformers"></a><span class="rel-why">the encoder block, the 12d² per-layer count and rotary positions</span></li>
-<li><a class="rel-link" href="#tokenization"></a><span class="rel-why">how many characters 510 tokens really holds for your text</span></li>
 <li><a class="rel-link" href="#vectordb"></a><span class="rel-why">storing and indexing the bi-encoder's vectors</span></li>
 <li><a class="rel-link" href="#rag"></a><span class="rel-why">running the cross-encoder rerank stage in practice</span></li>
 <li><a class="rel-link" href="#llm"></a><span class="rel-why">the decoder-only side of the trade, and how it scaled</span></li>

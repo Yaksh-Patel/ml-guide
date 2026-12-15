@@ -1,6 +1,6 @@
 <section class="section" id="sec-transfer">
 <div class="sec-title">Transfer Learning &amp; Knowledge Distillation</div>
-<div class="sec-desc">Three ways of not training from scratch, answering different questions. <strong>Transfer learning</strong> asks how to reuse representations someone else paid for. <strong>PEFT</strong> asks how to adapt a model you cannot fit in memory. <strong>Distillation</strong> asks how to ship something smaller than what you trained. All three rest on one observation: the expensive part of a model is its general knowledge, and the task-specific part is small — small enough that LoRA captures it in well under 1% of the weights.</div>
+<div class="sec-desc">The expensive part of a model is its general knowledge and the task-specific part is small, which is why you almost never need to train from scratch.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Start from a pretrained model: train only a new head, fine-tune some or all layers, or bolt small trainable adapters onto a frozen backbone.</li>
@@ -323,7 +323,6 @@ def distill_loss(student_logits, teacher_logits, y, T=4.0, alpha=0.7):
 <aside class="related" aria-labelledby="rel-transfer"><div class="rel-h" id="rel-transfer">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#rag"></a><span class="rel-why">when to retrieve facts instead of fine-tuning them in</span></li>
-<li><a class="rel-link" href="#cnn"></a><span class="rel-why">the pretrained vision backbones that transfer to x-rays and satellite images</span></li>
 <li><a class="rel-link" href="#bert"></a><span class="rel-why">the pretrained encoder you fine-tune for classification, and DistilBERT</span></li>
 <li><a class="rel-link" href="#llm"></a><span class="rel-why">LoRA, distillation and alignment as steps in an LLM's training pipeline</span></li>
 <li><a class="rel-link" href="#loss"></a><span class="rel-why">KL divergence and cross-entropy, the two halves of the distillation loss</span></li>

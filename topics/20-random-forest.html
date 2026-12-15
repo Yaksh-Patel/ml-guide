@@ -1,6 +1,6 @@
 <section class="section" id="sec-rf">
 <div class="sec-title">Random Forest</div>
-<div class="sec-desc">Bagging plus one deliberately strange idea: handicap every tree by hiding most of the features from it at each split. Each tree gets measurably worse, and the average gets much better. Understanding why a handicap improves the ensemble is the whole topic — and it is one formula.</div>
+<div class="sec-desc">Random Forest hides most of the features from every tree at each split, which makes each tree measurably worse and the average much better.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Bagged, fully grown decision trees, where every split may only look at a random handful of features, so the trees stop agreeing with each other.</li>
@@ -249,9 +249,7 @@ print(&quot;top by permutation:&quot;, [load_breast_cancer().feature_names[i] fo
 <aside class="related" aria-labelledby="rel-rf"><div class="rel-h" id="rel-rf">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#rfflow"></a><span class="rel-why">every step of training and prediction on one zoomable map, with a worked number at each</span></li>
-<li><a class="rel-link" href="#dtree"></a><span class="rel-why">the base learner: greedy splits, impurity, and why one deep tree overfits</span></li>
 <li><a class="rel-link" href="#ensemble"></a><span class="rel-why">bagging against boosting side by side, and why boosting wants shallow trees</span></li>
-<li><a class="rel-link" href="#xgb"></a><span class="rel-why">where boosting beats a forest: peak accuracy on large tabular data</span></li>
 <li><a class="rel-link" href="#explain"></a><span class="rel-why">why impurity importance misleads, and permutation importance or TreeSHAP instead</span></li>
 <li><a class="rel-link" href="#calibration"></a><span class="rel-why">turning under-confident vote shares into probabilities you can price</span></li>
 </ul></aside>

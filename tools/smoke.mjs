@@ -275,7 +275,7 @@ for (const t of TOPICS) {
   if (!rel) bad('no aside.related');
   else {
     if (kids[kids.length - 1] !== rel) bad('aside.related is not the last block');
-    if (links.length < 3 || links.length > 6) bad(`${links.length} Related links (want 3-6)`);
+    if (links.length < 3 || links.length > 4) bad(`${links.length} Related links (want 3-4)`);
     for (const a of links) {
       const id = (a.getAttribute('href') || '').slice(1);
       if (!BY_ID[id] || id === t.id) bad(`Related link to "${id}"`);

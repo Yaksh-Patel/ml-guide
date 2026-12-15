@@ -1,9 +1,9 @@
 <section class="section" id="sec-reg">
 <div class="sec-title">Regularization</div>
-<div class="sec-desc">Every regulariser makes the same bet: accept more training error in exchange for less test error. What separates them is the assumption each one encodes about which models are implausible before you have seen any data — and that assumption, not the formula, is what you are choosing when you pick L1 over L2. This topic covers the classical penalties (L1, L2, elastic net), the Bayesian-prior reading of them, and early stopping.</div>
+<div class="sec-desc">Picking L1 over L2 is not choosing a formula but choosing a belief about which models are implausible before you have seen any data.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
-<li>A penalty on weight size added to the loss: accept a little more training error in exchange for less test error.</li>
+<li>A penalty on weight size added to the loss: accept a little more training error in exchange for less test error. L2 is a Gaussian prior on the weights, L1 a Laplace prior.</li>
 <li>With orthonormal features lasso subtracts λ and clips at zero, while ridge divides by $(1+\lambda)$. That is why L1 selects features and L2 only shrinks.</li>
 <li>Ridge when most features matter a little or are correlated, lasso when most are irrelevant, elastic net for correlated groups that should move together.</li>
 <li>The trap: penalising unscaled features, or reading a lasso path as feature importance when correlated features can swap places.</li>
@@ -169,9 +169,7 @@ for a in (.1, .5, 1.0, 2.0, 3.0):
 </ol></div>
 
 <aside class="related" aria-labelledby="rel-reg"><div class="rel-h" id="rel-reg">Related</div>
-<ul class="rel-list">
-<li><a class="rel-link" href="#linlog"></a><span class="rel-why">the linear and logistic models these penalties are most often attached to</span></li>
-<li><a class="rel-link" href="#biasvar"></a><span class="rel-why">the trade every regulariser makes: a little bias for a lot less variance</span></li>
+<ul class="rel-list"><li><a class="rel-link" href="#biasvar"></a><span class="rel-why">the trade every regulariser makes: a little bias for a lot less variance</span></li>
 <li><a class="rel-link" href="#crossval"></a><span class="rel-why">how to choose λ without leaking the test set</span></li>
 <li><a class="rel-link" href="#boosting"></a><span class="rel-why">early stopping as a tree count, and why its validation score is optimistic</span></li>
 <li><a class="rel-link" href="#nnreg"></a><span class="rel-why">dropout, weight decay and the deep-net regularisation toolbox</span></li>

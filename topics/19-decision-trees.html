@@ -1,6 +1,6 @@
 <section class="section" id="sec-dtree">
 <div class="sec-title">Decision Trees</div>
-<div class="sec-desc">The only model you can hand to a risk committee and have them follow the reasoning without a translator — and the atom that every gradient-boosted ensemble is built from. Learn one split properly and Random Forest, XGBoost and LightGBM stop being black boxes and start being bookkeeping over a thing you already understand.</div>
+<div class="sec-desc">A decision tree is the one model a risk committee can follow unaided and the atom inside every Random Forest and XGBoost, so learning its split explains all three.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>A sequence of greedy yes/no splits, each picked to remove the most impurity: readable at depth 3, and the building block of every tree ensemble.</li>
@@ -182,7 +182,5 @@ for n, imp in sorted(zip(names, tree.feature_importances_), key=lambda t: -t[1])
 <li><a class="rel-link" href="#ensemble"></a><span class="rel-why">why bagging wants deep trees and boosting wants shallow ones</span></li>
 <li><a class="rel-link" href="#xgb"></a><span class="rel-why">gamma, min_child_weight and histogram binning as changes to this split search</span></li>
 <li><a class="rel-link" href="#explain"></a><span class="rel-why">permutation importance and SHAP instead of impurity importance</span></li>
-<li><a class="rel-link" href="#featureeng"></a><span class="rel-why">out-of-fold target encoding, and finding a leak with a depth-2 tree</span></li>
-<li><a class="rel-link" href="#compare"></a><span class="rel-why">the extrapolation gap measured across eight models</span></li>
 </ul></aside>
 </section>

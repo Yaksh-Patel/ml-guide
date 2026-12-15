@@ -1,9 +1,9 @@
 <section class="section" id="sec-systemdesign">
 <div class="sec-title">ML System Design</div>
-<div class="sec-desc">The interview is not testing whether you can name architectures — it is testing whether you can <em>derive</em> them from constraints. Almost every design decision in this topic falls out of one number: the latency budget. Two-stage retrieval is not a best practice you memorise, it is what happens when you try to score 50 million items in 40 milliseconds and find you cannot. Get the requirements numeric in the first three minutes and the rest of the hour writes itself; skip that step and you are guessing at an architecture for a problem nobody has defined.</div>
+<div class="sec-desc">A system design interview tests whether you can derive an architecture from numbers, and most of the design falls out of one of them, the latency budget.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
-<li>Designing a production ML system by deriving the architecture from numbers: peak QPS, P99 budget, catalogue size, label delay, cost of each error.</li>
+<li>Designing a production ML system by deriving the architecture from numbers: peak QPS, P99 budget, catalogue size, label delay, cost of each error, all pinned down in the first three minutes.</li>
 <li>The funnel is arithmetic: 50M items at 40 µs each is 2,000 s, so retrieval must be sub-linear and only ~1,000 candidates get ranked.</li>
 <li>Every real-time recommender, search and fraud system uses this shape, plus a threshold set by capacity and a fallback when a dependency times out.</li>
 <li>The trap: end-to-end recall can never beat stage-one recall, and raw clicks teach the model position bias.</li>
@@ -294,10 +294,8 @@ print(f&quot;replicas needed ~ {REQ[&#x27;qps_peak&#x27;] * 0.04 / 0.7:.0f}&quot
 
 <aside class="related" aria-labelledby="rel-systemdesign"><div class="rel-h" id="rel-systemdesign">Related</div>
 <ul class="rel-list">
-<li><a class="rel-link" href="#mlops"></a><span class="rel-why">the tail-at-scale arithmetic behind the gap between 15 ms of work and a 50 ms budget</span></li>
 <li><a class="rel-link" href="#vectordb"></a><span class="rel-why">the ANN indexes (HNSW, IVF, PQ) that make stage one sub-linear</span></li>
 <li><a class="rel-link" href="#rag"></a><span class="rel-why">hybrid dense and sparse search, rank fusion and cross-encoder reranking</span></li>
-<li><a class="rel-link" href="#bert"></a><span class="rel-why">bi-encoders against cross-encoders, and why only one can be precomputed</span></li>
 <li><a class="rel-link" href="#confusion"></a><span class="rel-why">why ROC-AUC hides false alarms at a fraud-level base rate</span></li>
 <li><a class="rel-link" href="#bipartite"></a><span class="rel-why">the full cold-start treatment for new users and new items</span></li>
 </ul></aside>

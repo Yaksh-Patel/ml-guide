@@ -1,6 +1,6 @@
 <section class="section" id="sec-prob">
 <div class="sec-title">Probability Theory</div>
-<div class="sec-desc">The part of maths that tells you how much to believe something. Every classifier that outputs a score is making a probability claim, and most of the ways those claims go wrong — miscalibration, base-rate neglect, the independence assumption in Naive Bayes — are failures of the handful of rules below.</div>
+<div class="sec-desc">Every classifier that outputs a score is making a probability claim, and most ways those claims go wrong trace back to a handful of rules.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>The rules for how much to believe something: addition, multiplication and conditioning, plus Bayes' theorem to update a belief when evidence arrives.</li>
@@ -204,9 +204,5 @@ print(f&quot;E[x] = {x.mean():.3f}  vs  {prior*8 + (1-prior)*2:.3f}&quot;)</text
 <ul class="rel-list">
 <li><a class="rel-link" href="#stats"></a><span class="rel-why">p-values stated properly, the central limit theorem, and what Student's t corrects for</span></li>
 <li><a class="rel-link" href="#naivebayes"></a><span class="rel-why">conditional independence put to work, and why its probabilities are over-confident</span></li>
-<li><a class="rel-link" href="#calibration"></a><span class="rel-why">when a model's 0.7 really means 70 out of 100</span></li>
-<li><a class="rel-link" href="#ensemble"></a><span class="rel-why">the ρσ² variance floor that decides how much averaging can buy</span></li>
-<li><a class="rel-link" href="#creditrisk"></a><span class="rel-why">a probability multiplied by money: expected loss and scorecards</span></li>
-<li><a class="rel-link" href="#causal"></a><span class="rel-why">confounders handled properly, beyond conditioning on temperature</span></li>
-</ul></aside>
+<li><a class="rel-link" href="#calibration"></a><span class="rel-why">when a model's 0.7 really means 70 out of 100</span></li><li><a class="rel-link" href="#creditrisk"></a><span class="rel-why">a probability multiplied by money: expected loss and scorecards</span></li></ul></aside>
 </section>

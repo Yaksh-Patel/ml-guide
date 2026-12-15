@@ -1,11 +1,11 @@
 <section class="section" id="sec-svm">
 <div class="sec-title">Support Vector Machines (SVM)</div>
-<div class="sec-desc">Every other classifier here asks "which boundary fits the data?" — a question with infinitely many answers. SVM asks "which boundary is furthest from everybody?", which has exactly one. That change of question is why it generalises on the small, wide datasets where flexible models memorise: a few hundred patients and twenty thousand genes is the regime SVM was built for.</div>
+<div class="sec-desc">Where other classifiers ask which boundary fits the data and get infinitely many answers, SVM asks which boundary sits furthest from every point, and gets exactly one.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>A classifier that picks the boundary furthest from the nearest points of each class; only those points, the support vectors, define it.</li>
 <li>Minimise $\tfrac{1}{2}\|w\|^2$ so every point clears the margin: hinge loss plus L2, which is logistic regression with a different loss.</li>
-<li>Strong on small, wide data such as genomics or text; a kernel gives non-linear boundaries without ever building the features.</li>
+<li>Strong on small, wide data such as genomics (a few hundred patients, twenty thousand genes) or text; a kernel gives non-linear boundaries without ever building the features.</li>
 <li>The trap: unscaled features, tuning C and γ one at a time, or kernel SVM on large n, where the n×n kernel matrix alone fills memory.</li>
 </ul></div>
 
@@ -72,7 +72,7 @@
 <tr><td>C</td><td>inside the margin or misclassified, yᵢf(xᵢ) ≤ 1</td><td>support vector at the cap: C is the most weight a single outlier can ever get</td></tr>
 </table>
 <div class="card-body">On a toy problem you can solve the dual by hand: the far point gets α = 0, the two nearest points share the weight as support vectors, and the dual value equals the primal one.</div>
-<details class="deep"><summary>Show the worked example: a three-point dual by hand</summary>
+<details class="deep"><summary>Show a three-point dual by hand</summary>
 <div class="deep-body"><div class="box mem"><div class="bl">worked — a three-point dual by hand</div>
 <p>Take x₁ = (1, 1) with y = +1, x₂ = (−1, −1) with y = −1, and x₃ = (3, 3) with y = +1. Guess that x₃ is too far away to matter, α₃ = 0. Then Σαᵢyᵢ = 0 forces α₁ = α₂ = α, so w = α(x₁ − x₂) = 2α(1, 1), and the dual objective is 2α − ½‖w‖² = 2α − 4α², maximised at <strong>α = ¼</strong>. That gives w = (0.5, 0.5), and y₁(wᵀx₁ + b) = 1 gives b = 0.</p>
 <p style="margin-top:8px">Now check it. x₃ has y₃f(x₃) = 3 &gt; 1, beyond the margin, so α₃ = 0 was consistent. The margin 2/‖w‖ = 2√2 ≈ 2.83 is exactly the distance between x₁ and x₂, and the dual value 0.25 equals the primal ½‖w‖² = 0.25: zero duality gap. A brute-force grid search over the dual, and separately over the primal, lands on the same α = (0.25, 0.25, 0) and w = (0.5, 0.5).</p></div></div>
@@ -190,10 +190,8 @@ print(f&quot;support vectors: {svc.n_support_.sum()} of {len(X)}&quot;)</code></
 <aside class="related" aria-labelledby="rel-svm"><div class="rel-h" id="rel-svm">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#linlog"></a><span class="rel-why">log loss plus L2 against hinge loss plus L2: the same model, one loss apart</span></li>
-<li><a class="rel-link" href="#calc"></a><span class="rel-why">the Lagrangian, KKT conditions and duality recipe the dual applies</span></li>
 <li><a class="rel-link" href="#reg"></a><span class="rel-why">why ½‖w‖² is an L2 penalty and what C = 1/λ shrinks</span></li>
 <li><a class="rel-link" href="#knn"></a><span class="rel-why">large γ and k = 1 are the same overfit, and both need scaled features</span></li>
 <li><a class="rel-link" href="#calibration"></a><span class="rel-why">Platt scaling, the step that probability=True bolts on</span></li>
-<li><a class="rel-link" href="#xgb"></a><span class="rel-why">the model that displaced SVM on large tabular data</span></li>
 </ul></aside>
 </section>

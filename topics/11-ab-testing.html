@@ -1,11 +1,11 @@
 <section class="section" id="sec-abtest">
 <div class="sec-title">A/B Testing &amp; Experimentation</div>
-<div class="sec-desc">A randomised experiment is the one way to get a causal answer without assuming anything about what you did not measure, and it is easy to run one that answers nothing. This topic is the arithmetic of running one honestly: how much traffic a given effect costs and why a smaller effect costs so much more, what checking a dashboard daily or reading twenty metrics does to a 5% error rate, the sample-ratio check that comes before any analysis, CUPED and the other ways to buy sensitivity without buying traffic, and what breaks when one user's treatment leaks into another user's outcome.</div>
+<div class="sec-desc">A randomised experiment is the only causal answer that assumes nothing about what you did not measure, and it is easy to run one that answers nothing.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Random assignment balances every covariate, measured or not, so a clean experiment answers a causal question with a plain two-sample test.</li>
 <li>Sample size is $n \approx 2(z_{\alpha/2}+z_\beta)^2\sigma^2/\delta^2$: halving the minimum detectable effect roughly quadruples the traffic.</li>
-<li>Fix the sample size and one primary metric before launch, check sample ratio mismatch before any analysis, and use CUPED to cut variance.</li>
+<li>Fix the sample size and one primary metric before launch, check sample ratio mismatch before any analysis, use CUPED to cut variance, and randomise by cluster when one user's treatment can reach another's outcome.</li>
 <li>The trap: peeking. Checking a two-week test daily and stopping at p &lt; 0.05 turns a 5% false-positive rate into about 20%.</li>
 </ul></div>
 

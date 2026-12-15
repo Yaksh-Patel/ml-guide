@@ -1,10 +1,10 @@
 <section class="section" id="sec-calibration">
 <div class="sec-title">Calibration</div>
-<div class="sec-desc">Does a score of 0.8 actually mean 80%? A good AUC cannot tell you, because AUC only checks the order of the scores. Calibration is the property that matters the moment a probability is multiplied by money: how to see it (the reliability curve), score it (Brier, log loss), and repair it (Platt, isotonic, temperature, and undoing a resampled base rate) without disturbing the ranking.</div>
+<div class="sec-desc">A good AUC cannot tell you whether a score of 0.8 really means 80%, and that gap starts to matter the moment a probability is multiplied by money.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Calibrated means that of the rows scored 0.30, about 30% turn out positive. It is separate from ranking: AUC sees only the order of the scores.</li>
-<li>See it on a reliability curve, score it with Brier or log loss, fix it with Platt, isotonic or temperature scaling on held-out data.</li>
+<li>See it on a reliability curve, score it with Brier or log loss, fix it with Platt, isotonic or temperature scaling on held-out data, without disturbing the ranking.</li>
 <li>Needed whenever a probability is multiplied by money. Forests are under-confident at the extremes; resampling and class weights shift the base rate.</li>
 <li>The trap: a model trained on 1% fraud oversampled to 50% says "90%" for what is really an 8% risk.</li>
 </ul></div>
@@ -186,9 +186,7 @@ for label, p in [(&#x27;raw&#x27;, p_raw), (&#x27;isotonic&#x27;, p_cal)]:
 <aside class="related" aria-labelledby="rel-calibration"><div class="rel-h" id="rel-calibration">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#creditrisk"></a><span class="rel-why">expected loss = PD × exposure, where a miscalibrated PD misstates the provision</span></li>
-<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">how resampling and class weights shift the base rate the model learns</span></li>
-<li><a class="rel-link" href="#confusion"></a><span class="rel-why">AUC as a pure ranking measure, unchanged by any monotonic rescaling</span></li>
-<li><a class="rel-link" href="#rf"></a><span class="rel-why">why averaging votes leaves a forest under-confident at the extremes</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">how resampling and class weights shift the base rate the model learns</span></li><li><a class="rel-link" href="#rf"></a><span class="rel-why">why averaging votes leaves a forest under-confident at the extremes</span></li>
 <li><a class="rel-link" href="#explain"></a><span class="rel-why">the other question about a score: why this row got it</span></li>
 </ul></aside>
 </section>

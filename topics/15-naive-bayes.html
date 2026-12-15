@@ -1,6 +1,6 @@
 <section class="section" id="sec-naivebayes">
 <div class="sec-title">Naive Bayes Classifier</div>
-<div class="sec-desc">A model that is demonstrably wrong about how the data was generated and reliably right about which class it belongs to. That gap is the whole lesson: an assumption can be false and still be worth making, if what it buys you is the ability to estimate anything at all from the data you actually have. Trains in one pass, predicts in microseconds, and remains the honest baseline for text when labels are scarce.</div>
+<div class="sec-desc">Naive Bayes is demonstrably wrong about how the data was generated yet reliably right about the class, proof that a false assumption can be worth making.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Bayes' rule plus the assumption that features are independent given the class, so each class score is a prior times one simple count per feature.</li>
@@ -177,7 +177,6 @@ print(&quot;most rec.autos :&quot;, vocab[llr.argsort()[:6]])</code></pre></div>
 
 <aside class="related" aria-labelledby="rel-naivebayes"><div class="rel-h" id="rel-naivebayes">Related</div>
 <ul class="rel-list">
-<li><a class="rel-link" href="#prob"></a><span class="rel-why">Bayes' rule and conditional independence, the two ideas the model is built from</span></li>
 <li><a class="rel-link" href="#biasvar"></a><span class="rel-why">why a false assumption that kills variance can still win on small data</span></li>
 <li><a class="rel-link" href="#calibration"></a><span class="rel-why">turning scores bunched at 0 and 1 into probabilities with Platt scaling</span></li>
 <li><a class="rel-link" href="#linlog"></a><span class="rel-why">the discriminative alternative that can share credit between correlated features</span></li>

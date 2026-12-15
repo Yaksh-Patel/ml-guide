@@ -1,6 +1,6 @@
 <section class="section" id="sec-attention">
 <div class="sec-title">Attention</div>
-<div class="sec-desc">Attention was not invented to build transformers — it was a patch for a specific failure: a sequence-to-sequence model had to squeeze an entire input sentence through one fixed-size vector, and long sentences broke. This topic follows the patch in order: Bahdanau's alignment weights, then scaled dot-product attention with queries, keys and values, why it divides by √dₖ, self-, cross- and masked attention, and multi-head attention. That one operation is what a transformer is built from; the block around it is the next topic.</div>
+<div class="sec-desc">Attention was not invented to build transformers but to patch one failure: a translation model forced to squeeze a whole sentence through one fixed-size vector.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Each position's output is a weighted average of every position's values, with the weights set by how well its query matches their keys.</li>
@@ -17,12 +17,11 @@
 <div class="card"><div class="card-title">The Seq2Seq bottleneck (Sutskever et al., 2014)</div>
 <div class="card-body">A recurrent network reads a sequence one step at a time and carries everything it has seen in one fixed-size hidden state; the LSTM's gated cell state makes that memory last longer, but it eases vanishing gradients rather than solving them, and training stays strictly sequential. Both, and why their gradients fade, are in <a href="#rnn">RNNs &amp; LSTMs</a>.</div>
 <div class="card-body" style="margin-top:8px">For machine translation, two LSTMs were chained: an encoder read the full source, producing a single context vector <strong>c = h_T</strong>, and a decoder generated the target from it. This worked — but a single vector had to summarise an entire sentence.</div>
-<details class="deep"><summary>Show the encoder-decoder equations</summary>
-<div class="deep-body"><div class="formula math-formula">$$\begin{aligned}
-\text{Encoder: } h_t &= \text{LSTM}(x_t, h_{t-1}) \quad\rightarrow\quad c = h_T \text{ (final hidden state only)} \\
-\text{Decoder: } s_t &= \text{LSTM}(y_{t-1},\, s_{t-1},\, c),\quad y_t = \text{softmax}(W s_t) \\
-&\text{Problem: entire source sentence} \rightarrow \text{one vector } c \rightarrow \text{bottleneck}
-\end{aligned}$$</div></div></details>
+<div class="formula math-formula">$$\begin{aligned}
+h_t &= \text{LSTM}(x_t,\, h_{t-1}), & c &= h_T \\
+s_t &= \text{LSTM}(y_{t-1},\, s_{t-1},\, c), & y_t &= \text{softmax}(W s_t)
+\end{aligned}$$</div>
+<div class="card-body">The encoder (first line) keeps only its final hidden state; the decoder (second line) sees the source through that one vector $c$, so the entire sentence passes through a bottleneck.</div>
 <div class="box warn"><div class="bl">The Bottleneck Problem</div><p>Translating "The cat sat on the mat because it was tired" requires knowing that "it" refers to "the cat" — but by the time the decoder generates "it", that information has been diluted through many LSTM steps into the single vector c. Quality degrades sharply for sentences longer than ~20 words.</p></div>
 </div>
 
@@ -34,12 +33,16 @@
 <div class="card"><div class="card-title">The core idea — dynamic context</div>
 <div class="card-body">Instead of compressing the source into one vector, keep <em>all</em> encoder hidden states and let the decoder <strong>attend</strong> to whichever ones are relevant at each step. The attention weight αₜᵢ says: "when generating output word t, how much should I look at source position i?"</div>
 <div class="card-body">The recipe has three steps: score every encoder state against the previous decoder state, softmax those scores into weights that sum to 1, and take the weighted sum of the encoder states as a fresh context vector for this one output word.</div>
-<details class="deep"><summary>Show the alignment equations</summary>
-<div class="deep-body"><div class="formula math-formula">$$\begin{aligned}
-e_{ti} &= \text{score}(s_{t-1}, h_i) \quad \text{(alignment score — how relevant is } h_i \text{ to decoder state } s_{t-1}\text{?)} \\
-\alpha_{ti} &= \frac{\exp(e_{ti})}{\sum_j \exp(e_{tj})} \quad \text{(softmax over all encoder positions)} \\
-c_t &= \sum_i \alpha_{ti}\, h_i \quad \text{(weighted sum — dynamic context vector per decoder step)}
-\end{aligned}$$</div></div></details></div>
+<div class="formula math-formula">$$\begin{aligned}
+e_{ti} &= \text{score}(s_{t-1}, h_i) \\
+\alpha_{ti} &= \frac{\exp(e_{ti})}{\sum_j \exp(e_{tj})} \\
+c_t &= \sum_i \alpha_{ti}\, h_i
+\end{aligned}$$</div>
+<ul class="bul">
+  <li>$e_{ti}$ is the alignment score: how relevant encoder state $h_i$ is to the decoder state $s_{t-1}$.</li>
+  <li>$\alpha_{ti}$ is a softmax over all encoder positions, so the weights sum to 1.</li>
+  <li>$c_t$ is the weighted sum: a fresh context vector for each decoder step.</li>
+</ul></div>
 
 <div class="anim-wrap"><div class="anim-title">Encoder-Decoder with Attention — decoder attends to all encoder states, not just the last</div>
 <svg viewBox="0 0 560 286" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
@@ -176,11 +179,11 @@ d_k &= \text{key/query dimension (scale factor prevents softmax saturation)}
 
 <div class="card"><div class="card-title">From RNN to transformer, one fix at a time</div>
 <table class="tbl">
-<tr><th>Era</th><th>Architecture</th><th>Year</th><th>Key Innovation</th><th>Limitation It Solved</th><th>New Limitation</th></tr>
-<tr><td>Recurrent</td><td>Vanilla RNN</td><td>1986</td><td>Hidden state carries sequence context</td><td>Fixed-length I/O</td><td>Vanishing gradients, no parallelism</td></tr>
-<tr><td>Recurrent</td><td>LSTM / GRU</td><td>1997 / 2014</td><td>Cell state + gates for long memory</td><td>Vanishing gradients (eased, not solved)</td><td>Still sequential; bottleneck in seq2seq</td></tr>
-<tr><td>Attention+RNN</td><td>Seq2Seq + Attention</td><td>2015</td><td>Dynamic context vector per decoder step</td><td>Information bottleneck</td><td>Still uses RNN; still sequential</td></tr>
-<tr><td><strong>Transformer</strong></td><td><strong>Original Transformer</strong></td><td><strong>2017</strong></td><td><strong>Replace RNN entirely with self-attention</strong></td><td><strong>Sequential training</strong></td><td>O(n²) memory; no positional info by default</td></tr>
+<tr><th>Architecture</th><th>Key innovation</th><th>Limitation it solved</th><th>New limitation</th></tr>
+<tr><td>Vanilla RNN<br><em>recurrent, 1986</em></td><td>Hidden state carries sequence context</td><td>Fixed-length I/O</td><td>Vanishing gradients, no parallelism</td></tr>
+<tr><td>LSTM / GRU<br><em>recurrent, 1997 / 2014</em></td><td>Cell state + gates for long memory</td><td>Vanishing gradients (eased, not solved)</td><td>Still sequential; bottleneck in seq2seq</td></tr>
+<tr><td>Seq2Seq + attention<br><em>attention + RNN, 2015</em></td><td>Dynamic context vector per decoder step</td><td>Information bottleneck</td><td>Still uses RNN; still sequential</td></tr>
+<tr><td><strong>Original Transformer</strong><br><em>transformer, 2017</em></td><td><strong>Replace RNN entirely with self-attention</strong></td><td><strong>Sequential training</strong></td><td>O(n²) memory; no positional info by default</td></tr>
 </table></div>
 
 <div class="box info"><div class="bl">the same three architectures, as reading strategies</div><p>An RNN reads page by page keeping one running summary, so by chapter 20 chapter 1 has been overwritten. An LSTM keeps a better summary it can choose what to write into — still one page at a time. A transformer has every page open simultaneously and draws a weighted line from each passage to every other, in parallel. <strong>That is why "it" in chapter 20 can resolve to a cat named in chapter 1: the distance between them is one attention hop rather than nineteen chapters of summarising.</strong></p></div>
@@ -204,13 +207,12 @@ d_k &= \text{key/query dimension (scale factor prevents softmax saturation)}
 
 <div class="card"><div class="card-title">Key papers</div>
 <div class="card-body">Three papers carry the whole story: Bahdanau et al. (2015) introduced attention for translation, Luong et al. (2015) simplified the score to a dot product, and Vaswani et al. (2017) scaled it, split it into heads and built the Transformer from it alone.</div>
-<details class="deep"><summary>Show the papers table, with links</summary>
-<div class="deep-body"><table class="tbl">
+<table class="tbl">
 <tr><th>Paper</th><th>Authors</th><th>Year</th><th>Link</th></tr>
 <tr><td>Neural Machine Translation by Jointly Learning to Align and Translate — original attention</td><td>Bahdanau et al.</td><td>2015</td><td><a href="https://arxiv.org/abs/1409.0473" target="_blank" rel="noopener" style="color:var(--blue)">arxiv.org/abs/1409.0473</a></td></tr>
 <tr><td>Effective Approaches to Attention-based Neural Machine Translation — dot-product (multiplicative) scores</td><td>Luong et al.</td><td>2015</td><td><a href="https://arxiv.org/abs/1508.04025" target="_blank" rel="noopener" style="color:var(--blue)">arxiv.org/abs/1508.04025</a></td></tr>
 <tr><td><strong>Attention Is All You Need</strong> — scaled dot-product and multi-head attention, and the original Transformer</td><td>Vaswani et al.</td><td>2017</td><td><a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener" style="color:var(--blue)">arxiv.org/abs/1706.03762</a></td></tr>
-</table></div></details></div>
+</table></div>
 
 <!-- ── Interactive Attention Heatmap ── -->
 <div class="anim-wrap">

@@ -1,6 +1,6 @@
 <section class="section" id="sec-compare">
 <div class="sec-title">Model Cheatsheet</div>
-<div class="sec-desc">A reference, but not a lookup table — the useful version of this page is a <em>decision procedure</em>. Nearly every real choice is settled by four things you know before you fit anything: the shape of the data, how much of it there is, whether a person has to be told why, and how fast the answer must come back. Read each table below as "what the constraint forces", not "what is best", because outside a benchmark there is no best — there is only what survives your constraints and what you can defend when it fails.</div>
+<div class="sec-desc">Outside a benchmark there is no best model, only the one your constraints force and you can defend when it fails.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>A decision procedure, not a ranking: data shape, data size, whether someone must be told why, and latency choose the model before you fit anything.</li>
@@ -335,8 +335,5 @@ for c in cases:
 <li><a class="rel-link" href="#xgb"></a><span class="rel-why">the tabular default in depth, including monotone constraints for regulated models</span></li>
 <li><a class="rel-link" href="#dtree"></a><span class="rel-why">why a tree predicts a constant past its last split</span></li>
 <li><a class="rel-link" href="#biasvar"></a><span class="rel-why">the learning curve that says whether more data will help</span></li>
-<li><a class="rel-link" href="#crossval"></a><span class="rel-why">leaky splits, and a step fitted before the split finding signal in noise</span></li>
-<li><a class="rel-link" href="#calibration"></a><span class="rel-why">fixing probabilities before you price or provision from them</span></li>
-<li><a class="rel-link" href="#creditrisk"></a><span class="rel-why">PSI drift monitoring and the scorecard a regulator expects</span></li>
-</ul></aside>
+<li><a class="rel-link" href="#crossval"></a><span class="rel-why">leaky splits, and a step fitted before the split finding signal in noise</span></li></ul></aside>
 </section>

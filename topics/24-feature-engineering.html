@@ -1,11 +1,11 @@
 <section class="section" id="sec-featureeng">
 <div class="sec-title">Feature Engineering &amp; Data Processing</div>
-<div class="sec-desc">The stage where domain knowledge actually enters the model — and where essentially every leak is introduced, because the useful features are aggregates and every aggregate is a chance to let the label or the future into the input. A model that leaks scores beautifully offline and loses money in production, so the discipline here is worth more than the cleverness.</div>
+<div class="sec-desc">Domain knowledge enters the model as features, and so does almost every leak, because each useful aggregate is a chance to let the label or the future in.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Turning raw columns into inputs that carry domain knowledge: ratios, lags, rolling counts, cyclical time, missingness flags and encodings for categoricals.</li>
 <li>Target encoding swaps a category for its smoothed target mean, $(n_c\bar{y}_c + m\bar{y})/(n_c + m)$, computed out of fold so no row sees its own label.</li>
-<li>Every aggregate is a chance to leak. Ask of each feature: would it exist at prediction time, and would it have this value?</li>
+<li>Every aggregate is a chance to leak, and a leak scores well offline but loses money in production. Ask of each feature: would it exist at prediction time, and would it have this value?</li>
 <li>The trap: fitting an encoder, scaler or selector before the split. Put every step in a <code>Pipeline</code> so it refits inside each fold.</li>
 </ul></div>
 
@@ -219,9 +219,7 @@ df[&#x27;x_clipped&#x27;] = x.clip(x.quantile(.01), x.quantile(.99))</code></pre
 <ul class="rel-list">
 <li><a class="rel-link" href="#crossval"></a><span class="rel-why">the run that measures how much a selector or encoder fitted outside the fold inflates CV</span></li>
 <li><a class="rel-link" href="#pipelines"></a><span class="rel-why">point-in-time joins, feature stores and train/serve skew in the data pipeline</span></li>
-<li><a class="rel-link" href="#xgb"></a><span class="rel-why">the λ in a leaf's denominator, the same shrink-thin-evidence idea as smoothing</span></li>
 <li><a class="rel-link" href="#explain"></a><span class="rel-why">SHAP importance, used here to rank features for selection</span></li>
-<li><a class="rel-link" href="#reg"></a><span class="rel-why">L1 penalties, which do feature selection as a by-product of fitting</span></li>
 <li><a class="rel-link" href="#timeseries"></a><span class="rel-why">lags, rolling windows and splits that respect time</span></li>
 </ul></aside>
 </section>

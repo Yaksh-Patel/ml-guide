@@ -1,6 +1,6 @@
 <section class="section" id="sec-multimodal">
 <div class="sec-title">Multimodal Models</div>
-<div class="sec-desc">The trick that made multimodal work is embarrassingly simple: stop trying to translate between modalities and instead train two encoders to land in the <em>same</em> vector space. Once an image and the sentence describing it are nearby points, search, classification and captioning all become the same operation. Everything since — vision-language models, text-to-image, document understanding — is that shared space plus a way of feeding it to a language model.</div>
+<div class="sec-desc">The trick behind modern multimodal models is to stop translating between images and text and train two encoders that put a picture and its caption at the same point.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>CLIP trains an image encoder and a text encoder into one shared vector space, so search, zero-shot classification and captioning become nearest-neighbour lookups.</li>
@@ -405,7 +405,6 @@ def zero_shot(img_emb, class_prompts_emb):
 <aside class="related" aria-labelledby="rel-multimodal"><div class="rel-h" id="rel-multimodal">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#loss"></a><span class="rel-why">InfoNCE among the other losses, and why the loss defines the embedding geometry</span></li>
-<li><a class="rel-link" href="#systemdesign"></a><span class="rel-why">two-tower recommenders on in-batch negatives, and the logQ correction</span></li>
 <li><a class="rel-link" href="#attention"></a><span class="rel-why">softmax saturation and the quadratic cost behind resolution limits</span></li>
 <li><a class="rel-link" href="#vectordb"></a><span class="rel-why">indexing CLIP image vectors for text-to-image search</span></li>
 <li><a class="rel-link" href="#transfer"></a><span class="rel-why">linear probes and LoRA for adapting CLIP to a new domain</span></li>

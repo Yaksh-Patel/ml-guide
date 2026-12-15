@@ -1,6 +1,6 @@
 <section class="section" id="sec-xgb">
 <div class="sec-title">XGBoost, LightGBM &amp; CatBoost</div>
-<div class="sec-desc">Gradient boosting says "fit a tree to the gradient" and leaves open how the tree is grown and what its leaf values should be. XGBoost answers both by writing regularisation into the objective and expanding it to second order, so the leaf value, the split gain and the pruning rule all fall out of one equation; that derivation is the interview question, and it is short enough to do from memory. LightGBM and CatBoost boost the same way and differ in how they grow trees, sample rows and encode categoricals, which decides which one to pick.</div>
+<div class="sec-desc">Every rule XGBoost adds to boosting, the leaf value, the split gain and the pruning, falls out of one second-order equation short enough to derive in an interview.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Gradient boosting with a price on leaves and on large leaf values written into the objective, and the loss expanded to second order.</li>
@@ -21,13 +21,12 @@
 <div class="card-body" style="margin-top:8px">Now fix the tree's <em>structure</em> and ask for its best leaf values. Every row in leaf j gets the same output w<sub>j</sub>, so grouping the sums by leaf and writing G<sub>j</sub> = Σg<sub>i</sub>, H<sub>j</sub> = Σh<sub>i</sub> over the rows landing in that leaf, each leaf contributes G<sub>j</sub>w<sub>j</sub> + ½(H<sub>j</sub> + λ)w<sub>j</sub>². <strong>That is a one-dimensional quadratic in w<sub>j</sub></strong> — so it has an exact minimum, not an approximate one:</div>
 <div class="formula math-formula">$$w_j^{*} = -\frac{G_j}{H_j + \lambda} \qquad\text{with optimal value}\qquad -\frac{1}{2}\,\frac{G_j^2}{H_j + \lambda}$$</div>
 <div class="card-body" style="margin-top:8px"><strong>This is what the Hessian buys.</strong> First-order boosting knows only which direction to move and must borrow a step size from the learning rate; second-order boosting knows the curvature, so it can compute how far to move in one shot. Where the loss is flat (small h) it takes a big step; where the loss curves sharply (large h) it takes a small one. That is also why λ appears in a denominator — it is ridge regression on the leaf values.</div>
-<details class="deep"><summary>Show the worked example: one leaf, three penalties</summary>
-<div class="deep-body"><table class="tbl">
+<table class="tbl" style="margin-top:10px">
 <tr><th>Leaf with G = −6, H = 3</th><th>w* = 6/(3 + λ)</th></tr>
 <tr><td>λ = 0</td><td><strong>2.00</strong> — unregularised</td></tr>
 <tr><td>λ = 1</td><td><strong>1.50</strong></td></tr>
 <tr><td>λ = 10</td><td><strong>0.46</strong> — leaf outputs pulled hard toward zero</td></tr>
-</table></div></details>
+</table>
 <div class="card-body" style="margin-top:10px">Small leaves are the ones λ affects most: a leaf with few rows has a small H, so λ dominates its denominator and its output is shrunk aggressively. <strong>Regularisation is automatically strongest exactly where the evidence is thinnest</strong>, which is a much better behaviour than a uniform cap on depth.</div></div>
 
 <div class="card cp"><div class="card-title">The split score is not a heuristic — it is the objective</div>
@@ -47,7 +46,7 @@
 <tr><td>3</td><td><strong>−0.394</strong></td><td><strong>rejected — this is the pruning</strong></td></tr>
 </table>
 <div class="card-body">Note also why this split was worth making: the two children have gradients of <em>opposite sign</em> (leaf values −1.00 and +0.33), meaning the rows were pulling in different directions and averaging them was costing real objective. That is what a good split looks like in gradient space.</div></div></details>
-<div class="card-body" style="margin-top:10px">So <strong>γ is a minimum-gain threshold denominated in the units of the objective</strong>, and with <code>tree_method='hist'</code> (the default since XGBoost 2.0) pruning is not a separate pass over a grown tree — a split that does not pay γ is never made. The older <code>'exact'</code> method does it the other way: it makes every split with positive gain down to <code>max_depth</code>, then a prune pass removes splits whose gain is below γ from the bottom up, so a weak split survives if a split beneath it pays.</div></div>
+<div class="card-body" style="margin-top:10px">The −γ term makes <strong>γ a minimum-gain threshold denominated in the units of the objective</strong>, and with <code>tree_method='hist'</code> (the default since XGBoost 2.0) pruning is not a separate pass over a grown tree — a split that does not pay γ is never made. The older <code>'exact'</code> method does it the other way: it makes every split with positive gain down to <code>max_depth</code>, then a prune pass removes splits whose gain is below γ from the bottom up, so a weak split survives if a split beneath it pays.</div></div>
 
 <div class="anim-wrap"><div class="anim-title">XGBoost = gradient boosting + four engineering decisions</div>
 <svg viewBox="0 0 560 216" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
@@ -211,9 +210,7 @@ mono = xgb.XGBClassifier(n_estimators=200, monotone_constraints=&#x27;(1,&#x27; 
 <aside class="related" aria-labelledby="rel-xgb"><div class="rel-h" id="rel-xgb">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#xgbflow"></a><span class="rel-why">the whole algorithm on one zoomable map, with a worked number at every step</span></li>
-<li><a class="rel-link" href="#boosting"></a><span class="rel-why">the first-order algorithm this extends, and the learning-rate trade</span></li>
 <li><a class="rel-link" href="#dtree"></a><span class="rel-why">the Gini split search this gain replaces, and why leaves cannot extrapolate</span></li>
-<li><a class="rel-link" href="#featureeng"></a><span class="rel-why">the target-encoding leak CatBoost's ordered statistics prevent</span></li>
 <li><a class="rel-link" href="#explain"></a><span class="rel-why">TreeSHAP, which pairs with monotone constraints for adverse-action reasons</span></li>
 <li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">scale_pos_weight against resampling, and recalibrating afterwards</span></li>
 </ul></aside>

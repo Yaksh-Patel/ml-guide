@@ -1,6 +1,6 @@
 <section class="section" id="sec-backprop">
 <div class="sec-title">Backpropagation &amp; Training Loop</div>
-<div class="sec-desc">Backpropagation is not a formula to memorise — it is the observation that all the derivatives a network needs share almost all of their work, so you can compute every one of them in a single backward sweep instead of one pass per parameter. That reuse is the difference between a billion-parameter model being trainable and being arithmetically impossible.</div>
+<div class="sec-desc">Backpropagation is the observation that every derivative a network needs shares almost all its work, so one backward sweep computes them all instead of one pass per parameter.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>The chain rule organised as reuse: one backward sweep computes every parameter's gradient, for roughly the cost of two forward passes.</li>
@@ -101,7 +101,13 @@
 </ul></div>
 
 <div class="card"><div class="card-title">Concrete 2-layer gradient computation (step-by-step)</div>
-<div class="card-body">For a 2-input, 3-unit ReLU, 1-output sigmoid network trained with binary cross-entropy, the result is short. At the output the sigmoid and cross-entropy derivatives cancel, so the error signal is just <strong>prediction minus label</strong>. Each weight gradient is that layer's error signal times its input, transposed (an outer product), and each bias gradient is the error signal itself. The hidden error signal is the output error <strong>routed back through the transposed weights and masked by the ReLU gate</strong> (zero wherever the unit was off). Then every weight takes a step of size α against its gradient.</div>
+<div class="card-body">For a 2-input, 3-unit ReLU, 1-output sigmoid network trained with binary cross-entropy, the sigmoid and cross-entropy derivatives cancel, so the output error is just <strong>prediction minus label</strong>. Each weight gradient is a layer's error times its input transposed (each bias gradient is the error itself), and the hidden error is the output error <strong>routed back through the transposed weights and masked by the ReLU gate</strong>:</div>
+<div class="formula math-formula">$$\begin{aligned}
+\delta^2 &= \hat{y} - y \\
+\frac{\partial L}{\partial W^2} &= \delta^2\, (h^1)^T \\
+\delta^1 &= (W^2)^T \delta^2 \odot \mathbb{1}(z^1 > 0) \\
+\frac{\partial L}{\partial W^1} &= \delta^1\, x^T
+\end{aligned}$$</div>
 <details class="deep"><summary>Show the step-by-step derivation</summary>
 <div class="deep-body"><div class="formula math-formula">$$\begin{aligned}
 \text{Architecture: } x\,(2D) \rightarrow h\,(3D,\text{ReLU}) \rightarrow \hat{y}\,(1D,\text{sigmoid}) \\
@@ -204,8 +210,11 @@ for epoch in range(num_epochs):
 <div class="card-body" style="margin-top:10px">Three things in that loop do nothing visible when they are right and raise no error when they are missing.</div>
 <div class="card-body" style="margin-top:10px"><strong><code>zero_grad()</code>: gradients accumulate.</strong> PyTorch adds each <code>backward()</code> into <code>.grad</code> rather than replacing it, because that is what makes gradient accumulation across micro-batches possible. Omit <code>zero_grad()</code> and the gradient at step <em>k</em> is the sum of all <em>k</em> batches:</div>
 <table class="tbl" style="margin-top:10px">
-<tr><th>backward() calls without zero_grad()</th><th>1</th><th>2</th><th>3</th><th>4</th></tr>
-<tr><td>Gradient norm (single-batch norm = 1.005)</td><td>1.005</td><td>2.010</td><td>3.015</td><td><strong>4.020</strong></td></tr>
+<tr><th>backward() calls without zero_grad()</th><th>Gradient norm (single-batch norm = 1.005)</th></tr>
+<tr><td>1</td><td>1.005</td></tr>
+<tr><td>2</td><td>2.010</td></tr>
+<tr><td>3</td><td>3.015</td></tr>
+<tr><td>4</td><td><strong>4.020</strong></td></tr>
 </table>
 <div class="card-body" style="margin-top:10px">The optimiser then takes a step <em>k</em> times too large, so the symptom is a loss that oscillates or diverges after a few iterations while the code looks correct — and it is easily misdiagnosed as a learning rate that needs lowering, which partially masks it and wastes a day.</div>
 <div class="card-body" style="margin-top:10px"><strong><code>model.eval()</code> and <code>model.train()</code>: two layers change behaviour.</strong> Dropout stops zeroing activations and BatchNorm switches from batch statistics to its running estimates. Forget <code>eval()</code> and a prediction depends on whatever else was in the batch; forget <code>train()</code> after validating and the rest of training runs with dropout off and BatchNorm frozen. The BatchNorm side of this is in <a href="#nnreg">Normalization &amp; Regularization for Deep Nets</a>.</div>
@@ -528,8 +537,6 @@ for epoch in range(2001):
 <li><a class="rel-link" href="#nnflow"></a><span class="rel-why">forward pass, loss, backward pass and update on one zoomable map, with a worked number at each</span></li>
 <li><a class="rel-link" href="#weightinit"></a><span class="rel-why">how He and Xavier scaling set the per-layer factor to about 1 at step zero</span></li>
 <li><a class="rel-link" href="#nnreg"></a><span class="rel-why">how normalisation holds unit scale every step, and the train/eval switch in BatchNorm</span></li>
-<li><a class="rel-link" href="#cnn"></a><span class="rel-why">why residual connections made 100-layer networks trainable</span></li>
 <li><a class="rel-link" href="#optim"></a><span class="rel-why">choosing the learning rate and batch size the training loop hides</span></li>
-<li><a class="rel-link" href="#loss"></a><span class="rel-why">why the model outputs logits and the loss applies the sigmoid itself</span></li>
 </ul></aside>
 </section>

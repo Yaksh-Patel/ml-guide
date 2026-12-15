@@ -1,9 +1,10 @@
 <section class="section" id="sec-nnflow">
 <div class="sec-title">Training a Neural Net, Step by Step</div>
-<div class="sec-desc">One PyTorch training run, from a dataset to restored best weights, as a single flowchart. Two loops do the work: an inner loop that runs forward, loss, backward and an optimizer step once per mini-batch, and an outer loop that runs once per epoch and adds validation, the learning-rate schedule and early stopping. The theory behind each box is in <a href="#nn_basics">Perceptron &amp; MLP</a>, <a href="#loss">Loss Functions</a>, <a href="#backprop">Backpropagation &amp; Training Loop</a>, <a href="#optim">Optimizers</a> and <a href="#nnreg">Normalization &amp; Regularization for Deep Nets</a>.</div>
+<div class="sec-desc">A PyTorch training run is two nested loops and four calls that must run in order, traced here through one tiny <a href="#nn_basics">MLP</a> with numbers you can redo by hand.</div>
 
 <div class="card cb"><div class="card-title">How to read this map</div>
-<div class="card-body">Read top to bottom. The <strong>amber</strong> box is the epoch loop; its loop-back on the left starts the next epoch. The <strong>blue</strong> box nested inside it is the mini-batch loop; its loop-back on the right fetches the next batch. The purple band groups the four calls that turn a loss into new weights, in the order they must run. Hexagons are decisions. The grey footnotes follow one tiny network through the map: 2 inputs, 3 ReLU hidden units, 1 output logit, a batch of 4 rows, with every bias at 0 and the weights fixed at round values so you can redo each number by hand. Every number was computed with PyTorch 2.8 and is rounded to 3 or 4 significant figures.</div></div>
+<div class="card-body">Read top to bottom. Use the zoom controls, or Fit, to see the whole chart.</div>
+<details class="deep"><summary>Show how to read this map</summary><div class="deep-body"><div class="card-body">The <strong>amber</strong> box is the epoch loop; its loop-back on the left starts the next epoch. The <strong>blue</strong> box nested inside it is the mini-batch loop; its loop-back on the right fetches the next batch. The purple band groups the four calls that turn a loss into new weights, in the order they must run. Hexagons are decisions. The grey footnotes follow one tiny network through the map: 2 inputs, 3 ReLU hidden units, 1 output logit, a batch of 4 rows, with every bias at 0 and the weights fixed at round values so you can redo each number by hand. Every number was computed with PyTorch 2.8 and is rounded to 3 or 4 significant figures.</div></div></details></div>
 
 <div class="card ca"><div class="card-title">The map</div>
 <div class="flow" data-min="640" aria-label="Flowchart: training a neural network in PyTorch, the mini-batch loop inside the epoch loop, validation and early stopping">
@@ -205,10 +206,8 @@
 <aside class="related" aria-labelledby="rel-nnflow"><div class="rel-h" id="rel-nnflow">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#backprop"></a><span class="rel-why">the backward pass on this map, derived and checked against finite differences</span></li>
-<li><a class="rel-link" href="#optim"></a><span class="rel-why">the optimizer step: momentum, Adam, and learning-rate schedules</span></li>
 <li><a class="rel-link" href="#loss"></a><span class="rel-why">choosing the loss at the top of the loop, and what its gradient does</span></li>
 <li><a class="rel-link" href="#nnreg"></a><span class="rel-why">early stopping, weight decay, dropout and normalisation inside the epoch loop</span></li>
 <li><a class="rel-link" href="#frameworks"></a><span class="rel-why">the same loop written in PyTorch and Keras, and the bugs that break it silently</span></li>
-<li><a class="rel-link" href="#transformerflow"></a><span class="rel-why">a sibling map: the forward pass of the network this loop most often trains</span></li>
 </ul></aside>
 </section>

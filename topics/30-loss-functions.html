@@ -1,10 +1,10 @@
 <section class="section" id="sec-loss">
 <div class="sec-title">Loss Functions</div>
-<div class="sec-desc">The loss is not a scoring rule bolted onto training — it is the only statement of what you want, and every gradient the model ever sees comes from it. Each loss also encodes a probability model whether you chose one or not: squared error assumes Gaussian noise, absolute error assumes Laplace, cross-entropy assumes Bernoulli. Picking a loss is picking that assumption, and the failures in this topic are almost all cases of the assumption not matching the data.</div>
+<div class="sec-desc">Every loss quietly assumes a noise model, whether you chose one or not, and most training failures trace back to that assumption not matching the data.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>The loss is the only statement of what you want: each standard loss is a negative log-likelihood under some noise assumption.</li>
-<li>Squared error fits the conditional mean, absolute error the median, cross-entropy the class probability.</li>
+<li>Squared error fits the conditional mean (Gaussian noise), absolute error the median (Laplace), cross-entropy the class probability (Bernoulli).</li>
 <li>Cross-entropy for classifiers, since with a sigmoid or softmax output its gradient is just $\hat y - y$; Huber when outliers threaten a regression.</li>
 <li>The trap: hand the loss raw logits, not probabilities. A double softmax over 10 classes can never get the loss below 1.46.</li>
 </ul></div>
@@ -54,7 +54,7 @@
 <div class="card-body" style="margin-top:12px;margin-bottom:10px">Classification error is blind to <em>how confident</em> the prediction was. ACE is not — it uses ln() to reward confident correct predictions and heavily penalize wrong ones.</div>
 
 <div class="formula math-formula">$$ACE = -\dfrac{1}{n}\sum_i \ln\bigl(\hat{y}_{\text{correct},i}\bigr)$$</div>
-<details class="deep"><summary>Show the worked ACE for both classifiers</summary>
+<details class="deep"><summary>Show worked ACE for both classifiers</summary>
 <div class="deep-body"><div class="formula" style="font-size:13px;line-height:1.7">
 For each example, only the log-prob of the <strong>TRUE class</strong> is counted<br>
 (other terms multiply by 0 from one-hot target and vanish)<br><br>
@@ -325,6 +325,5 @@ print(&quot;floor, any logits  &quot;, round(np.log(np.e + 9) - 1, 4))          
 <li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">how hard focal loss suppresses easy examples, and why class weights are often simpler</span></li>
 <li><a class="rel-link" href="#nnreg"></a><span class="rel-why">why label smoothing regularises, and where it is standard</span></li>
 <li><a class="rel-link" href="#frameworks"></a><span class="rel-why">the row-by-row arithmetic of a saturated sigmoid fed to BCELoss</span></li>
-<li><a class="rel-link" href="#nn_basics"></a><span class="rel-why">reading the validation curve instead of the training loss</span></li>
 </ul></aside>
 </section>

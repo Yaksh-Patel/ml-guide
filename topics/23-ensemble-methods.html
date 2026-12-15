@@ -1,6 +1,6 @@
 <section class="section" id="sec-ensemble">
 <div class="sec-title">Ensemble Methods</div>
-<div class="sec-desc">Three families that all "combine models" and are betting on three completely different things. Bagging bets your error is variance. Boosting bets it is bias. Stacking bets that no single model is best everywhere and that the right weighting can be learned. Knowing which bet you are making tells you what to build — and whether the ensemble will help at all.</div>
+<div class="sec-desc">Bagging, boosting and stacking all combine models, but each bets on a different source of error, and knowing your bet tells you whether the ensemble will help at all.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Three ways to combine models, each betting on a different error: bagging on variance, boosting on bias, stacking on the error in picking one model.</li>
@@ -207,8 +207,6 @@ print(&quot;stacking&quot;, cv(StackingClassifier(
 <aside class="related" aria-labelledby="rel-ensemble"><div class="rel-h" id="rel-ensemble">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#biasvar"></a><span class="rel-why">the decomposition each family attacks one term of</span></li>
-<li><a class="rel-link" href="#rf"></a><span class="rel-why">the same correlation formula, applied across trees through feature subsampling</span></li>
-<li><a class="rel-link" href="#boosting"></a><span class="rel-why">boosting as gradient descent, and why it chases label noise</span></li>
 <li><a class="rel-link" href="#xgb"></a><span class="rel-why">the three boosting libraries that usually make up a stack</span></li>
 <li><a class="rel-link" href="#crossval"></a><span class="rel-why">k-fold mechanics behind out-of-fold meta-features</span></li>
 <li><a class="rel-link" href="#calibration"></a><span class="rel-why">putting members on one probability scale before soft voting</span></li>

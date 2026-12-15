@@ -1,6 +1,6 @@
 <section class="section" id="sec-causal">
 <div class="sec-title">Causal Inference &amp; Uplift</div>
-<div class="sec-desc">Every other topic in this atlas answers <em>what will happen</em>. This one answers <em>what would happen if I changed something</em>, and they are different questions with different mathematics. A churn model that reads login frequency will be excellent at ranking who leaves and will tell you nothing about whether making people log in more keeps them — because it learned the correlation, and you are proposing to break it. The gap between $P(Y \mid X)$ and $P(Y \mid do(X))$ is where product decisions live. A randomised experiment closes it for free; this topic is about closing it when you cannot run one, with an explicit, defensible assumption about the counterfactual you never got to see (difference-in-differences, instruments, discontinuities, synthetic controls), the collider trap that adding controls can spring, and uplift modelling, which asks not whether a treatment works on average but for whom.</div>
+<div class="sec-desc">A churn model that reads login frequency can rank who leaves well and say nothing about whether more logins would keep them, because predicting and intervening are different questions.</div>
 
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
@@ -351,6 +351,5 @@ print(&quot;adjusted (regression)&quot;, round(smf.ols(&#x27;y ~ t + sev&#x27;, 
 <li><a class="rel-link" href="#linlog"></a><span class="rel-why">the regression behind adjustment and the DiD interaction term</span></li>
 <li><a class="rel-link" href="#rf"></a><span class="rel-why">the forest that causal forests adapt to estimate heterogeneous effects</span></li>
 <li><a class="rel-link" href="#creditrisk"></a><span class="rel-why">reject inference, a selection bias where outcomes exist only for approved applicants</span></li>
-<li><a class="rel-link" href="#prob"></a><span class="rel-why">conditional probability, the observing half of seeing versus doing</span></li>
 </ul></aside>
 </section>

@@ -1,6 +1,6 @@
 <section class="section" id="sec-boosting">
 <div class="sec-title">Gradient Boosting</div>
-<div class="sec-desc">The idea that a long sequence of deliberately mediocre models, each one looking only at what its predecessors got wrong, beats a single strong model. It has held the top of tabular prediction for a decade. Where Random Forest averages away variance, boosting grinds down bias, and the rest of this topic is what that costs and buys.</div>
+<div class="sec-desc">A long line of deliberately mediocre trees, each fixing only what the ones before it got wrong, has beaten single strong models on tabular data for a decade.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>A sequence of shallow trees, each fitted to what the ensemble so far still gets wrong. It grinds down bias, where a forest averages away variance.</li>
@@ -227,8 +227,6 @@ for lr, n in [(0.3, 100), (0.1, 300), (0.03, 1000)]:
 <li><a class="rel-link" href="#xgbflow"></a><span class="rel-why">the whole algorithm on one zoomable map, with a worked number at every step</span></li>
 <li><a class="rel-link" href="#ensemble"></a><span class="rel-why">boosting against bagging side by side: bias, variance and label noise</span></li>
 <li><a class="rel-link" href="#xgb"></a><span class="rel-why">second-order leaf values, and how XGBoost, LightGBM and CatBoost differ</span></li>
-<li><a class="rel-link" href="#reg"></a><span class="rel-why">early stopping as a regulariser, and its link to an L2 penalty</span></li>
 <li><a class="rel-link" href="#crossval"></a><span class="rel-why">why a score you selected on is biased, and nested CV</span></li>
-<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">scale_pos_weight, and recalibrating the probabilities it distorts</span></li>
 </ul></aside>
 </section>

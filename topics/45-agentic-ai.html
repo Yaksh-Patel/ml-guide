@@ -1,6 +1,6 @@
 <section class="section" id="sec-agents">
 <div class="sec-title">Agentic AI</div>
-<div class="sec-desc">An agent is a loop: the model proposes an action, something executes it, the result comes back, repeat. Everything hard about agents follows from that loop running many times — reliability compounds multiplicatively so per-step accuracy that sounds excellent becomes a coin flip, cost grows quadratically because each turn resends the history, and every observation the loop ingests is untrusted input arriving on the same channel as your instructions.</div>
+<div class="sec-desc">An agent is a model calling tools in a loop, and everything hard about it comes from that loop running many times until per-step accuracy compounds into a coin flip.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>An agent is a loop: the model proposes a tool call, your code runs it, the result goes back into the history, repeat until done or capped.</li>

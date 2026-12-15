@@ -1,6 +1,6 @@
 <section class="section" id="sec-vectordb">
 <div class="sec-title">Vector Databases</div>
-<div class="sec-desc">A vector database exists because exact nearest-neighbour search does not scale and you do not actually need it. Every design decision here is a position on one trade — how much recall you will give up for how much speed and memory — and the uncomfortable part is that <strong>the recall you give up is invisible unless you measure it against a brute-force baseline</strong>, which almost nobody does before shipping.</div>
+<div class="sec-desc">Exact nearest-neighbour search does not scale, so every vector index gives up some recall for speed and memory, and that lost recall stays invisible until you measure it.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>A store for embeddings that finds the nearest vectors to a query approximately, because exact search costs O(n·d) per query and does not scale.</li>
@@ -347,7 +347,5 @@ for ef in (10, 50, 200):
 <li><a class="rel-link" href="#rag"></a><span class="rel-why">chunking, hybrid search and reranking around the index</span></li>
 <li><a class="rel-link" href="#knn"></a><span class="rel-why">why exact tree indexes stop pruning above about 20 dimensions</span></li>
 <li><a class="rel-link" href="#bert"></a><span class="rel-why">the bi-encoders that produce the vectors, and cross-encoders that rerank them</span></li>
-<li><a class="rel-link" href="#tokenization"></a><span class="rel-why">where embeddings come from and why cosine is not relevance</span></li>
-<li><a class="rel-link" href="#clustering"></a><span class="rel-why">the k-means behind IVF's Voronoi cells</span></li>
 </ul></aside>
 </section>

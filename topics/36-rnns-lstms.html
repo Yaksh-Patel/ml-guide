@@ -1,6 +1,6 @@
 <section class="section" id="sec-rnn">
 <div class="sec-title">RNNs &amp; LSTMs</div>
-<div class="sec-desc">A recurrent network applies the same weights at every timestep — weight sharing across time, exactly as a convolution shares across space. That reuse is what lets one model handle any sequence length, and it is also what breaks it, because reusing one matrix a hundred times means raising it to the hundredth power. Nearly everything in this topic follows from that single consequence.</div>
+<div class="sec-desc">Reusing one weight matrix at every timestep lets a network read sequences of any length, and also breaks it, since a hundred steps raise that matrix to the hundredth power.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>A recurrent network applies one weight matrix at every timestep and carries everything it has read in a single fixed-size hidden state.</li>
@@ -262,7 +262,6 @@ print(&quot;state norms after 20 steps:&quot;, round(np.linalg.norm(h), 3), roun
 <aside class="related" aria-labelledby="rel-rnn"><div class="rel-h" id="rel-rnn">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#attention"></a><span class="rel-why">the fix for squeezing a whole sequence into one hidden state</span></li>
-<li><a class="rel-link" href="#backprop"></a><span class="rel-why">the general product-of-factors instability, and how gradient clipping works</span></li>
 <li><a class="rel-link" href="#weightinit"></a><span class="rel-why">orthogonal initialisation for recurrent weights, and the forget-gate bias</span></li>
 <li><a class="rel-link" href="#transformers"></a><span class="rel-why">the KV cache, the one place a fixed-size recurrent state still wins</span></li>
 <li><a class="rel-link" href="#timeseries"></a><span class="rel-why">where LSTMs and GRUs sit against lag-feature boosting for forecasting</span></li>

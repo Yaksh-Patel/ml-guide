@@ -1,6 +1,6 @@
 <section class="section" id="sec-tokenization">
 <div class="sec-title">Tokenization &amp; Embeddings</div>
-<div class="sec-desc">Two conversions sit before every language model, and both leak. Tokenization chops text into a fixed vocabulary, which decides what the model can even see — it is why models are bad at arithmetic and why non-English costs more per word. Embeddings then place those tokens in a geometry where distance is supposed to mean similarity. Most retrieval failures are one of these two steps behaving exactly as designed and not as assumed.</div>
+<div class="sec-desc">Two conversions sit before every language model, and both leak, which is why models fumble arithmetic and most retrieval failures trace back to one of them.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Tokenization turns text into ids from a fixed subword vocabulary; embeddings turn those ids into vectors where distance is meant to track similarity.</li>

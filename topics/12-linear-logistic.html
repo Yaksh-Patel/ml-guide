@@ -1,6 +1,6 @@
 <section class="section" id="sec-linlog">
 <div class="sec-title">Linear &amp; Logistic Regression</div>
-<div class="sec-desc">The baseline you have to beat before you are allowed to ship anything else. Both models fit the same weighted sum of the features; one reads that sum as a quantity, the other as log-odds. Skip the step and you never find out whether the gradient-boosted ensemble bought you three points of AUC or three months of maintenance.</div>
+<div class="sec-desc">Skip the linear baseline and you never learn whether the gradient-boosted ensemble bought you three points of AUC or three months of maintenance.</div>
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Both models fit a weighted sum of the features. Linear regression reads it as the prediction; logistic regression reads it as the log-odds of a yes/no outcome.</li>
@@ -200,10 +200,6 @@ print(&quot;odds ratios  &quot;, np.exp(log.coef_[0]).round(3))
 <aside class="related" aria-labelledby="rel-linlog"><div class="rel-h" id="rel-linlog">Related</div>
 <ul class="rel-list">
 <li><a class="rel-link" href="#reg"></a><span class="rel-why">why L1 lands exactly on zero and L2 never does, worked as arithmetic</span></li>
-<li><a class="rel-link" href="#linalg"></a><span class="rel-why">why sklearn solves least squares by SVD instead of the normal equations</span></li>
-<li><a class="rel-link" href="#svm"></a><span class="rel-why">where the inverse penalty C comes from</span></li>
-<li><a class="rel-link" href="#calibration"></a><span class="rel-why">Platt scaling: logistic regression as the calibration layer on a complex model</span></li>
-<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">how class weights keep the ranking and break the probabilities</span></li>
-<li><a class="rel-link" href="#featureeng"></a><span class="rel-why">the cheap shallow-tree check for a leaking feature</span></li>
-</ul></aside>
+<li><a class="rel-link" href="#linalg"></a><span class="rel-why">why sklearn solves least squares by SVD instead of the normal equations</span></li><li><a class="rel-link" href="#calibration"></a><span class="rel-why">Platt scaling: logistic regression as the calibration layer on a complex model</span></li>
+<li><a class="rel-link" href="#imbalanced"></a><span class="rel-why">how class weights keep the ranking and break the probabilities</span></li></ul></aside>
 </section>
