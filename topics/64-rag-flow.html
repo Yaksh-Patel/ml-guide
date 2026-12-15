@@ -1,7 +1,249 @@
 <section class="section" id="sec-ragflow">
 <div class="sec-title">RAG Pipeline, Step by Step</div>
-<div class="sec-desc">Stub created for ML Atlas v2 wave 2; the chunk that owns this topic replaces it.</div>
+<div class="sec-desc">A retrieval-augmented generation system as one map: the offline pipeline that turns documents into chunks, vectors and indexes, the online path a single question takes through hybrid search, fusion, reranking and generation, and the evaluation that tells you which half failed. Why each step exists is in <a href="#rag">RAG &amp; Retrieval</a>; how the vector index works is in <a href="#vectordb">Vector Databases</a>; what an embedding is comes from <a href="#tokenization">Tokenization &amp; Embeddings</a>.</div>
 
-<div class="card cb"><div class="card-title">Coming in this wave</div>
-<div class="card-body">Placeholder.</div></div>
+<div class="card cb"><div class="card-title">How to read this map</div>
+<div class="card-body">Read top to bottom. The two grey lanes at the top run at different times: the left one runs once per corpus change and builds the indexes, the right one runs for every question. They meet where the query searches the indexes. The colours say what kind of work a box does. <strong>Purple</strong> boxes call a neural model (the embedding model, the cross-encoder, the LLM): that is where the GPU time or API cost goes. <strong>Amber</strong> is retrieval: index lookups and rank arithmetic, no model, and the band around them is where most bad answers start. <strong>Green</strong> marks what a stage produces (the indexes, the answer), <strong>red</strong> is the safe way out when nothing relevant was found, and <strong>blue</strong> is evaluation. Uncoloured boxes are plain text handling. The hexagon is the one decision. The small print in each box is a worked number you can check by hand; the offline ones follow one running example, a 2,000-document corpus. Use the zoom controls, or Fit, to see the whole chart.</div></div>
+
+<div class="card ca"><div class="card-title">The map</div>
+<div class="flow" data-min="1060" aria-label="Flowchart: RAG pipeline, offline ingest and online query, from chunking and indexing through hybrid retrieval, fusion, reranking and generation to evaluation">
+  <div class="fl-stack">
+
+    <div class="fl-row">
+
+      <div class="fl-lane fl-lane-main" id="rg-lane-off">
+        <div class="fl-lane-h">Offline · ingest · runs when the corpus changes</div>
+        <div class="fl-stack">
+
+          <div class="fl-node fl-term" id="rg-load">
+            <div class="fl-k">Start · offline</div>
+            <div class="fl-t">Load the documents</div>
+            <div class="fl-b">PDFs, wiki pages, tickets, code. Record where every passage came from: file, page, date, owner.</div>
+            <div class="fl-ex"><b>Running example</b> 2,000 documents of about 10,000 tokens each.</div>
+          </div>
+
+          <div class="fl-node" id="rg-clean">
+            <div class="fl-k">Step 1 · Clean</div>
+            <div class="fl-t">Strip the noise, keep the structure</div>
+            <div class="fl-b">Drop headers, footers, navigation and duplicate pages; repair extraction junk such as split words. Keep headings, tables and code blocks whole so the chunker can respect them.</div>
+          </div>
+
+          <div class="fl-node" id="rg-chunk">
+            <div class="fl-k">Step 2 · Chunk</div>
+            <div class="fl-t">Split into overlapping windows</div>
+            <div class="fl-b">Chunks start every $s$ tokens, where the stride $s$ is the size minus the overlap, and a new chunk starts only while it would add tokens beyond the overlap.</div>
+            <div class="fl-f">$$n = \left\lceil \frac{L - \text{overlap}}{\text{size} - \text{overlap}} \right\rceil$$</div>
+            <div class="fl-ex"><b>Example</b> $L = 10{,}000$ tokens, size 512, overlap 64 (12.5%): stride 448, $n = \lceil 9{,}936 / 448 \rceil = \lceil 22.18 \rceil = 23$. The last chunk holds tokens 9,856 to 9,999, only 144 of them. The overlap means 11,408 tokens get embedded, 14% more than the document.</div>
+          </div>
+
+          <div class="fl-node" id="rg-embed" data-tone="purple">
+            <div class="fl-k">Step 3 · Embed <span class="fl-tag" data-tone="purple">model</span></div>
+            <div class="fl-t">One vector per chunk</div>
+            <div class="fl-b">Run the embedding model over every chunk in batches and L2-normalise the output, so cosine similarity becomes a dot product.</div>
+            <div class="fl-f">$\text{memory} = n \times d \times 4$ bytes (float32)</div>
+            <div class="fl-ex"><b>Example</b> $2{,}000 \times 23 = 46{,}000$ chunks. At $d = 768$: $46{,}000 \times 768 \times 4 = 141.3$ MB. At $d = 1024$: 188.4 MB.</div>
+          </div>
+
+          <div class="fl-node" id="rg-index" data-tone="green">
+            <div class="fl-k">Step 4 · Index</div>
+            <div class="fl-t">Two indexes, one set of chunk records</div>
+            <div class="fl-b">A vector index (HNSW) for dense search and a BM25 inverted index over the same chunk text. Each chunk record keeps its id, text, source, page and date: the filters and the citations both come from here.</div>
+            <div class="fl-ex"><b>Example</b> the HNSW graph at $M = 16$ adds about 128 bytes per vector: $46{,}000 \times 128 = 5.9$ MB, 4% on top of the 141.3 MB of vectors.</div>
+          </div>
+
+        </div>
+      </div>
+
+      <div class="fl-lane fl-lane-main" id="rg-lane-on">
+        <div class="fl-lane-h">Online · per query</div>
+        <div class="fl-stack">
+
+          <div class="fl-node fl-term" id="rg-query">
+            <div class="fl-k">Start · online</div>
+            <div class="fl-t">A user's question</div>
+            <div class="fl-b">Free text, often short and missing the words the documents use.</div>
+          </div>
+
+          <div class="fl-node" id="rg-rewrite">
+            <div class="fl-k">Step 5 · Rewrite <span class="fl-tag" data-tone="amber">optional</span></div>
+            <div class="fl-t">Reshape the question for search</div>
+            <div class="fl-b"><strong>HyDE:</strong> an LLM writes a hypothetical answer and that is embedded instead. <strong>Multi-query:</strong> 3 to 5 variants, each retrieved, results fused. <strong>Expansion:</strong> add synonyms and spelled-out acronyms.</div>
+            <div class="fl-b">Skipped, the question passes through unchanged. Each rewrite is an extra LLM call before retrieval starts.</div>
+          </div>
+
+          <div class="fl-node" id="rg-qembed" data-tone="purple">
+            <div class="fl-k">Step 6 · Embed the query <span class="fl-tag" data-tone="purple">model</span></div>
+            <div class="fl-t">Same model as Step 3</div>
+            <div class="fl-b">Same model, same preprocessing, same normalisation. A different model puts the query in a different vector space and recall falls to near zero.</div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+
+    <div class="fl-zone" id="rg-retr" data-tone="amber">
+      <div class="fl-zone-h">Retrieval · most bad answers start here</div>
+      <div class="fl-stack">
+
+        <div class="fl-node" id="rg-search" data-tone="amber">
+          <div class="fl-k">Step 7 · Search</div>
+          <div class="fl-t">Query both indexes, with metadata filters</div>
+          <div class="fl-b">The query vector goes to the vector index, the query text to BM25. Filters on the chunk records (date range, source, the user's permissions) are best applied during the search: filtering a top-k afterwards can leave fewer than k.</div>
+          <div class="fl-b">Retrieve wide: 50 to 100 candidates per retriever.</div>
+        </div>
+
+        <div class="fl-branches">
+          <div class="fl-stack">
+            <div class="fl-node" id="rg-dense" data-tone="amber">
+              <div class="fl-k">Dense retriever</div>
+              <div class="fl-t">ANN top-k by cosine similarity</div>
+              <div class="fl-b">Catches paraphrases and synonyms; blurs exact strings.</div>
+              <div class="fl-ex"><b>Example</b> top 5: D3, D1, D7, D2, D9</div>
+            </div>
+          </div>
+          <div class="fl-stack">
+            <div class="fl-node" id="rg-bm25" data-tone="amber">
+              <div class="fl-k">Sparse retriever</div>
+              <div class="fl-t">BM25 top-k by term match</div>
+              <div class="fl-b">Catches product codes, names, error codes; misses paraphrases.</div>
+              <div class="fl-ex"><b>Example</b> top 5: D1, D4, D3, D8, D2</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="fl-node" id="rg-rrf" data-tone="amber">
+          <div class="fl-k">Step 8 · Fuse</div>
+          <div class="fl-t">Reciprocal rank fusion</div>
+          <div class="fl-b">Cosine and BM25 scores are on different scales, so RRF throws the scores away and adds up reciprocal ranks. Ranks start at 1; a document missing from a list gets nothing from it.</div>
+          <div class="fl-f">$$\text{RRF}(d) = \sum_{r \in \text{rankers}} \frac{1}{k + \text{rank}_r(d)}, \qquad k = 60$$</div>
+          <div class="fl-ex"><b>Example</b> D1 (ranks 2 and 1): $\frac{1}{62} + \frac{1}{61} = 0.0325$. D3 (ranks 1 and 3): $\frac{1}{61} + \frac{1}{63} = 0.0323$. D2, only 4th and 5th, scores $\frac{1}{64} + \frac{1}{65} = 0.0310$ and beats D4, 2nd in BM25 alone, at $\frac{1}{62} = 0.0161$. Fused order: D1, D3, D2, D4, D7, D8, D9.</div>
+        </div>
+
+        <div class="fl-node" id="rg-rerank" data-tone="purple">
+          <div class="fl-k">Step 9 · Rerank <span class="fl-tag" data-tone="purple">model</span></div>
+          <div class="fl-t">Cross-encoder rescoring</div>
+          <div class="fl-b">Reads the query and one chunk together with full attention and returns a relevance score. Far more precise than the vectors, and far too slow for the whole corpus: one forward pass per candidate, so it sees only the fused top 50 to 100.</div>
+          <div class="fl-b">Keep the best 3 to 5, with their scores.</div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="fl-gate" id="rg-gate">
+      <div class="fl-t">Does the best chunk clear the relevance threshold?</div>
+      <div class="fl-b">A cut-off on the reranker score, tuned on the golden set.</div>
+    </div>
+
+    <div class="fl-branches">
+      <div class="fl-stack">
+        <div class="fl-node fl-term" id="rg-abstain" data-tone="red">
+          <div class="fl-k">End · abstain</div>
+          <div class="fl-t">Say the documents do not cover it</div>
+          <div class="fl-b">Better than a fluent answer about the wrong thing. Log the question: a run of these is a gap in the corpus or a retrieval miss.</div>
+        </div>
+      </div>
+      <div class="fl-stack">
+        <div class="fl-node" id="rg-prompt">
+          <div class="fl-k">Step 10 · Build the prompt</div>
+          <div class="fl-t">Fit the chunks into the context budget</div>
+          <div class="fl-f">$$\text{room} = \text{window} - \text{system} - \text{question} - \text{answer reserve}$$</div>
+          <div class="fl-ex"><b>Example</b> $8{,}192 - 400 - 60 - 1{,}000 = 6{,}732$ tokens; $\lfloor 6{,}732 / 512 \rfloor = 13$ chunks fit, with 76 tokens spare.</div>
+          <div class="fl-b">13 is a ceiling, not a target: send the 3 to 5 reranked chunks, each tagged with a source id such as [S1], best ones first and last (models skim the middle of a long context).</div>
+        </div>
+        <div class="fl-node" id="rg-gen" data-tone="purple">
+          <div class="fl-k">Step 11 · Generate <span class="fl-tag" data-tone="purple">model</span></div>
+          <div class="fl-t">Answer from the context, cite every claim</div>
+          <div class="fl-b">The system prompt says: use only the sources, put [S2] after the claim it supports, say so if the sources disagree or do not answer the question.</div>
+        </div>
+        <div class="fl-node fl-term" id="rg-answer" data-tone="green">
+          <div class="fl-k">End · answer</div>
+          <div class="fl-t">Answer with citations</div>
+          <div class="fl-b">Each [S#] resolves to document, page and date through the chunk records from Step 4. Log the retrieved chunks next to the answer.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fl-zone" id="rg-eval" data-tone="blue">
+      <div class="fl-zone-h">Step 12 · Evaluate · golden set before every deploy, about 5% of live answers</div>
+      <div class="fl-branches">
+        <div class="fl-stack">
+          <div class="fl-node" id="rg-ev-ret" data-tone="blue">
+            <div class="fl-k">Retrieval · RAGAS</div>
+            <div class="fl-t">Context precision and context recall</div>
+            <div class="fl-b">Precision: are the relevant chunks ranked at the top? RAGAS averages precision@k over the ranks that hold a relevant chunk ($v_k = 1$):</div>
+            <div class="fl-f">$$\text{CP@}K = \frac{\sum_{k=1}^{K} \text{P@}k \cdot v_k}{\text{relevant chunks in top } K}$$</div>
+            <div class="fl-ex"><b>Example</b> relevance 1, 0, 1, 1, 0: $\text{P@}1 = 1$, $\text{P@}3 = 0.667$, $\text{P@}4 = 0.75$, so $\text{CP@}5 = (1 + 0.667 + 0.75)/3 = 0.81$. The plain fraction is 3/5 = 0.6; the same three chunks ranked first would score 1.0.</div>
+            <div class="fl-b">Recall: share of the reference answer's claims that the retrieved context supports.</div>
+            <div class="fl-ex"><b>Example</b> 3 of 4 reference claims found in the context: 0.75.</div>
+          </div>
+        </div>
+        <div class="fl-stack">
+          <div class="fl-node" id="rg-ev-gen" data-tone="blue">
+            <div class="fl-k">Generation · RAGAS</div>
+            <div class="fl-t">Faithfulness and answer relevance</div>
+            <div class="fl-b">Faithfulness: an LLM judge splits the answer into claims and checks each against the retrieved context.</div>
+            <div class="fl-f">$$\text{faithfulness} = \frac{\text{supported claims}}{\text{claims in the answer}}$$</div>
+            <div class="fl-ex"><b>Example</b> 5 claims, 4 supported by the chunks: $4/5 = 0.80$, under the usual 0.90 target: one claim is not backed by anything that was retrieved.</div>
+            <div class="fl-b">Answer relevance: how closely the answer addresses the question, scored by embedding similarity between them.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <div class="fl-edges" hidden>
+    <i data-e="rg-load rg-clean"></i>
+    <i data-e="rg-clean rg-chunk"></i>
+    <i data-e="rg-chunk rg-embed" data-label="46,000 chunks"></i>
+    <i data-e="rg-embed rg-index"></i>
+
+    <i data-e="rg-query rg-rewrite"></i>
+    <i data-e="rg-rewrite rg-qembed"></i>
+
+    <i data-e="rg-lane-off rg-retr" data-label="both indexes"></i>
+    <i data-e="rg-lane-on rg-retr" data-label="query vector + text"></i>
+
+    <i data-e="rg-search rg-dense"></i>
+    <i data-e="rg-search rg-bm25"></i>
+    <i data-e="rg-dense rg-rrf"></i>
+    <i data-e="rg-bm25 rg-rrf"></i>
+    <i data-e="rg-rrf rg-rerank" data-label="fused top 50–100"></i>
+    <i data-e="rg-rerank rg-gate" data-label="top 3–5 + scores"></i>
+
+    <i data-e="rg-gate rg-abstain" data-route="side" data-label="No"></i>
+    <i data-e="rg-gate rg-prompt" data-route="side" data-label="Yes"></i>
+    <i data-e="rg-prompt rg-gen"></i>
+    <i data-e="rg-gen rg-answer"></i>
+
+    <i data-e="rg-abstain rg-eval" data-dash="1" data-label="graded too"></i>
+    <i data-e="rg-answer rg-eval" data-label="question, chunks, answer"></i>
+  </div>
+</div></div>
+
+<div class="card cp"><div class="card-title">Where each failure shows up</div>
+<div class="card-body">The evaluation band is split the way the pipeline is: two metrics look only at what retrieval returned, two look at what the model did with it. That split is the point. A retrieval failure and a generation failure produce different symptoms and have disjoint fixes, and you can only tell them apart if the retrieved chunks were logged with the answer.</div>
+<table class="tbl">
+<tr><th>Step on the map</th><th>Typical failure</th><th>What it looks like</th><th>Metric that drops</th><th>Usual fix</th></tr>
+<tr><td><strong>Chunk (2)</strong></td><td>a claim and its qualifier land in different chunks</td><td>confident half-truths</td><td>context recall</td><td>larger chunks or more overlap; small-to-big retrieval</td></tr>
+<tr><td><strong>Embed (3, 6)</strong></td><td>wrong-domain model, or query and documents embedded differently</td><td>"no information" when the document plainly exists</td><td>context recall</td><td>domain embedder; one model enforced on both sides</td></tr>
+<tr><td><strong>Search and fuse (7, 8)</strong></td><td>exact terms (codes, names) missed by dense search; filter applied after top-k</td><td>misses on precise lookups; fewer than k results</td><td>context recall</td><td>add BM25 and RRF; filter during the search</td></tr>
+<tr><td><strong>Rerank (9)</strong></td><td>skipped, or k too large</td><td>right chunk retrieved but buried among noise</td><td>context precision</td><td>cross-encoder on the top 50; send 3 to 5</td></tr>
+<tr><td><strong>Gate</strong></td><td>threshold too low, or no gate</td><td>a fluent answer about the wrong thing</td><td>faithfulness, answer relevance</td><td>tune the cut-off on questions the corpus cannot answer</td></tr>
+<tr><td><strong>Generate (11)</strong></td><td>model ignores or contradicts a correct chunk</td><td>answer disagrees with a chunk sitting in its context</td><td>faithfulness</td><td>"only from the sources" prompt, enforced citations, a stronger model</td></tr>
+<tr><td><strong>Ingest, over time</strong></td><td>documents changed but not re-indexed</td><td>correct citations to outdated pages</td><td>none of the four (needs a fresh reference set)</td><td>incremental re-indexing on document change</td></tr>
+</table></div>
+
+<div class="card cc"><div class="card-title">What real systems add</div>
+<div class="card-body">The map is the plain single-pass pipeline. Production systems keep its shape and change a few steps.</div>
+<ul class="bul">
+<li><strong>Small-to-big retrieval.</strong> Search on small chunks (about 128 tokens) for precision, then hand the model the larger parent passage (about 512) for completeness. It needs a child-to-parent mapping in the chunk records, and it decouples chunk size from top-k, which on the map are one decision because of the context budget in Step 10</li>
+<li><strong>Incremental ingest.</strong> The offline lane runs per changed document, not per corpus: re-chunk, re-embed and replace that document's chunks in both indexes. A deleted document has to leave the vector index and the BM25 index, or it keeps being cited</li>
+<li><strong>Permission filters on every query.</strong> Enterprise search over mail, chat and drives filters each retrieval by what the asking user may read, using the same metadata path as the date and source filters in Step 7</li>
+<li><strong>One model for dense and sparse.</strong> BGE-M3 produces a dense vector and learned sparse weights from one encoder, which can replace the separate BM25 index; RRF still fuses the two lists</li>
+<li><strong>Loops instead of one pass.</strong> Iterative and agentic RAG retrieve, draft, and retrieve again with a refined query; corrective RAG re-retrieves when a faithfulness check fails. Each loop is the online lane run again, so latency and cost multiply</li>
+<li><strong>Caching.</strong> Identical and near-identical questions are answered from a cache keyed on the query embedding, skipping Steps 6 to 11</li>
+</ul>
+<div class="box warn"><div class="bl">faithful is not the same as correct</div>
+<p>A common misreading of the evaluation band is that a high faithfulness score means the answer is right. Faithfulness only asks whether each claim is supported by the chunks that were retrieved. If retrieval returned an outdated policy page, an answer that repeats it exactly scores 1.0 and is wrong. That is why faithfulness is read together with context recall against a reference answer, and why a drop in answer quality is diagnosed from the retrieval side first.</p></div></div>
 </section>

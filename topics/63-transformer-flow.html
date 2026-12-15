@@ -1,7 +1,265 @@
 <section class="section" id="sec-transformerflow">
 <div class="sec-title">Transformer Forward Pass, Step by Step</div>
-<div class="sec-desc">Stub created for ML Atlas v2 wave 2; the chunk that owns this topic replaces it.</div>
+<div class="sec-desc">One decoder-only language model turning a prompt into its next token, as a single flowchart: tokenizer, embedding lookup, N identical decoder blocks, the LM head and the sampling choice, then the loop that feeds each new token back in. The mechanism inside one attention layer is explained in <a href="#attention">Attention</a>, the block design and its serving costs in <a href="#transformers">Transformers</a>, the tokenizer in <a href="#tokenization">Tokenization &amp; Embeddings</a>, and decoding settings in <a href="#llm">LLMs: Scaling, Alignment &amp; Use</a>.</div>
 
-<div class="card cb"><div class="card-title">Coming in this wave</div>
-<div class="card-body">Placeholder.</div></div>
+<div class="card cb"><div class="card-title">How to read this map</div>
+<div class="card-body">Read top to bottom. The <strong>amber</strong> box is the generation loop: one pass through it produces one new token, and its loop-back arrow on the left feeds that token in again. The <strong>blue</strong> box nested inside it is the stack of N decoder blocks; its loop-back on the right runs the same steps with the next block's weights. Inside a block, the <strong>purple</strong> band is the attention sublayer, the only place where tokens read from other tokens, and the <strong>cyan</strong> band is the feed-forward sublayer, which works on each token on its own. Hexagons are decisions; green marks outputs. The small print follows one prompt through a toy Llama-style model whose shapes were printed by running it: GPT-2's tokenizer (vocabulary 50,257), $d_{\text{model}} = 12$, 3 heads of $d_k = 4$, N = 2 blocks, a SwiGLU hidden width of 32, RMSNorm and RoPE. Positions count from 0. Steps 6 to 9 carry one worked attention row from raw scores to the output vector. Use the zoom controls, or Fit, to see the whole chart.</div></div>
+
+<div class="card ca"><div class="card-title">The map</div>
+<div class="flow" data-min="760" aria-label="Flowchart: decoder-only transformer forward pass, from prompt text through tokenizer, embeddings, N decoder blocks, LM head and sampling, with the generation loop">
+  <div class="fl-stack">
+
+    <div class="fl-node fl-term" id="tf-text">
+      <div class="fl-k">Start</div>
+      <div class="fl-t">Prompt text</div>
+      <div class="fl-b">Characters. The model never sees them directly.</div>
+      <div class="fl-ex"><b>Running example</b> "The cat sat on the"</div>
+    </div>
+
+    <div class="fl-node" id="tf-tok">
+      <div class="fl-k">Step 1 · Tokenize</div>
+      <div class="fl-t">Byte-level BPE turns the text into token ids</div>
+      <div class="fl-b">A fixed vocabulary, fitted to a corpus before the model was trained. A leading space belongs to the token that follows it.</div>
+      <div class="fl-ex"><b>Example</b> "The" 464 · " cat" 3797 · " sat" 3332 · " on" 319 · " the" 262, so T = 5. Without its space, "the" is a different token, 1169.</div>
+    </div>
+
+    <div class="fl-loop" id="tf-gen" data-tone="amber">
+      <div class="fl-loop-h">Generation loop · one pass per new token</div>
+      <div class="fl-stack">
+
+        <div class="fl-node" id="tf-emb" data-tone="amber">
+          <div class="fl-k">Step 2 · Embed</div>
+          <div class="fl-t">Look up one row of the embedding table per id</div>
+          <div class="fl-f">$X = E[\text{ids}], \qquad E \in \mathbb{R}^{V \times d}$</div>
+          <div class="fl-b">Nothing about position is added here: the running example uses RoPE, which rotates q and k inside every attention layer (step 5). GPT-2 instead adds a learned vector per position, $P[\text{pos}]$, at this point.</div>
+          <div class="fl-ex"><b>Example</b> E is 50,257 × 12 = 603,084 weights. X is (5, 12), one row of 12 numbers per token. The first pass (prefill) embeds all 5 tokens; every later pass embeds only the newest one.</div>
+        </div>
+
+        <div class="fl-loop" id="tf-blocks" data-tone="blue">
+          <div class="fl-loop-h">Decoder block ℓ = 1 … N · shape in = shape out = (T, d)</div>
+          <div class="fl-stack">
+
+            <div class="fl-zone" data-tone="purple">
+              <div class="fl-zone-h">Attention sublayer · each token reads earlier tokens</div>
+              <div class="fl-stack">
+
+                <div class="fl-node" id="tf-n1" data-tone="purple">
+                  <div class="fl-k">Step 3 · Pre-norm</div>
+                  <div class="fl-t">RMSNorm each token's row</div>
+                  <div class="fl-f">$h = \dfrac{x}{\sqrt{\frac{1}{d}\sum_j x_j^2 + \epsilon}} \odot g$</div>
+                  <div class="fl-b">Only the sublayer's input is normalised; x itself carries on untouched along the residual path. GPT-2 uses LayerNorm here, which also subtracts the mean.</div>
+                </div>
+
+                <div class="fl-node" id="tf-qkv" data-tone="purple">
+                  <div class="fl-k">Step 4 · Project</div>
+                  <div class="fl-t">Q, K and V projections, split into heads</div>
+                  <div class="fl-f">$Q = hW_Q, \quad K = hW_K, \quad V = hW_V$</div>
+                  <div class="fl-b">Each W is d × d. The d columns are cut into H heads of $d_k = d / H$, and each head attends on its own.</div>
+                  <div class="fl-ex"><b>Example</b> Q, K and V are each (3, 5, 4): heads × tokens × $d_k$.</div>
+                </div>
+
+                <div class="fl-node" id="tf-rope" data-tone="purple">
+                  <div class="fl-k">Step 5 · Position <span class="fl-tag" data-tone="purple">RoPE</span></div>
+                  <div class="fl-t">Rotate each q and k by an angle set by its position m</div>
+                  <div class="fl-f">$\theta_i = 10000^{-2i/d_k}, \qquad \text{angle}_i = m\,\theta_i$</div>
+                  <div class="fl-b">Each pair of dimensions turns by its own angle; V is not rotated. Because q and k both turn, their dot product depends only on the offset between their positions.</div>
+                  <div class="fl-ex"><b>Example</b> $d_k = 4$ gives 2 pairs, θ = 1 and 0.01. At m = 2 the angles are 2 and 0.02 rad, so the pair (1, 0) becomes (−0.416, 0.909). One random q, k pair scores 0.3152 at positions (2, 0) and again at (5, 3).</div>
+                </div>
+
+                <div class="fl-node fl-mini" id="tf-kv">
+                  <div class="fl-k">KV cache</div>
+                  <div class="fl-t">Store this layer's K and V</div>
+                  <div class="fl-b">Prefill writes all T positions; each later pass appends one. Q is never cached: only the newest token is asking.</div>
+                  <div class="fl-ex"><b>Example</b> 2 (K and V) × 2 layers × 3 heads × 4 × 4 bytes = 192 bytes per token, 960 after prefill.</div>
+                </div>
+
+                <div class="fl-node" id="tf-score" data-tone="purple">
+                  <div class="fl-k">Step 6 · Scores</div>
+                  <div class="fl-t">Every query against every key, scaled</div>
+                  <div class="fl-f">$S = \dfrac{QK^{\top}}{\sqrt{d_k}}$</div>
+                  <div class="fl-b">One T × T grid per head. Dividing by $\sqrt{d_k}$ brings the logits back to unit scale, so the softmax stays trainable.</div>
+                  <div class="fl-ex"><b>Worked row</b> query " sat" (m = 2), one head: $q \cdot k_j$ = 2, 1, 3, 0.5, 4 for j = 0 … 4. Divided by $\sqrt{4} = 2$: 1.0, 0.5, 1.5, 0.25, 2.0. All scores: (3, 5, 5).</div>
+                </div>
+
+                <div class="fl-node" id="tf-mask" data-tone="purple">
+                  <div class="fl-k">Step 7 · Causal mask</div>
+                  <div class="fl-t">Block every key that comes later</div>
+                  <div class="fl-f">$S_{mn} = -\infty \quad \text{for } n &gt; m$</div>
+                  <div class="fl-b">The whole prompt is processed at once, so without the mask position m could read the very token it is meant to predict.</div>
+                  <div class="fl-ex"><b>Worked row</b> 1.0, 0.5, 1.5, −∞, −∞. The largest score, 2.0 on the future " the", is one of the two removed.</div>
+                </div>
+
+                <div class="fl-node" id="tf-soft" data-tone="purple">
+                  <div class="fl-k">Step 8 · Softmax</div>
+                  <div class="fl-t">Each row becomes weights that sum to 1</div>
+                  <div class="fl-f">$A_{mn} = \dfrac{e^{S_{mn}}}{\sum_{n'} e^{S_{mn'}}}$</div>
+                  <div class="fl-ex"><b>Worked row</b> $e^{1.0}, e^{0.5}, e^{1.5}$ = 2.718, 1.649, 4.482, sum 8.849. Weights 0.307, 0.186, 0.507, 0, 0. Without the mask, 0.495 of the weight would have gone to the two future tokens.</div>
+                </div>
+
+                <div class="fl-node" id="tf-mix" data-tone="purple">
+                  <div class="fl-k">Step 9 · Mix and project</div>
+                  <div class="fl-t">Weighted sum of values, heads concatenated, output projection</div>
+                  <div class="fl-f">$a = \big[A_1 V_1;\ \dots;\ A_H V_H\big]\, W_O$</div>
+                  <div class="fl-ex"><b>Worked row</b> with $v_0$ = (1, 0, 0, 1), $v_1$ = (0, 1, 0, 0), $v_2$ = (0, 0, 1, 1): 0.307 $v_0$ + 0.186 $v_1$ + 0.507 $v_2$ = (0.307, 0.186, 0.507, 0.814). Three heads of 4 concatenate back to 12, and $W_O$ is 12 × 12. The four attention matrices hold $4d^2$ = 576 weights.</div>
+                </div>
+
+              </div>
+            </div>
+
+            <div class="fl-node fl-mini" id="tf-res1">
+              <div class="fl-k">Residual add</div>
+              <div class="fl-t">$x \leftarrow x + a$</div>
+              <div class="fl-b">The sublayer only adds to x; it never replaces it.</div>
+            </div>
+
+            <div class="fl-zone" data-tone="cyan">
+              <div class="fl-zone-h">Feed-forward sublayer · each token on its own</div>
+              <div class="fl-stack">
+
+                <div class="fl-node" id="tf-n2" data-tone="cyan">
+                  <div class="fl-k">Step 10 · Pre-norm</div>
+                  <div class="fl-t">RMSNorm again</div>
+                  <div class="fl-b">The same form as step 3, with its own gain g.</div>
+                </div>
+
+                <div class="fl-node" id="tf-ffn" data-tone="cyan">
+                  <div class="fl-k">Step 11 · SwiGLU FFN</div>
+                  <div class="fl-t">Widen, gate, narrow: row by row, no mixing</div>
+                  <div class="fl-f">$f = \big(\operatorname{SiLU}(hW_1) \odot hW_3\big)\, W_2$</div>
+                  <div class="fl-b">A gated version of the GELU MLP (GPT-2: one up-projection to 4d). A hidden width of 8d/3 keeps the parameter count of a 4d MLP.</div>
+                  <div class="fl-ex"><b>Example</b> 12 → 32 → 12, since 8 × 12 / 3 = 32. Weights 3 × 12 × 32 = 1,152, twice the attention's 576: two thirds of the block.</div>
+                </div>
+
+              </div>
+            </div>
+
+            <div class="fl-node fl-mini" id="tf-res2">
+              <div class="fl-k">Residual add</div>
+              <div class="fl-t">$x \leftarrow x + f$</div>
+              <div class="fl-b">Output (5, 12), the same shape that came in.</div>
+            </div>
+
+            <div class="fl-gate" id="tf-gate-l">
+              <div class="fl-t">Was that block N?</div>
+              <div class="fl-b">N = 2 here; 32 in a 7B model.</div>
+            </div>
+
+          </div>
+        </div>
+
+        <div class="fl-node" id="tf-fnorm" data-tone="amber">
+          <div class="fl-k">Step 12 · Final norm</div>
+          <div class="fl-t">One last RMSNorm</div>
+          <div class="fl-b">Pre-norm blocks leave the residual stream itself unnormalised, so it is normalised once before the head.</div>
+        </div>
+
+        <div class="fl-node" id="tf-head" data-tone="amber">
+          <div class="fl-k">Step 13 · LM head</div>
+          <div class="fl-t">One logit per vocabulary entry</div>
+          <div class="fl-f">$z = h_{\text{last}}\, W_{\text{out}}, \qquad W_{\text{out}} \in \mathbb{R}^{d \times V}$</div>
+          <div class="fl-b">Only the last position's row picks the next token. In training every row is used, each predicting the token after it. GPT-2 ties $W_{\text{out}}$ to $E^{\top}$; Llama keeps a separate matrix.</div>
+          <div class="fl-ex"><b>Example</b> logits (5, 50,257); the next token comes from row 4, " the". An untied head is another 603,084 weights, so in this toy the embedding and head are 99.7% of all 1,209,684 parameters.</div>
+        </div>
+
+        <div class="fl-gate" id="tf-gate-t">
+          <div class="fl-t">Temperature = 0?</div>
+          <div class="fl-b">Pick the top token, or sample.</div>
+        </div>
+
+        <div class="fl-branches">
+          <div class="fl-stack">
+            <div class="fl-node" id="tf-greedy" data-tone="green">
+              <div class="fl-k">Greedy</div>
+              <div class="fl-t">Take the arg max</div>
+              <div class="fl-b">Deterministic: the same prompt gives the same text.</div>
+              <div class="fl-ex"><b>Example</b> " mat", the highest logit (3.0).</div>
+            </div>
+          </div>
+          <div class="fl-stack">
+            <div class="fl-node" id="tf-sample" data-tone="green">
+              <div class="fl-k">Sample</div>
+              <div class="fl-t">Temperature, top-p, then draw</div>
+              <div class="fl-f">$p = \operatorname{softmax}(z / T)$</div>
+              <div class="fl-b">Top-p keeps the smallest set of tokens whose probability reaches p, renormalises, and draws one.</div>
+              <div class="fl-ex"><b>Example</b> illustrative top-5 logits (a random toy gives noise): " mat" 3.0, " floor" 2.2, " bed" 1.6, " couch" 1.0, " roof" −0.5. At T = 0.7: 0.659, 0.210, 0.089, 0.038, 0.004. Top-p 0.9 keeps the first three (cumulative 0.958), renormalised to 0.688, 0.219, 0.093.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="fl-node" id="tf-append" data-tone="amber">
+          <div class="fl-k">Step 14 · Append</div>
+          <div class="fl-t">Add the chosen id to the sequence</div>
+          <div class="fl-ex"><b>Example</b> " mat" is id 2603; the sequence is now 6 ids long.</div>
+        </div>
+
+        <div class="fl-gate" id="tf-gate-s">
+          <div class="fl-t">End-of-text token, or max_new_tokens reached?</div>
+          <div class="fl-b">GPT-2's end-of-text id is 50256.</div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="fl-node fl-term" id="tf-end" data-tone="green">
+      <div class="fl-k">End</div>
+      <div class="fl-t">Generated text</div>
+      <div class="fl-b">The new ids, decoded back into characters.</div>
+    </div>
+
+  </div>
+  <div class="fl-edges" hidden>
+    <i data-e="tf-text tf-tok"></i>
+    <i data-e="tf-tok tf-emb" data-label="5 ids"></i>
+    <i data-e="tf-emb tf-n1" data-label="x"></i>
+    <i data-e="tf-n1 tf-qkv"></i>
+    <i data-e="tf-qkv tf-rope"></i>
+    <i data-e="tf-rope tf-kv" data-label="rotated K, and V"></i>
+    <i data-e="tf-kv tf-score" data-label="K, V for every position so far"></i>
+    <i data-e="tf-score tf-mask"></i>
+    <i data-e="tf-mask tf-soft"></i>
+    <i data-e="tf-soft tf-mix"></i>
+    <i data-e="tf-mix tf-res1" data-label="a"></i>
+    <i data-e="tf-res1 tf-n2"></i>
+    <i data-e="tf-n2 tf-ffn"></i>
+    <i data-e="tf-ffn tf-res2" data-label="f"></i>
+    <i data-e="tf-res2 tf-gate-l"></i>
+    <i data-e="tf-gate-l tf-n1" data-route="rail" data-rail="tf-blocks" data-side="r" data-label="No · ℓ ← ℓ + 1" data-tone="blue"></i>
+    <i data-e="tf-gate-l tf-fnorm" data-label="Yes"></i>
+    <i data-e="tf-fnorm tf-head"></i>
+    <i data-e="tf-head tf-gate-t" data-label="last row of logits"></i>
+    <i data-e="tf-gate-t tf-greedy" data-route="side" data-label="Yes"></i>
+    <i data-e="tf-gate-t tf-sample" data-route="side" data-label="No"></i>
+    <i data-e="tf-greedy tf-append"></i>
+    <i data-e="tf-sample tf-append"></i>
+    <i data-e="tf-append tf-gate-s"></i>
+    <i data-e="tf-gate-s tf-emb" data-route="rail" data-rail="tf-gen" data-side="l" data-label="No · decode: new token only" data-tone="amber"></i>
+    <i data-e="tf-gate-s tf-end" data-label="Yes"></i>
+  </div>
+</div></div>
+
+<div class="card cp"><div class="card-title">Prefill and decode: one map, two shapes</div>
+<div class="card-body">The first pass through the amber loop and every later pass run the same steps with different shapes. The first, <strong>prefill</strong>, pushes the whole prompt through at once. Each later pass, <strong>decode</strong>, pushes only the token just chosen and reads everything earlier from the KV cache. The decode column below was checked by running the toy model both ways: its logits for " mat" match a full recompute of all 6 tokens.</div>
+<table class="tbl">
+<tr><th>Step</th><th>Prefill: "The cat sat on the"</th><th>Decode: " mat" at position 5</th></tr>
+<tr><td><strong>Embed (2)</strong></td><td>X is (5, 12)</td><td>x is (1, 12)</td></tr>
+<tr><td><strong>Project (4)</strong></td><td>Q, K, V each (3, 5, 4)</td><td>Q, K, V each (3, 1, 4); the new K and V are appended, so the cache holds (3, 6, 4)</td></tr>
+<tr><td><strong>Scores (6)</strong></td><td>(3, 5, 5): 25 entries per head</td><td>(3, 1, 6): 6 entries per head</td></tr>
+<tr><td><strong>Mask (7)</strong></td><td>needed: 10 of the 25 entries per head are future keys</td><td>has no effect: every key in the cache is in the new token's past</td></tr>
+<tr><td><strong>LM head (13)</strong></td><td>(5, 50,257), last row used</td><td>(1, 50,257)</td></tr>
+<tr><td><strong>KV cache after</strong></td><td>960 bytes</td><td>1,152 bytes (+192 per token)</td></tr>
+</table>
+<div class="card-body">The two phases are limited by different things. Prefill is compute-bound and parallel: all T rows go through each matrix multiply together. Decode is memory-bandwidth-bound and serial: one row reads every weight and the whole cache to produce one token. That is why time-to-first-token and tokens-per-second are reported separately (<a href="#transformers">Transformers</a> has the full argument). At real scale the cache is the cost that matters: a 7B-class model (32 layers, 32 heads of 128, fp16) stores 524,288 bytes per token, 2.1 GB for one 4,096-token sequence, and grouped-query attention with 8 KV heads cuts that to 537 MB.</div></div>
+
+<div class="card cc"><div class="card-title">What real models change</div>
+<div class="card-body">The map is the plain algorithm at toy size. Production models keep every step and change their size and implementation:</div>
+<ul class="bul">
+<li><strong>Size.</strong> Llama-2-7B has $d_{\text{model}}$ = 4,096, 32 heads of $d_k$ = 128, N = 32 blocks, a SwiGLU hidden width of 11,008 (8d/3 = 10,923, rounded up to a multiple of 256) and a 32,000-token SentencePiece vocabulary: 6.74B parameters in all. The proportions flip from the toy: there the embedding and head are 99.7% of the weights; here they are 3.9% and the blocks hold the rest.</li>
+<li><strong>Grouped-query attention.</strong> Llama-2-70B and later models give K and V fewer heads than Q, so several query heads share one cached key/value head. Step 4 projects to fewer K and V columns, and the cache shrinks by the same ratio.</li>
+<li><strong>Fused attention.</strong> FlashAttention computes steps 6 to 9 in tiles with a running softmax, so the T × T score grid is never stored. The arithmetic is the same; the memory traffic is not.</li>
+<li><strong>Masks for batches.</strong> When prompts of different lengths share a batch, a padding mask joins the causal mask. Both are needed and they block different things.</li>
+<li><strong>Decoding options.</strong> Temperature 0 is implemented as the greedy branch, not as a division by zero. Top-k, repetition penalties and stop sequences sit at the sampling gate; a common pairing is temperature 0.7 with top-p 0.9 (see <a href="#llm">LLMs: Scaling, Alignment &amp; Use</a>).</li>
+<li><strong>Small details.</strong> Llama's linear layers have no bias terms; GPT-2's do. Dropout exists only in training. Weights and the cache are usually bf16 or fp16, or quantised further for serving.</li>
+</ul>
+<div class="box warn"><div class="bl">one pass, many predictions</div>
+<p>A common misreading is that the model makes one prediction per forward pass. In training, a single pass over a T-token sequence produces T predictions at once, row m predicting token m + 1, and the causal mask is what keeps each row honest. Generation uses only the last row, which is why it needs the amber loop and why the KV cache matters: without the cache, pass k would recompute K and V for all earlier tokens, and those values never change.</p></div></div>
 </section>
