@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           # assets.py compares every topic against the pre-revamp baseline with
-          # `git show cdf20c9:...`, so the full history has to be present.
+          # `git show 13a1cf4:...`, so the full history has to be present.
           fetch-depth: 0
 
       - uses: actions/setup-python@v5
@@ -36,8 +36,8 @@ jobs:
 
       # The important one: guards against a rewrite silently dropping a diagram,
       # table or interactive widget. Any count going down fails the build.
-      - name: Assets — nothing lost against the cdf20c9 baseline
-        run: python3 tools/assets.py cdf20c9 --all
+      - name: Assets — nothing lost against the 13a1cf4 baseline
+        run: python3 tools/assets.py 13a1cf4 --all
 
       # The interactive runners promise "press Run and it works". Executing them
       # is what caught a never-run assert in Linear Algebra comparing a

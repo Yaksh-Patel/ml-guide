@@ -2,7 +2,7 @@
 """Asset accounting for the revamp: never silently drop an interactive block.
 
 Usage:  python3 tools/assets.py <baseline-commit> <topic> [<topic> ...]
-        python3 tools/assets.py cdf20c9 --all
+        python3 tools/assets.py 13a1cf4 --all
 
 Prints anim / svg / script / code-runner / table / pre counts before and after.
 ANY COUNT GOING DOWN IS A LOST ASSET, not a simplification. Two widgets were
@@ -13,8 +13,11 @@ nearly lost this way:
                       div-depth walk alone dropped it
 blocks() below handles both. Use it, not a hand-rolled regex.
 
-cdf20c9 is the commit immediately BEFORE the prose revamp began — the right
-baseline for checking that a rewrite kept everything.
+The baseline is 13a1cf4, the end of the v2 dedupe (wave 2, 2026-12-15). Before
+that it was cdf20c9, the commit immediately before the prose revamp; the dedupe
+moved figures and tables between topics on purpose (each move or removal is named
+in its chunk's commit message), so it was moved to the post-dedupe state. Move it
+again only after a deliberate restructure, and say why in the commit.
 
 Topics are matched to the baseline by id (the root  id="sec-<id>"), not by file
 name: v2 renumbered and renamed the files (tools/renumber.py), and a by-name

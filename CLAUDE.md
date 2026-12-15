@@ -27,7 +27,7 @@ section before touching that area.
 ## Verify
 ```bash
 python3 tools/check_topics.py --all && python3 tools/audit_markup.py --all && python3 tools/check_css_hooks.py
-python3 tools/assets.py cdf20c9 --all   # any count going down = a lost diagram/code/table
+python3 tools/assets.py 13a1cf4 --all   # any count going down = a lost diagram/code/table
 python3 tools/run_runners.py
 cd /tmp/domtest && node smoke.mjs <repo> && node kxstrict.mjs <repo> && node kxinline.mjs <repo>
 python3 -m http.server 8000   # preview; topics need HTTP, not file://

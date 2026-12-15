@@ -436,7 +436,7 @@ stdlib and it stays tight.
   wrappers carry `style` attributes (`06-bias-variance`), a widget's `<script>` can sit
   *outside* its wrapper div (`09-confusion-roc`), and `code-runner\b` also matches
   `code-runner-header`, which silently duplicated a header. Then check with
-  `python3 tools/assets.py cdf20c9 <topics…>` — **any count going down is a lost asset,
+  `python3 tools/assets.py 13a1cf4 <topics…>` — **any count going down is a lost asset,
   not a simplification.** Do not "fix" `counts()`: it deliberately counts raw string
   occurrences, so `runner=2` for a single widget is correct.
 - **`check_topics.py` only tracks `div` and `section`.** A stray `</tt>`, an unclosed
