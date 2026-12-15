@@ -30,8 +30,7 @@
 <tr><td>Monitoring</td><td>PSI on feature distributions + FPR + fraud catch rate daily</td><td>Both data drift (input shift) and concept drift (fraud pattern change) are critical</td></tr>
 </table>
 
-<div class="g2" style="margin-top:8px">
-<div class="card cb"><div class="card-title">Latency budget (50ms total)</div>
+<div class="card cb" style="margin-top:8px"><div class="card-title">Latency budget (50ms total)</div>
 <table class="tbl"><tr><th>Component</th><th>Budget</th></tr>
 <tr><td>Network (client → API)</td><td>5ms</td></tr>
 <tr><td>Feature lookup (Redis)</td><td>3ms</td></tr>
@@ -41,30 +40,13 @@
 <tr><td><strong>Total P50</strong></td><td><strong>~15ms</strong></td></tr>
 <tr><td><strong>Total P99</strong></td><td><strong>&lt;50ms</strong></td></tr>
 </table>
-<div class="card-body" style="margin-top:10px"><strong>Note the gap between 15 ms of work and a 50 ms budget — that headroom is the design, not slack.</strong> Percentiles do not add across dependencies, so a handful of calls that are each slow 1% of the time make the aggregate slow far more often than 1%. The headroom absorbs that. It is also why the DB write is off the critical path: anything that does not change the decision should not be allowed to delay it.</div></div>
-<div class="card ca"><div class="card-title">Class imbalance strategy</div>
-<ul class="bul">
-  <li>Fraud rate is typically 0.1–1% — severe class imbalance</li>
-  <li><strong>Don't oversample at training time</strong> — adjust decision threshold instead</li>
-  <li>Use <strong>scale_pos_weight</strong> in LightGBM (= negatives / positives)</li>
-  <li>Evaluate with <strong>PR-AUC</strong> not ROC-AUC — ROC is misleading under heavy imbalance</li>
-  <li>Business metric: cost matrix (false negative = fraud loss; false positive = customer friction)</li>
-</ul>
-<div class="card-body" style="margin-top:10px">The reason ROC-AUC misleads here is the base rate, and it is worth having the arithmetic rather than the slogan — see the worked table below.</div></div>
-</div>
+<div class="card-body" style="margin-top:10px"><strong>Note the gap between 15 ms of work and a 50 ms budget — that headroom is the design, not slack.</strong> It absorbs the tail: a request that waits on several calls is slow far more often than any one of them (the arithmetic is in <a href="#mlops">MLOps &amp; Deployment</a>). It is also why the DB write is off the critical path: anything that does not change the decision should not be allowed to delay it.</div></div>
 
-<div class="card cr" style="margin-top:13px"><div class="card-title">Worked — why a "95% accurate" fraud model drowns the review queue</div>
-<div class="card-body">Take 100,000 transactions at a <strong>0.1% fraud rate</strong>: 100 fraudulent, 99,900 legitimate. Run a model with an excellent-sounding 80% recall and a 1% false-positive rate.</div>
-<table class="tbl" style="margin-top:10px">
-<tr><th>False-positive rate</th><th>Fraud caught (TP)</th><th>False alarms (FP)</th><th>Precision</th><th>False alarms per catch</th></tr>
-<tr><td>1%</td><td>80</td><td><strong>999</strong></td><td><strong>7.4%</strong></td><td>12.5</td></tr>
-<tr><td>0.1%</td><td>80</td><td>100</td><td>44.5%</td><td>1.2</td></tr>
-<tr><td>0.01%</td><td>80</td><td>10</td><td>88.9%</td><td>0.1</td></tr>
-</table>
-<div class="card-body" style="margin-top:10px"><strong>At a 1% false-positive rate — which sounds unobjectionable — 13 out of every 14 flagged transactions are legitimate.</strong> The model is fine; the base rate is doing the damage, because 1% of 99,900 legitimate transactions dwarfs 80% of 100 fraudulent ones. This is why the domain evaluates on PR-AUC: ROC-AUC's x-axis is FPR, and the entire operating region you care about is squashed into its leftmost 1%, so two models with visibly different precision can share an ROC-AUC.</div>
+<div class="card cr" style="margin-top:13px"><div class="card-title">From score to decision: the tiered response</div>
+<div class="card-body">Fraud runs at 0.1–1% of transactions. Handle the imbalance with class weights (<code>scale_pos_weight</code> in LightGBM) and a moved threshold rather than oversampling (<a href="#imbalanced">Imbalanced Datasets</a>), and evaluate on PR-AUC: at this base rate even a 1% false-positive rate buries the frauds under false alarms, and ROC-AUC hides it (<a href="#confusion">Confusion Matrix &amp; ROC</a> works the numbers).</div>
 <div class="card-body" style="margin-top:8px">The design consequence is that <strong>the threshold is a capacity decision, not a statistical one.</strong> If the review team can process 200 cases a day, the threshold is set where the daily alert volume is 200 — and then the question becomes how much fraud you catch inside that budget. This is the moment to introduce a <strong>tiered response</strong> rather than a single cutoff: decline outright above a high score, step up to 3-D Secure or an OTP in the middle band, and allow below it. A middle tier converts the precision problem into a friction problem, which is far cheaper, and proposing it unprompted is a strong signal in an interview.</div>
 <div class="card-body" style="margin-top:8px"><a href="https://yaksh-patel.github.io/credit-scorecard-sandbox/" target="_blank" rel="noopener"><strong>Try it →</strong></a> The same decision, with money attached: the scorecard sandbox puts a threshold slider against approval rate, expected loss and profit, so you can see the operating point move rather than reason about it.</div>
-<div class="card-body" style="margin-top:8px">One more consequence of the delayed labels in the table above: <strong>a declined transaction never generates an outcome</strong>, so the training set only contains behaviour from transactions you allowed. That is the reject-inference problem from the credit-risk topic, arriving here through the fraud queue, and the practical mitigation is the same — let a small random sample through the rule, and use the resulting losses as the price of an unbiased sample.</div>
+<div class="card-body" style="margin-top:8px">One more consequence of the delayed labels in the table above: <strong>a declined transaction never generates an outcome</strong>, so the training set only contains behaviour from transactions you allowed. That is the reject-inference problem from <a href="#creditrisk">Credit Risk &amp; Scorecards</a>, arriving here through the fraud queue, and the practical mitigation is the same — let a small random sample through the rule, and use the resulting losses as the price of an unbiased sample.</div>
 </div>
 
 <!-- CASE STUDY 2 -->
@@ -120,17 +102,11 @@
 </table>
 <div class="card-body" style="margin-top:10px">So the architecture is not a preference. <strong>Stage one must be sub-linear</strong> — an ANN index over embeddings, an inverted index, or a heuristic — because anything that touches every item is already too slow. Stage two can afford to be expensive precisely because stage one made the candidate set small. Say this out loud early; the decomposition is most of what the question is testing.</div>
 <div class="box warn" style="margin-top:10px"><div class="bl">the ceiling nobody mentions: retrieval caps the whole system</div><p>If stage-one recall@1000 is <strong>0.85</strong>, then 15% of the truly relevant items were never handed to the ranker — and no reranker, however good, can recover them. <strong>End-to-end recall is bounded above by stage-one recall</strong>, so a team grinding on reranker features while retrieval quietly drops a seventh of the relevant set is optimising the wrong stage. Measure recall@K of the candidate generator as a first-class metric, and tune K against it: raising K from 500 to 2,000 often buys more than any reranker change, at a cost you can read straight off the latency budget.</p></div>
+<ul class="bul" style="margin-top:10px">
+  <li><strong>The retrieval layer:</strong> dense retrieval (an ANN index over bi-encoder embeddings) and sparse retrieval (BM25) run side by side and are fused by rank, because they miss different things. Retrieval recall caps the system, so that is where to measure first. How hybrid search and rank fusion work is in <a href="#rag">RAG &amp; Retrieval</a>; the ANN indexes themselves (HNSW, IVF, PQ) are in <a href="#vectordb">Vector Databases</a>.</li>
+</ul>
 </div>
 
-<div class="g2">
-<div class="card cp"><div class="card-title">Retrieval layer details</div>
-<ul class="bul">
-  <li><strong>Dense retrieval (ANN):</strong> embed query + docs with same bi-encoder (e.g., E5, BGE); find nearest neighbours with FAISS/HNSW; handles semantic similarity</li>
-  <li><strong>Sparse retrieval (BM25):</strong> TF-IDF-based keyword matching; fast via inverted index; misses synonyms</li>
-  <li><strong>Hybrid search:</strong> combine dense + sparse scores (RRF or learned weighting); outperforms either alone on most benchmarks</li>
-  <li><strong>HNSW index:</strong> hierarchical navigable small world graph — sub-linear ANN search, build once, query in ~1ms</li>
-</ul>
-<div class="card-body" style="margin-top:10px"><strong>Hybrid wins because the two retrievers fail differently.</strong> Dense retrieval misses exact identifiers — a part number, a rare surname, an error code — because they are poorly represented in embedding space; BM25 nails those and misses paraphrase. Their errors are close to uncorrelated, which is exactly the condition under which combining helps, and it is also why reciprocal rank fusion works so well despite ignoring the scores' magnitudes: the two scoring scales are not comparable, so fusing on rank sidesteps calibrating them.</div></div>
 <div class="card cc"><div class="card-title">Ranking (LTR) details</div>
 <ul class="bul">
   <li><strong>Learning-to-rank (LTR):</strong> given (query, doc) pairs, predict a relevance score</li>
@@ -141,7 +117,6 @@
   <li><strong>Offline metric:</strong> NDCG@10; online metric: click-through rate, session engagement</li>
 </ul>
 <div class="card-body" style="margin-top:10px"><strong>Pointwise is the wrong loss for a ranking problem</strong> and it is the default people reach for. Squared error on a relevance label treats an error at rank 1 and rank 200 as equally bad, when only the top handful is ever seen. Pairwise and listwise losses put the gradient where the user looks — LambdaMART weights each pair swap by how much it would move NDCG, which is the cleanest expression of that idea and the reason it remained the production default for so long.</div></div>
-</div>
 
 <!-- CASE STUDY 3 -->
 <div class="card-title">Case study 3 — recommendation system (end-to-end)</div>
@@ -151,7 +126,7 @@
 <tr><td>Candidate generation</td><td>Two-tower model: user tower + item tower → approximate nearest neighbours</td><td>Enables offline pre-computation of item embeddings; fast retrieval</td></tr>
 <tr><td>Ranking</td><td>Wide &amp; Deep or DCN-v2 (factorisation + neural)</td><td>Captures low-order feature interactions (wide) + high-order (deep)</td></tr>
 <tr><td>Objective</td><td>Multi-task: click + watch time + share (weighted sum)</td><td>Optimising click alone causes clickbait; watch time adds quality signal</td></tr>
-<tr><td>Cold start</td><td>Content-based fallback for new items; popularity-based for new users</td><td>Collaborative filtering fails without interaction history</td></tr>
+<tr><td>Cold start</td><td>Content-based fallback for new items; popularity-based for new users</td><td>Collaborative filtering fails without interaction history; the full treatment is in <a href="#bipartite">Bipartite Graphs &amp; Recommendation</a></td></tr>
 <tr><td>Freshness</td><td>Item embeddings updated daily; user embeddings updated every hour</td><td>User interests shift faster than item characteristics</td></tr>
 <tr><td>Diversity</td><td>MMR (Maximal Marginal Relevance) reranking at serving time</td><td>Avoid showing 10 identical items; improves long-term retention</td></tr>
 </table>
@@ -167,8 +142,8 @@ e_i &= g_\phi(i_\text{features}) \quad \text{[item tower — pre-computed offlin
   <li>Train with <strong>in-batch negatives:</strong> other items in the same batch serve as negatives — no explicit negative sampling needed</li>
   <li>Hard negatives (high-scoring but not interacted) significantly improve retrieval quality</li>
 </ul>
-<div class="card-body" style="margin-top:10px"><strong>The towers never touch until the dot product, and that constraint is the entire point.</strong> Because the item tower cannot see the query, every item embedding can be computed offline and loaded into an ANN index — which is what makes retrieval over 50M items possible at all. A cross-encoder that attends over the query and item jointly is strictly more accurate and cannot be precomputed, so it belongs in stage two on 1,000 candidates. Two-tower for retrieval, cross-encoder for reranking, and the reason is precomputability rather than accuracy.</div>
-<div class="card-body" style="margin-top:8px">One correction worth making to in-batch negatives: they are sampled by <em>popularity</em>, since popular items appear in more batches, so the model over-penalises them. Production systems apply a <strong>logQ correction</strong> — subtracting the log sampling probability from the logit — and skipping it is a real and commonly missed bug.</div></div>
+<div class="card-body" style="margin-top:10px"><strong>The towers never touch until the dot product, and that constraint is the entire point.</strong> Because the item tower cannot see the query, every item embedding can be computed offline and loaded into an ANN index — which is what makes retrieval over 50M items possible at all. A cross-encoder that attends over the query and item jointly is strictly more accurate and cannot be precomputed, so it belongs in stage two on 1,000 candidates. Two-tower for retrieval, cross-encoder for reranking, and the reason is precomputability rather than accuracy. (The bi-encoder / cross-encoder distinction is in <a href="#bert">BERT &amp; Encoder Models</a>; reranking with a cross-encoder in <a href="#rag">RAG &amp; Retrieval</a>.)</div>
+<div class="card-body" style="margin-top:8px">One correction worth making to in-batch negatives: they are sampled by <em>popularity</em>, since popular items appear in more batches, so the model over-penalises them. Production systems apply a <strong>logQ correction</strong> — subtracting the log sampling probability from the logit — and skipping it is a real and commonly missed bug. The same in-batch softmax is InfoNCE (<a href="#loss">Loss Functions</a>), and CLIP trains on it with batches of 32,768 (<a href="#multimodal">Multimodal Models</a>).</div></div>
 <div class="card cb"><div class="card-title">Data flywheel</div>
 <div class="card-body">The core competitive advantage in recommendation systems is the feedback loop:</div>
 <ul class="bul" style="margin-top:8px">
@@ -199,11 +174,11 @@ e_i &= g_\phi(i_\text{features}) \quad \text{[item tower — pre-computed offlin
 <ul class="bul">
   <li><strong>Quantise model (INT8):</strong> 2–4× faster inference, &lt;1% accuracy drop</li>
   <li><strong>Distill large model:</strong> smaller, faster, some accuracy cost</li>
-  <li><strong>Approximate neighbours (FAISS):</strong> 100× faster than exact; tiny accuracy loss</li>
+  <li><strong>Approximate neighbours (FAISS):</strong> 100× faster than exact; tiny accuracy loss (<a href="#vectordb">Vector Databases</a>)</li>
   <li><strong>Async enrichment:</strong> serve fast with base features; enrich asynchronously for human review queue</li>
   <li><strong>Feature precomputation:</strong> move expensive features offline to feature store</li>
 </ul>
-<div class="card-body" style="margin-top:10px"><strong>Precomputation is the one that changes the shape of the system rather than shaving a constant.</strong> Every other row trades a little accuracy for speed; moving a feature offline removes it from the request path entirely. The limit is freshness — anything precomputed is as stale as its last refresh — so the design question is per-feature: how fast does this signal decay? A 90-day average tolerates a nightly job; a velocity counter in a card-testing attack does not.</div></div>
+<div class="card-body" style="margin-top:10px"><strong>Precomputation is the one that changes the shape of the system rather than shaving a constant.</strong> Every other row trades a little accuracy for speed; moving a feature offline removes it from the request path entirely. The limit is freshness: precompute what decays slowly and stream only what freshness requires (<a href="#pipelines">Data Engineering for ML</a>).</div></div>
 <div class="card ca"><div class="card-title">Scalability patterns</div>
 <ul class="bul">
   <li><strong>Stateless serving:</strong> each prediction independent → horizontal scaling trivial</li>
@@ -218,16 +193,15 @@ e_i &= g_\phi(i_\text{features}) \quad \text{[item tower — pre-computed offlin
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
   <li><strong>Designing before the numbers exist.</strong> Peak QPS, P99 budget, catalogue size, label delay, cost of each error direction. Without them you are picking an architecture for an undefined problem</li>
-  <li><strong>Single-stage scoring over the full catalogue.</strong> 50M items at 40µs each is 2,000 seconds. Retrieval must be sub-linear; ranking is affordable only because retrieval made the set small</li>
-  <li><strong>Tuning the reranker while retrieval leaks.</strong> End-to-end recall is capped by stage-one recall@K — at 0.85, a seventh of the relevant items never reach the ranker and no reranker recovers them</li>
-  <li><strong>Quoting ROC-AUC on a 0.1% base rate.</strong> The operating region is the leftmost 1% of the x-axis. Use PR-AUC, and quote precision at the alert volume the review team can actually process</li>
-  <li><strong>A threshold chosen statistically rather than from capacity.</strong> If reviewers handle 200 cases a day, that volume sets the cutoff — then ask how much fraud fits inside it. And consider a middle tier (step-up auth) instead of a binary decision</li>
-  <li><strong>Training on raw clicks.</strong> Position determines clicks as much as relevance — a 6× apparent gap can be entirely the slot. Position-as-a-feature, IPW with clipped weights, or randomisation</li>
+  <li><strong>Single-stage scoring over the full catalogue.</strong> The funnel arithmetic above rules it out. Retrieval must be sub-linear; ranking is affordable only because retrieval made the set small</li>
+  <li><strong>Tuning the reranker while retrieval leaks.</strong> End-to-end recall is capped by stage-one recall@K, and no reranker recovers what stage one dropped. Measure it first</li>
+  <li><strong>Quoting ROC-AUC on a rare-event problem, and choosing the threshold statistically.</strong> Use PR-AUC, set the cutoff from the alert volume reviewers can process, and consider a step-up middle tier instead of a binary decision</li>
+  <li><strong>Training on raw clicks.</strong> Position determines clicks as much as relevance, as the worked example shows. Position-as-a-feature, IPW with clipped weights, or randomisation</li>
   <li><strong>In-batch negatives without the logQ correction.</strong> Popular items appear in more batches and get over-penalised</li>
   <li><strong>A cross-encoder in the retrieval stage.</strong> It cannot be precomputed, which is the entire reason two-tower exists. Cross-encoders belong on the 1,000 candidates, not the 50 million</li>
   <li><strong>Pointwise loss for a ranking problem.</strong> It treats an error at rank 1 and rank 200 alike, when only the top few are seen</li>
   <li><strong>Feature lookups on the critical path.</strong> Joining user history from a warehouse at serving time destroys P99. Precompute to Redis, and batch the lookups into one multi-get rather than a loop</li>
-  <li><strong>No cold-start plan.</strong> It is asked every time. New users get popularity or onboarding preferences; new items get content features and a deliberate exploration budget, because without exposure they never earn interactions</li>
+  <li><strong>No cold-start plan.</strong> It is asked every time, and new users and new items need different answers (<a href="#bipartite">Bipartite Graphs &amp; Recommendation</a>)</li>
   <li><strong>No fallback path.</strong> When the feature store times out, the system must degrade to a default or a simpler model — not return an error or score a null confidently</li>
 </ul></div>
 
@@ -241,10 +215,10 @@ e_i &= g_\phi(i_\text{features}) \quad \text{[item tower — pre-computed offlin
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Spend the first three minutes getting five numbers.</strong> "Peak QPS, P99 latency budget, catalogue size, how labels arrive and how late, and the cost of each error direction. Those determine the architecture — after that I can say 'therefore' instead of 'I would use'. And I'm optimising a business metric subject to a latency constraint, not maximising AUC."</p>
-<p style="margin-top:8px"><strong>Derive the two-stage funnel rather than naming it.</strong> "If the ranker takes 40 microseconds per candidate, scoring 50 million items is 2,000 seconds and scoring a thousand is 40 milliseconds. So stage one has to be sub-linear — ANN or an inverted index — and stage two can be expensive precisely because stage one made the set small. Then the part people skip: <em>end-to-end recall is capped by stage-one recall@K</em>. At recall@1000 of 0.85, a seventh of the relevant items never reach the ranker, so I'd measure that as a first-class metric before touching reranker features."</p>
-<p style="margin-top:8px"><strong>On fraud, lead with the base rate.</strong> "At a 0.1% fraud rate, 100,000 transactions contain 100 frauds. Catch 80% at a 1% false-positive rate and you generate 999 false alarms — precision 7.4%, about 13 false alarms per catch. The model is fine; the base rate is the problem, and it is why ROC-AUC misleads and PR-AUC doesn't. So the threshold comes from review capacity — 200 cases a day means the cutoff sits at 200 alerts — and I'd propose a middle tier with step-up authentication rather than a binary allow/decline."</p>
-<p style="margin-top:8px"><strong>Raise position bias before you are asked.</strong> "Clicks measure position as much as relevance. Two equally relevant items, one at slot 1 and one at slot 10 with an examination propensity of about 0.17, show CTRs of 0.30 and 0.05 — a 6× gap that is entirely the slot. Fixes in order of cost: position as a training feature held constant at serving, IPW with clipped weights, or randomisation, which is the only one that produces genuinely unbiased data and costs real engagement to get it."</p>
-<p style="margin-top:8px"><strong>Do the capacity arithmetic out loud.</strong> "8,000 QPS times a 40 ms service time is 320 concurrent requests; at 70% utilisation that's about 457 replicas. I target 70% rather than 95% because queueing delay rises non-linearly near saturation — and halving service time halves the fleet, so latency work is capacity work."</p>
+<p style="margin-top:8px"><strong>Derive the two-stage funnel rather than naming it.</strong> Walk through the 40-microsecond arithmetic above, conclude that stage one has to be sub-linear, then add the part people skip: "end-to-end recall is capped by stage-one recall@K, so I'd measure that as a first-class metric before touching reranker features."</p>
+<p style="margin-top:8px"><strong>On fraud, lead with the base rate and end with capacity.</strong> "At a 0.1% fraud rate even a 1% false-positive rate means most alerts are legitimate, so I evaluate on PR-AUC, set the threshold from what the review team can process, and propose a middle tier with step-up authentication rather than a binary allow/decline."</p>
+<p style="margin-top:8px"><strong>Raise position bias before you are asked.</strong> Use the two-item example above (a 6× CTR gap that is entirely the slot), then give the fixes in order of cost: position as a training feature held constant at serving, IPW with clipped weights, or randomisation, the only one that produces genuinely unbiased data.</p>
+<p style="margin-top:8px"><strong>Do the capacity arithmetic out loud.</strong> The replica sum above takes ten seconds and turns "we need it faster" into a fleet size; almost nobody does it.</p>
 <p style="margin-top:8px"><strong>What not to say.</strong> Do not open with a model architecture — requirements first, always. Do not put a cross-encoder in retrieval; it cannot be precomputed, which is why two-tower exists. Do not say "I'd train a neural net on clicks" without immediately naming the debiasing. Do not leave cold start to the end — it is asked every time, and the answer is different for new users and new items. And always state the fallback: what the system returns when the feature store times out, because a design with no degraded mode is not a production design.</p>
 </div>
 
@@ -281,9 +255,7 @@ print(&quot;budget&quot;, sum(BUDGET_MS.values()), &quot;of&quot;, REQ[&#x27;p99
 # Getting this decomposition out loud early is most of the interview.
 
 # ---- Training/serving skew is the failure everyone hits -------------------
-# One transformation implementation, shared by both paths. If the offline job
-# computes a feature in SQL and the service recomputes it in Python, they WILL
-# diverge, and the model will quietly degrade.
+# One feature definition for both paths (Data Engineering for ML has the example).
 
 # ---- What to monitor (in priority order) ---------------------------------
 MONITOR = [&#x27;p99 latency&#x27;, &#x27;feature null rate&#x27;, &#x27;prediction distribution&#x27;,

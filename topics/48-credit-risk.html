@@ -10,8 +10,8 @@
 <tr><th>Stated PD</th><th>True PD</th><th>Provisioned EL</th><th>Actual EL</th><th>Shortfall</th></tr>
 <tr><td>3%</td><td>6%</td><td>£270</td><td>£540</td><td><strong>100% under-provisioned</strong></td></tr>
 </table>
-<div class="card-body" style="margin-top:10px"><strong>The ranking was perfect and the number was wrong, and only the number reaches the balance sheet.</strong> That is why calibration is not a refinement here — a model with excellent Gini and miscalibrated PDs will price correctly relative to itself and provision incorrectly in absolute terms, and the error scales with the size of the book. Every limit, price and provision is built on the absolute PD, which is the precise reason this domain distrusts models that only rank well.</div>
-<div class="card-body" style="margin-top:8px">It is also why <strong>resampling and class weighting are treated with suspicion in regulated models</strong>. Both deliberately change the base rate the model believes in, so both destroy calibration by construction. If you use them, recalibrate to the true observed default rate before the output goes anywhere near a provision.</div></div>
+<div class="card-body" style="margin-top:10px"><strong>The ranking was perfect and the number was wrong, and only the number reaches the balance sheet.</strong> Ranking is enough to sort a queue; only calibration survives being multiplied by exposure. A model with excellent Gini and miscalibrated PDs prices correctly relative to itself and provisions incorrectly in absolute terms, and the error scales with the size of the book, because every limit, price and provision is built on the absolute PD.</div>
+<div class="card-body" style="margin-top:8px">The same reason makes <strong>resampling and class weighting suspect in regulated models</strong>: both shift the base rate the model believes in (<a href="#imbalanced">Imbalanced Datasets</a>), so the output must be recalibrated to the observed default rate (<a href="#calibration">Calibration</a>) before it goes anywhere near a provision.</div></div>
 
 <div class="card cg"><div class="card-title">Weight of evidence, computed</div>
 <div class="card-body">WoE replaces a bin with the log-odds of default within it, relative to the portfolio. The point is that it converts anything — ordinal, nominal, missing — into a single monotonic numeric scale that a logistic regression can use and a regulator can read.</div>
@@ -52,24 +52,24 @@
 <div class="card-body" style="margin-top:8px">The related timing constraint: the <strong>performance window</strong> must be long enough for defaults to mature. With a 90-days-past-due definition and a 12-month window, an account opened 4 months ago cannot yet be labelled — so recent, most-relevant data is unusable, and every scorecard is trained on a world at least a year old. That lag is not a modelling flaw, it is the shape of the problem, and it is why population stability monitoring matters as much as it does.</div></div>
 
 <div class="card ca"><div class="card-title">Monitoring: PSI computed, and why it leads performance</div>
-<div class="card-body">Gini tells you whether the model still discriminates. It can only tell you that <em>after</em> outcomes mature — which, per the window above, is a year late. PSI tells you whether the population has moved, and it is available immediately.</div>
+<div class="card-body">Gini tells you whether the model still discriminates. It can only tell you that <em>after</em> outcomes mature — which, per the window above, is a year late. PSI tells you whether the applicant population has moved, and it is available the day the applications arrive. <strong>PSI is the leading indicator and Gini the lagging one</strong>: a shift in the applicant mix shows up in PSI this month and in default performance next year. This is the credit case of a general rule, that label delay makes performance a lagging indicator; the drift taxonomy behind it (covariate, prior, concept) is in <a href="#mlops">MLOps &amp; Deployment</a>.</div>
 <div class="formula math-formula">$$\text{PSI} = \sum_i \big(\text{actual\%}_i - \text{expected\%}_i\big)\cdot\ln\!\left(\frac{\text{actual\%}_i}{\text{expected\%}_i}\right)$$</div>
-<div class="card-body" style="margin-top:8px">Score bands that held 25% of applicants each at development, compared against today:</div>
+<div class="card-body" style="margin-top:8px">Bin the scores on the development sample (deciles are usual), compare each bin's share today with its share then, and floor an empty bin at a small ε, or its logarithm sends PSI to infinity. The bands are convention rather than theory, but they are the convention a validator will apply: <strong>below 0.10 stable, 0.10–0.25 investigate, above 0.25 act</strong> — for a scorecard, recalibrate or rebuild. Four score bands that held 25% of applicants each at development, compared against today:</div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>Scenario</th><th>Band distribution now</th><th>PSI</th><th>Action</th></tr>
-<tr><td>Mild drift</td><td>15 / 25 / 30 / 30</td><td><strong>0.069</strong></td><td>below 0.10 — stable, keep monitoring</td></tr>
-<tr><td>Large drift</td><td>10 / 20 / 30 / 40</td><td><strong>0.228</strong></td><td>0.10–0.25 — investigate now, rebuild imminent</td></tr>
+<tr><td>Mild drift</td><td>15 / 25 / 30 / 30</td><td><strong>0.069</strong></td><td>stable — keep monitoring</td></tr>
+<tr><td>Large drift</td><td>10 / 20 / 30 / 40</td><td><strong>0.228</strong></td><td>investigate now — a rebuild is close</td></tr>
 </table>
-<div class="card-body" style="margin-top:10px">Note the shape of the formula: it is symmetrised relative entropy, so it penalises movement in either direction and grows quickly once a band's share halves or doubles. The conventional bands — under 0.10 stable, 0.10–0.25 investigate, above 0.25 rebuild — are convention rather than theory, but they are the convention a validator will apply.</div>
-<div class="card-body" style="margin-top:8px"><strong>The reason this matters more than it looks:</strong> PSI is a leading indicator and Gini is a lagging one. A shift in the applicant mix shows up in PSI this month and in default performance next year. Teams that monitor only discrimination discover the problem three quarters after it started, which is also three quarters of mispriced lending. Track <strong>CSI per feature</strong> alongside it — a stable overall score can hide two features drifting in offsetting directions, and knowing <em>which</em> input moved is what makes the fix tractable.</div>
+<div class="card-body" style="margin-top:10px">Note the shape of the formula: it is symmetrised relative entropy (the KL divergence taken both ways and added), so it penalises movement in either direction and grows quickly once a band's share halves or doubles. In the large-drift row the two outer bands, 25% → 10% and 25% → 40%, contribute 0.137 and 0.071 of the 0.228; the two middle bands add only 0.020. The figure at the end of the page draws a shift of 0.31, just past 0.25.</div>
+<div class="card-body" style="margin-top:8px"><strong>The reason this matters more than it looks:</strong> teams that monitor only discrimination discover the problem three quarters after it started, which is also three quarters of mispriced lending. Track <strong>CSI per feature</strong> alongside it — the same formula on each input's bins, read against the same bands. A stable overall score can hide two features drifting in offsetting directions, and knowing <em>which</em> input moved is what makes the fix tractable.</div>
 <div class="card-body" style="margin-top:8px"><a href="https://yaksh-patel.github.io/credit-scorecard-sandbox/#drift" target="_blank" rel="noopener"><strong>Try it →</strong></a> The sandbox has a scenario where two features drift hard in offsetting directions: the overall score PSI reads 0.003 — perfectly stable — while a feature CSI sits at 0.435. Watching only the aggregate you would see nothing.</div></div>
 
 <div class="card"><div class="card-title">Model validation &amp; regulatory compliance</div>
 <table class="tbl"><tr><th>Test</th><th>What It Checks</th><th>Threshold</th></tr>
 <tr><td>Gini / AUC</td><td>Discrimination power</td><td>Gini &gt; 30% (application), &gt; 40% (behavioral)</td></tr>
 <tr><td>KS Statistic</td><td>Max separation between score distributions</td><td>KS &lt; 20 weak, 20–40 acceptable, &gt; 40 good (industry rule of thumb, as in <a href="#confusion">Confusion Matrix &amp; ROC</a>)</td></tr>
-<tr><td>PSI (Population Stability Index)</td><td>Has score distribution shifted since model was built?</td><td>PSI &lt; 0.10 stable, &gt; 0.25 rebuild needed</td></tr>
-<tr><td>CSI (Characteristic Stability Index)</td><td>Has each feature's distribution shifted?</td><td>Same thresholds as PSI</td></tr>
+<tr><td>PSI (Population Stability Index)</td><td>Has score distribution shifted since model was built?</td><td>the PSI bands above</td></tr>
+<tr><td>CSI (Characteristic Stability Index)</td><td>Has each feature's distribution shifted?</td><td>the same bands, per feature</td></tr>
 <tr><td>Calibration test</td><td>Does predicted PD match observed default rate?</td><td>Binomial test per score band</td></tr>
 <tr><td>Backtesting</td><td>How would model have performed on historical vintage?</td><td>Gini within 5% of current = stable</td></tr></table></div>
 
@@ -78,16 +78,14 @@
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
-<li><strong>Observation point and performance window not cleanly separated.</strong> Features must be strictly as-at the observation date and the label strictly from the window after it. Any overlap is leakage, and in credit it is the most common one — often via a field that gets updated when an account deteriorates</li>
+<li><strong>Observation point and performance window not cleanly separated.</strong> Features must be strictly as-at the observation date and the label strictly from the window after it. Any overlap is leakage, and in credit it is the most common one — often via a field that gets updated when an account deteriorates, or a bureau pull taken after the observation date. The concept is in <a href="#featureeng">Feature Engineering</a>, the as-of join that enforces it in <a href="#pipelines">Data Engineering for ML</a></li>
 <li><strong>Ignoring reject inference entirely.</strong> Your sample is the population your last policy approved. The model has no evidence about the region you are proposing to lend into</li>
 <li><strong>Quoting AUC as the headline.</strong> Not wrong, but the domain speaks Gini (2·AUC − 1) and KS. AUC 0.75 is Gini 0.50; the application-scorecard floor of Gini 0.30 is AUC 0.65. Using the local vocabulary signals domain familiarity</li>
-<li><strong>Trusting a well-ranked, uncalibrated PD.</strong> It goes into a multiplication. Ranking is enough to sort a queue and only calibration survives being multiplied by exposure</li>
-<li><strong>Resampling or class weighting without recalibrating.</strong> Both change the implied base rate on purpose. Fine for ranking, disqualifying for provisioning</li>
+<li><strong>Trusting a well-ranked, uncalibrated PD</strong> — including one from a resampled or class-weighted model that was never recalibrated. It is the £270 provision that should have been £540 above: fine for ranking, disqualifying for provisioning</li>
 <li><strong>Confusing point-in-time with through-the-cycle.</strong> IFRS 9 wants PIT — current conditions reflected. Basel IRB wants TTC — a long-run average. A PIT model used for capital under-states requirements in good times and over-states them in bad, which is procyclical in exactly the way the rules exist to prevent</li>
-<li><strong>Unconstrained GBMs.</strong> Without monotone constraints a tree will happily learn that a band of higher income is riskier because of noise in one segment. It may improve Gini and it will not pass review. Constrain the direction of every variable where the direction is a policy commitment</li>
-<li><strong>Monitoring performance but not population.</strong> Gini lags by the length of your outcome window. PSI and CSI are available now</li>
-<li><strong>Non-monotonic bins.</strong> Merge them. A scorecard where more utilisation sometimes means less risk is indefensible regardless of its statistics</li>
-<li><strong>Using a feature you cannot justify to a regulator.</strong> Legality is not the only test — proxies for protected characteristics fail on disparate impact even when the attribute itself is absent, and postcode is the classic case</li>
+<li><strong>Unconstrained GBMs.</strong> A tree can learn from noise in one segment that higher income is riskier; that may lift Gini, and it will not pass review, because the direction of a variable is a policy commitment the lender has to be able to state and defend. Set monotone constraints on those variables (how they work: <a href="#xgb">XGBoost, LightGBM &amp; CatBoost</a>)</li>
+<li><strong>Non-monotonic bins.</strong> Merge neighbours until the bad rate rises monotonically, as in the utilisation table above</li>
+<li><strong>Using a feature you cannot justify to a regulator.</strong> Legality is not the only test — proxies for protected characteristics fail on disparate impact even when the attribute itself is absent, and postcode is the classic case (see <a href="#responsibleai">Responsible AI &amp; Fairness</a>)</li>
 </ul></div>
 
 <div class="card" style="border-left:3px solid var(--amber,#f5a623)"><div class="card-title">How it's used at top companies</div>
@@ -100,9 +98,9 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Open on the three constraints, because they explain every technique.</strong> "Interpretability is mandated rather than preferred; the probability is multiplied by exposure so it must be calibrated and not merely well-ranked; and the training data is biased by the previous policy's decisions. WoE plus logistic regression, monotone constraints, and reject inference are all consequences of those three."</p>
-<p style="margin-top:8px"><strong>Be able to compute WoE and IV.</strong> WoE is the log of (bin's share of bads / bin's share of goods), so negative is safer than average and positive is riskier; IV sums (bad% − good%)·WoE across bins, and 0.1–0.3 is medium, 0.3–0.5 strong, and above 0.5 usually means a proxy for the outcome. Then the detail that shows real experience: <strong>monotonicity is required in the bad rate, not the bad count share</strong> — two bins can hold the same share of defaults at very different default rates.</p>
+<p style="margin-top:8px"><strong>Be able to compute WoE and IV</strong> from a binned table like the utilisation one above, read the sign (negative is safer than average), and place the IV in its bands. Then the detail that shows real experience: <strong>monotonicity is required in the bad rate, not the bad count share</strong>.</p>
 <p style="margin-top:8px"><strong>Raise reject inference unprompted.</strong> You only observe outcomes for approved applicants, so the model learns the accept region and extrapolates beyond it, and your Gini is measured on a population that is not the one you apply the model to. Name the remedies honestly: bureau outcome data is the best obtainable information, inference techniques propagate an assumption rather than adding information, and <strong>the only clean fix is deliberately approving a small random sample below the cutoff — which costs real losses by design.</strong></p>
-<p style="margin-top:8px"><strong>On monitoring, make the leading/lagging distinction.</strong> With a 90+ DPD definition and a 12-month window, Gini cannot tell you anything for a year — so PSI is the early warning. Have the arithmetic: bands moving from 25/25/25/25 to 10/20/30/40 gives PSI 0.228, in the investigate-now range. And track CSI per feature, because a stable overall score can hide two features drifting in offsetting directions. <strong>Speak Gini and KS, not AUC.</strong></p>
+<p style="margin-top:8px"><strong>On monitoring, make the leading/lagging distinction</strong>: Gini waits a year for outcomes, PSI moves this month. Be ready to work the large-drift example above by hand, and name CSI per feature. <strong>Speak Gini and KS, not AUC.</strong></p>
 </div>
 
 <div class="anim-wrap"><div class="anim-title">The two numbers a scorecard lives by: WoE and PSI</div>
@@ -186,7 +184,7 @@ g[&#x27;woe&#x27;] = np.log((g[&#x27;sum&#x27;] / g[&#x27;sum&#x27;].sum()) / (g
 g[&#x27;iv&#x27;]  = (g[&#x27;sum&#x27;]/g[&#x27;sum&#x27;].sum() - g.good/g.good.sum()) * g.woe   # (bad% - good%) * WoE, always &gt;= 0
 print(g[[&#x27;count&#x27;, &#x27;sum&#x27;, &#x27;woe&#x27;]].round(3).to_string())
 print(f&quot;Information Value = {g.iv.sum():.3f}&quot;)
-# IV &lt; 0.02 useless | 0.02-0.1 weak | 0.1-0.3 medium | 0.3-0.5 strong | &gt; 0.5 suspicious, check for leakage
+# read against the IV bands above; &gt; 0.5 is suspicious, check for leakage
 
 # POPULATION STABILITY INDEX: the production drift alarm
 def psi(expected, actual, bins=10):
@@ -198,7 +196,7 @@ def psi(expected, actual, bins=10):
 
 print(&quot;psi same dist&quot;, round(psi(df.score, df.score.sample(5000, random_state=1)), 4))
 print(&quot;psi shifted  &quot;, round(psi(df.score, df.score + 40), 4))
-# &lt; 0.1 stable | 0.1-0.25 investigate | &gt; 0.25 rebuild
+# read against the PSI bands in the monitoring section
 
 # Monotonic constraints keep a GBM auditable: risk must not rise as score rises
 # xgb.XGBClassifier(monotone_constraints={&#x27;score&#x27;: -1})</textarea>

@@ -11,7 +11,7 @@
 <ul class="bul" style="margin-top:8px">
 <li><strong>Classification:</strong> discrete target — default / no default, which of 40 categories</li>
 <li><strong>Regression:</strong> continuous target — expected loss, time to event, demand next week</li>
-<li><strong>Ranking:</strong> the target is an ordering, not a value. Optimising pointwise accuracy here is a classic mis-framing</li>
+<li><strong>Ranking:</strong> the target is an ordering, not a value, scored with ranking metrics such as NDCG (<a href="#metrics">Evaluation Metrics</a>)</li>
 </ul></div>
 
 <div class="card cg"><div class="card-title">Unsupervised — structure without answers</div>
@@ -29,9 +29,9 @@
 <div class="card-body">The insight that produced the last decade of progress: you do not need humans to label data if the data can label itself. Hide part of the input, predict it from the rest, and you have a supervised problem with an unlimited supply of examples.</div>
 <div class="formula math-formula">$$\text{mask part of } x \;\longrightarrow\; \text{predict the masked part from the remainder}$$</div>
 <ul class="bul" style="margin-top:8px">
-<li><strong>Masked language modelling</strong> (BERT): blank 15% of tokens, predict them</li>
-<li><strong>Next-token prediction</strong> (GPT): predict token t+1 from tokens ≤ t</li>
-<li><strong>Contrastive</strong> (CLIP, SimCLR): pull matched pairs together, push mismatched apart. The negatives come free from the batch</li>
+<li><strong>Masked language modelling</strong> (BERT): blank 15% of tokens, predict them (<a href="#bert">BERT &amp; Encoder Models</a>)</li>
+<li><strong>Next-token prediction</strong> (GPT): predict token t+1 from tokens ≤ t (<a href="#llm">LLMs: Scaling, Alignment &amp; Use</a>)</li>
+<li><strong>Contrastive</strong> (CLIP, SimCLR): pull matched pairs together, push mismatched apart. The negatives come free from the batch (<a href="#multimodal">Multimodal Models</a> for CLIP)</li>
 </ul>
 <table class="tbl" style="margin-top:10px"><tr><th>Pretext Task</th><th>Model</th><th>Representation Used For</th></tr>
 <tr><td>Predict next token</td><td>GPT</td><td>Language generation, reasoning</td></tr>
@@ -53,7 +53,7 @@
 <div class="card-body">An agent takes actions, the environment returns a reward, and the reward may arrive long after the action that earned it.</div>
 <div class="formula math-formula">$$\max_{\pi} \; \mathbb{E}\left[\sum_{t} \gamma^{t} r_t\right]$$</div>
 <div class="card-body" style="margin-top:8px">Two things make it hard: <strong>credit assignment</strong> (which of the last fifty moves caused the win?) and <strong>exploration</strong> (you only learn about actions you actually take). γ discounts the future, which is what makes the sum finite and encodes how patient the agent should be.</div>
-<div class="card-body" style="margin-top:8px">Genuinely the right frame for recommendations under long-term engagement, pricing, and RLHF. Genuinely the wrong frame for anything you could have labelled — it is far more expensive to get working.</div></div>
+<div class="card-body" style="margin-top:8px">Genuinely the right frame for recommendations under long-term engagement, pricing, and RLHF (<a href="#llm">LLMs: Scaling, Alignment &amp; Use</a>). Genuinely the wrong frame for anything you could have labelled — it is far more expensive to get working.</div></div>
 </div>
 
 <div class="anim-wrap"><div class="anim-title">Four paradigms, by what the data brings with it</div>
@@ -97,7 +97,7 @@
 
 <div class="card cr"><div class="card-title">Mis-framings that waste a quarter</div>
 <ul class="bul">
-<li><strong>Treating ranking as classification.</strong> Predicting click probability per item and sorting is not the same as optimising the ordering. If the metric is NDCG or recall@k, a pointwise classifier is leaving value on the table</li>
+<li><strong>Treating ranking as classification.</strong> Predicting click probability per item and sorting is not the same as optimising the ordering. If the metric is NDCG or recall@k, a pointwise classifier is leaving value on the table (<a href="#systemdesign">ML System Design</a> builds a ranking system end to end)</li>
 <li><strong>Reaching for unsupervised because labels are inconvenient.</strong> Clustering is not a substitute for a target. If the business question has a right answer, find fifty labelled examples and start supervised — even a weak supervised baseline tells you more than a beautiful clustering</li>
 <li><strong>Using RL where a bandit would do.</strong> If the reward arrives immediately and actions do not change future state, you have a contextual bandit, not a full RL problem. Bandits are vastly simpler and actually converge</li>
 <li><strong>Believing self-supervised means "no labels needed".</strong> It means no <em>human</em> labels for pretraining. You still need labelled data to fine-tune and, non-negotiably, to evaluate</li>
@@ -107,7 +107,7 @@
 
 <div class="card ca"><div class="card-title">How the framing is chosen in practice</div>
 <ul class="bul">
-<li><strong>Recommenders are usually a hybrid.</strong> Self-supervised or contrastive pretraining for embeddings, supervised ranking on engagement labels, and increasingly a bandit or RL layer on top for long-term value. Three paradigms in one system, each doing what it is best at</li>
+<li><strong>Recommenders are usually a hybrid.</strong> Self-supervised or contrastive pretraining for embeddings, supervised ranking on engagement labels, and increasingly a bandit or RL layer on top for long-term value. Three paradigms in one system, each doing what it is best at (<a href="#systemdesign">ML System Design</a>)</li>
 <li><strong>Fraud and credit are supervised with a label-delay problem.</strong> You cannot label a default until the observation window closes, so your freshest data is unlabelled by construction. That drives everything from retraining cadence to how you evaluate</li>
 <li><strong>Foundation models made pretrain-then-finetune the default.</strong> For text and vision, training from scratch is now the unusual choice and needs justification</li>
 <li><strong>Active learning where labels are expensive.</strong> Medical imaging, document review, anything needing a specialist. Spending the budget on uncertain examples routinely beats labelling ten times as many at random</li>
@@ -121,7 +121,7 @@
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">The three paradigms on one dataset, so the difference is in the code rather than in prose: labels used, labels ignored, and reward observed.</div>
+<div class="card-body">The four paradigms on one dataset, so the difference is in the code rather than in prose: labels used, labels ignored, labels manufactured from the input, and reward observed. The first two print an accuracy of 0.65 and an adjusted Rand index of 0.41; the last two only set up the task.</div>
 <pre class="language-python"><code class="language-python">import numpy as np
 from sklearn.datasets import make_blobs
 from sklearn.ensemble import RandomForestClassifier
@@ -132,11 +132,11 @@ X, y = make_blobs(n_samples=600, centers=3, cluster_std=1.6, random_state=0)
 
 # SUPERVISED — labels are the target
 clf = RandomForestClassifier(random_state=0).fit(X[:400], y[:400])
-print(&quot;supervised acc  &quot;, accuracy_score(y[400:], clf.predict(X[400:])).round(3))
+print(&quot;supervised acc  &quot;, round(accuracy_score(y[400:], clf.predict(X[400:])), 3))
 
 # UNSUPERVISED — same X, labels never seen; scored against them only to inspect
 km = KMeans(n_clusters=3, n_init=10, random_state=0).fit(X)
-print(&quot;cluster ARI     &quot;, adjusted_rand_score(y, km.labels_).round(3))
+print(&quot;cluster ARI     &quot;, round(adjusted_rand_score(y, km.labels_), 3))
 
 # SELF-SUPERVISED — the label is manufactured from the input itself
 mask = np.random.default_rng(0).random(X.shape) &lt; 0.3

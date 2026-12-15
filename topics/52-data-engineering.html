@@ -2,7 +2,6 @@
 <div class="sec-title">Data Engineering for ML</div>
 <div class="sec-desc">The two failures that kill more production models than any modelling mistake are <strong>training–serving skew</strong> and <strong>point-in-time leakage</strong>, and they are the same bug wearing different clothes: the offline job can see the future and across the whole dataset, while the live service sees one row at one instant. Almost everything here — feature stores, as-of joins, table formats with time travel, idempotent partitioned writes — exists to make the offline world obey the constraints the online world cannot escape. Get that right and the modelling is the easy part; get it wrong and you ship a model with a beautiful offline score and no production value.</div>
 
-<div class="g2">
 <div class="card cb"><div class="card-title">Why data engineering is an ML bottleneck</div>
 <ul class="bul">
   <li><strong>Data scientists spend 80% of time on data</strong> — finding, cleaning, transforming, validating — and only 20% on modelling</li>
@@ -10,21 +9,8 @@
   <li><strong>Reproducibility:</strong> without versioned data and deterministic pipelines, experiments can't be reproduced and bugs can't be traced</li>
   <li><strong>Scale:</strong> pandas works for millions of rows; real training data is often hundreds of billions of rows requiring distributed compute</li>
 </ul>
-<div class="card-body" style="margin-top:10px">The word doing the work in the second bullet is <strong>silent</strong>. A skewed feature does not raise an exception, fail a test, or show up in the model's logs — it produces a confident prediction from a distribution the model never trained on. There is no stack trace, so the failure surfaces weeks later as an unexplained drop in a business metric, which is why the engineering answer is structural (one definition, used by both paths) rather than diligence.</div></div>
-
-<div class="card cg"><div class="card-title">The modern ML data stack</div>
-<table class="tbl">
-<tr><th>Layer</th><th>Tool examples</th><th>Purpose</th></tr>
-<tr><td><strong>Ingestion</strong></td><td>Fivetran, Airbyte, Kafka</td><td>Move raw data from source systems to data lake/warehouse</td></tr>
-<tr><td><strong>Storage</strong></td><td>S3, GCS, ADLS + Delta Lake / Iceberg</td><td>Store raw and transformed data at scale</td></tr>
-<tr><td><strong>Transformation</strong></td><td>dbt, Spark, Flink</td><td>Clean, join, aggregate, compute features</td></tr>
-<tr><td><strong>Orchestration</strong></td><td>Airflow, Prefect, Dagster</td><td>Schedule, monitor, retry pipeline jobs</td></tr>
-<tr><td><strong>Feature store</strong></td><td>Feast, Hopsworks, Tecton</td><td>Serve features consistently for training + inference</td></tr>
-<tr><td><strong>Data quality</strong></td><td>Great Expectations, Soda, dbt tests</td><td>Validate data contracts; catch upstream failures early</td></tr>
-<tr><td><strong>Catalogue</strong></td><td>DataHub, Amundsen, dbt docs</td><td>Discover, document, and trace lineage of data assets</td></tr>
-</table>
-<div class="card-body" style="margin-top:10px"><strong>Do not build all seven layers before the first model ships.</strong> A single scheduled job writing partitioned parquet, with a schema assertion at the top, will carry a team a long way — and the layers earn their place one incident at a time. The layer to add first is whichever one your last outage came from, and the one teams most often add too late is <em>data quality</em>, because it is the only one that turns a silent corruption into a loud failure.</div></div>
-</div>
+<div class="card-body" style="margin-top:10px">The word doing the work in the second bullet is <strong>silent</strong>. A typical case: training computes a 30-day payment rate in Spark with a left join, so customers with no payments get NULL; the serving API computes it in Python with an inner join and returns 0.0. The skewed feature does not raise an exception, fail a test, or show up in the model's logs — it produces a confident prediction from a distribution the model never trained on. There is no stack trace, so the failure surfaces weeks later as an unexplained drop in a business metric, which is why the engineering answer is structural (one definition, used by both paths) rather than diligence.</div>
+<div class="card-body" style="margin-top:8px">The tools by layer (ingestion, storage, transformation, orchestration, feature store, data quality, catalogue) share one table with the MLOps layers in <a href="#mlops">MLOps &amp; Deployment</a>. Do not build them all before the first model ships: a single scheduled job writing partitioned parquet, with a schema assertion at the top, carries a team a long way.</div></div>
 
 <!-- Spark -->
 <div class="card-title">Apache Spark for ML data pipelines</div>
@@ -268,7 +254,46 @@ training_df = store.get_historical_features(
 # — no future leakage</pre>
 </div>
 </div>
-<div class="box warn" style="margin-top:10px"><div class="bl">worked — the join that leaks, in three rows</div><p>The code card at the end of this topic runs it. User 1 has credit scores of <strong>610 from January</strong>, 655 from April, and 700 from June; their label event is dated <strong>1 March</strong>. A <code>groupby(user).last()</code> join — the natural thing to write, and the most common form of this bug — attaches <strong>700</strong>, a June fact, to a March label. The as-of join with <code>direction='backward'</code> attaches <strong>610</strong>, the only value that existed on the day. The offline model trained on the first version knows the future; the live service, which can only read today's value at today's timestamp, does not. That is training–serving skew and target leakage arriving through the same line of code.</p></div>
+<div class="anim-wrap"><div class="anim-title">Point-in-time correctness, in one picture</div>
+<svg viewBox="0 0 560 240" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
+<defs><marker id="pit-ah0" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#4e5a7a"/></marker><marker id="pit-ah1" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#22d3a0"/></marker><marker id="pit-ah2" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#f06767"/></marker></defs>
+<rect x="223.3" y="34" width="314.7" height="156" fill="#2e3a58" opacity=".28"/>
+<line x1="56.0" y1="190.0" x2="548.0" y2="190.0" stroke="#4e5a7a" stroke-width="1.2" stroke-linecap="round" marker-end="url(#pit-ah0)"/>
+<line x1="70.0" y1="187.0" x2="70.0" y2="193.0" stroke="#4e5a7a" stroke-width="1.1" stroke-linecap="round"/>
+<text x="70.0" y="206.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Jan</text>
+<line x1="146.7" y1="187.0" x2="146.7" y2="193.0" stroke="#4e5a7a" stroke-width="1.1" stroke-linecap="round"/>
+<text x="146.7" y="206.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Feb</text>
+<line x1="223.3" y1="187.0" x2="223.3" y2="193.0" stroke="#4e5a7a" stroke-width="1.1" stroke-linecap="round"/>
+<text x="223.3" y="206.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Mar</text>
+<line x1="300.0" y1="187.0" x2="300.0" y2="193.0" stroke="#4e5a7a" stroke-width="1.1" stroke-linecap="round"/>
+<text x="300.0" y="206.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Apr</text>
+<line x1="376.7" y1="187.0" x2="376.7" y2="193.0" stroke="#4e5a7a" stroke-width="1.1" stroke-linecap="round"/>
+<text x="376.7" y="206.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">May</text>
+<line x1="453.3" y1="187.0" x2="453.3" y2="193.0" stroke="#4e5a7a" stroke-width="1.1" stroke-linecap="round"/>
+<text x="453.3" y="206.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Jun</text>
+<line x1="530.0" y1="187.0" x2="530.0" y2="193.0" stroke="#4e5a7a" stroke-width="1.1" stroke-linecap="round"/>
+<text x="530.0" y="206.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Jul</text>
+<path d="M70.0,158.0 L300.0,158.0 L300.0,131.0 L453.3,131.0 L453.3,104.0 L530.0,104.0" fill="none" stroke="#5ba4fb" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="70.0" cy="158.0" r="4.5" fill="#5ba4fb"/>
+<circle cx="300.0" cy="131.0" r="4.5" fill="#5ba4fb"/>
+<circle cx="453.3" cy="104.0" r="4.5" fill="#5ba4fb"/>
+<line x1="223.3" y1="46.0" x2="223.3" y2="183.0" stroke="#f5a623" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4 3"/>
+<circle cx="223.3" cy="190.0" r="5.5" fill="#f5a623"/>
+<path d="M216.3,150.0 Q146.7,114.0 75.0,148.0" fill="none" stroke="#22d3a0" stroke-width="1.8" stroke-linecap="round" marker-end="url(#pit-ah1)"/>
+<path d="M230.3,148.0 Q338.3,52.0 447.3,96.0" fill="none" stroke="#f06767" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="5 4" marker-end="url(#pit-ah2)"/>
+<text x="223.3" y="30.0" fill="#f5a623" font-size="9" text-anchor="middle" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">label event · 1 March</text>
+<text x="532.0" y="48.0" fill="#4e5a7a" font-size="8.5" text-anchor="end" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">not yet known on 1 March</text>
+<text x="80.0" y="174.0" fill="#5ba4fb" font-size="10" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">610</text>
+<text x="310.0" y="147.0" fill="#5ba4fb" font-size="10" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">655</text>
+<text x="463.3" y="120.0" fill="#5ba4fb" font-size="10" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">700</text>
+<text x="526.0" y="96.0" fill="#5ba4fb" font-size="9" text-anchor="end" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">score</text>
+<text x="146.7" y="106.0" fill="#22d3a0" font-size="10" text-anchor="middle" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">as-of join, backwards → 610</text>
+<text x="146.7" y="118.0" fill="#8e97b8" font-size="8.5" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">the only value that existed</text>
+<text x="328.3" y="62.0" fill="#f06767" font-size="10" text-anchor="middle" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">latest value per user → 700</text>
+<text x="328.3" y="74.0" fill="#8e97b8" font-size="8.5" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">a June fact on a March label</text>
+<text x="280.0" y="230.0" fill="#f5a623" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Join on when a value became available, not when it happened: offline jobs can see the future.</text>
+</svg></div>
+<div class="box warn" style="margin-top:10px"><div class="bl">worked — the join that leaks, in three rows</div><p>The figure above draws it and the code card at the end runs it. User 1 has credit scores of <strong>610 from January</strong>, 655 from April, and 700 from June; their label event is dated <strong>1 March</strong>. A <code>groupby(user).last()</code> join — the natural thing to write, and the most common form of this bug — attaches <strong>700</strong>, a June fact, to a March label. The as-of join with <code>direction='backward'</code> attaches <strong>610</strong>, the only value that existed on the day. The offline model trained on the first version knows the future; the live service, which can only read today's value at today's timestamp, does not. That is training–serving skew and target leakage arriving through the same line of code.</p></div>
 <div class="card-body" style="margin-top:10px">Two details that decide whether an as-of join is actually correct. Use the timestamp at which a fact <strong>became available to your systems</strong>, not the timestamp it describes — a credit score dated 1 March but ingested on 5 March was not knowable on the 3rd, and the gap between event time and ingest time is where leakage hides after you have fixed the obvious version. And define the boundary: if a feature is stamped at exactly the label instant, decide deliberately whether it is admissible, because <code>&lt;</code> and <code>&lt;=</code> differ by exactly the events you most want to exclude.</div>
 </div>
 
@@ -371,21 +396,21 @@ if not results.success:
 <div class="card-body" style="margin-top:8px"><strong>The gate matters more than the expectations.</strong> A quality suite that logs a warning and lets the pipeline continue is a report nobody reads; the same suite raising and aborting the training run is a control. Fail the build, and make the failure page whoever owns the upstream table — data quality without an owner degrades to a dashboard.</div>
 </div>
 </div>
-<div class="card-body" style="margin-top:10px">Distinguish the two kinds of check, because they need different responses. <strong>Contracts are absolute</strong> — a rate outside [0,1], a null in a required key, a missing column — and they should hard-fail immediately. <strong>Distribution checks are relative</strong>, and a PSI alarm may be a genuine population change rather than a bug, so it should page a human rather than block the pipeline. Wiring drift alerts to hard failures is how teams end up ignoring both.</div>
+<div class="card-body" style="margin-top:10px">Distinguish the two kinds of check, because they need different responses. <strong>Contracts are absolute</strong> — a rate outside [0,1], a null in a required key, a missing column — and they should hard-fail immediately. <strong>Distribution checks are relative</strong>, and a PSI alarm (bands in <a href="#creditrisk">Credit Risk &amp; Scorecards</a>) may be a genuine population change rather than a bug, so it should page a human rather than block the pipeline. Wiring drift alerts to hard failures is how teams end up ignoring both.</div>
 </div>
 
 <!-- Common mistakes -->
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
   <li><strong>Latest-value joins in training data.</strong> <code>groupby(user).last()</code> attaches a fact from after the label event. It is one line, it looks like normal pandas, and it is the most common leak in ML — use an as-of join with an explicit backward direction</li>
-  <li><strong>Joining on event time instead of availability time.</strong> A fact dated 1 March but ingested on the 5th was not knowable on the 3rd. Fixing the obvious leak and leaving this one is the usual second act</li>
-  <li><strong>Two implementations of one feature.</strong> Spark SQL for training, Python for serving. They diverge on the cases nobody wrote a test for — a left join giving NULL where the service gives 0.0 — and the model degrades silently. One definition, both paths</li>
+  <li><strong>Joining on event time instead of availability time.</strong> Fixing the obvious leak and leaving this one is the usual second act</li>
+  <li><strong>Two implementations of one feature.</strong> They diverge on the cases nobody wrote a test for, like the NULL-versus-0.0 case above, and the model degrades silently. One definition, both paths</li>
   <li><strong>Non-idempotent pipeline tasks.</strong> Retries and backfills are routine, so an append-based task double-counts on rerun and inflates every count feature downstream. Write to a date partition and overwrite it</li>
   <li><strong>Overwriting a parquet directory instead of committing a table.</strong> There is no atomic point, so a reader mid-write gets a dataset that is not any version of the truth. Use Delta or Iceberg and MERGE</li>
-  <li><strong>Leaving <code>spark.sql.shuffle.partitions</code> at 200.</strong> Fine at 20 GB, 5.12 GB per partition at 1 TB. It is a fixed number applied to data of any size</li>
-  <li><strong>Ignoring skew because the average partition looks fine.</strong> One key with 10% of the rows is 20× the average task, and the whole cluster waits at the stage barrier</li>
+  <li><strong>Leaving <code>spark.sql.shuffle.partitions</code> at 200.</strong> It is a fixed number applied to data of any size: fine at 20 GB, far too few at 1 TB</li>
+  <li><strong>Ignoring skew because the average partition looks fine.</strong> One hot key sets the stage's runtime, and the whole cluster waits at the barrier</li>
   <li><strong>Incremental models with no lookback for late data.</strong> A payment settling three days late silently invalidates a partition you already wrote. Rebuild a trailing window sized from the real lateness distribution</li>
-  <li><strong>Streaming features that did not need streaming.</strong> A 90-day average does not change overnight. Stream what decays fast; batch the rest, where backfilling is cheap</li>
+  <li><strong>Streaming features that did not need streaming.</strong> Stream what decays fast; batch the rest, where backfilling is cheap</li>
   <li><strong>Quality checks that warn instead of failing.</strong> If a validation cannot stop the training run, it is documentation</li>
   <li><strong>VACUUM with default retention on a table you rely on for reproducibility.</strong> Reclaiming storage also deletes the versions your audit window assumes. And time travel versions the table, not your transformation code — pin both</li>
   <li><strong>Using pandas for 100M+ rows.</strong> It loads everything into RAM. Spark, DuckDB or Polars — and DuckDB in particular now covers a lot of what used to require a cluster</li>
@@ -403,51 +428,11 @@ if not results.success:
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Frame the whole area as a problem about time.</strong> "The two failures that kill production models — training–serving skew and point-in-time leakage — are the same bug: the offline job can see the future and the whole dataset, the online service sees one row at one instant. Feature stores, as-of joins and time-travelling table formats all exist to force the offline world to obey the online world's constraints."</p>
-<p style="margin-top:8px"><strong>Explain point-in-time correctness with the three-row example, not the definition.</strong> "If a user's credit score was 610 in January, 655 in April and 700 in June, and the label event is 1 March, then a latest-value join attaches 700 — a June fact on a March label. The as-of join attaches 610, the only value that existed. Then the detail that shows you have debugged this for real: <em>join on when the fact became available, not when it happened.</em> A score dated 1 March but ingested on the 5th still leaks."</p>
-<p style="margin-top:8px"><strong>Make training–serving skew concrete.</strong> "Training computes a 30-day payment rate in Spark with a left join, so customers with no payments get NULL. The serving API computes it in Python with an inner join and returns 0.0. The model sees a distribution it never trained on, nothing raises an exception, and the metric drifts. That is why a feature store's real value is a single definition used by both paths — not the Redis cache."</p>
-<p style="margin-top:8px"><strong>Have Spark numbers ready, because they separate people who have run jobs from people who have read about them.</strong> "The default 200 shuffle partitions puts 5.12 GB in each partition at 1 TB when you want 128 MB to 1 GB — that is most 'Spark is slow' tickets. Skew is the other: one key with 10% of a billion rows is 20× the average task, and because a stage is a barrier the whole cluster idles waiting for it. Salt the key or let AQE handle the skew join."</p>
+<p style="margin-top:8px"><strong>Explain point-in-time correctness with the three-row example above, not the definition.</strong> Then add the detail that shows you have debugged this for real: <em>join on when the fact became available, not when it happened.</em></p>
+<p style="margin-top:8px"><strong>Make training–serving skew concrete</strong> with the NULL-versus-0.0 case above, and say what fixes it: "a single definition used by both paths. That is a feature store's real value — not the Redis cache."</p>
+<p style="margin-top:8px"><strong>Have Spark numbers ready, because they separate people who have run jobs from people who have read about them.</strong> The two from the Spark table above cover most "Spark is slow" tickets: the default 200 shuffle partitions at 1 TB, and one hot key holding a stage hostage. Salt the key or let AQE handle the skew join.</p>
 <p style="margin-top:8px"><strong>What not to say.</strong> Do not present a seven-layer stack as the starting point — layers earn their place one incident at a time. Do not claim a feature store prevents leakage by itself; it prevents it only if you use its point-in-time API. Do not say "we validate the data" without saying whether the check can <em>stop the pipeline</em>, because a warning is documentation. And do not offer streaming as the default: stream what decays fast, batch the rest, and be ready to explain that the two paths will disagree at the window edges.</p>
 </div>
-
-<div class="anim-wrap"><div class="anim-title">Point-in-time correctness, in one picture</div>
-<svg viewBox="0 0 560 240" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
-<defs><marker id="pit-ah0" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#4e5a7a"/></marker><marker id="pit-ah1" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#22d3a0"/></marker><marker id="pit-ah2" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#f06767"/></marker></defs>
-<rect x="223.3" y="34" width="314.7" height="156" fill="#2e3a58" opacity=".28"/>
-<line x1="56.0" y1="190.0" x2="548.0" y2="190.0" stroke="#4e5a7a" stroke-width="1.2" stroke-linecap="round" marker-end="url(#pit-ah0)"/>
-<line x1="70.0" y1="187.0" x2="70.0" y2="193.0" stroke="#4e5a7a" stroke-width="1.1" stroke-linecap="round"/>
-<text x="70.0" y="206.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Jan</text>
-<line x1="146.7" y1="187.0" x2="146.7" y2="193.0" stroke="#4e5a7a" stroke-width="1.1" stroke-linecap="round"/>
-<text x="146.7" y="206.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Feb</text>
-<line x1="223.3" y1="187.0" x2="223.3" y2="193.0" stroke="#4e5a7a" stroke-width="1.1" stroke-linecap="round"/>
-<text x="223.3" y="206.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Mar</text>
-<line x1="300.0" y1="187.0" x2="300.0" y2="193.0" stroke="#4e5a7a" stroke-width="1.1" stroke-linecap="round"/>
-<text x="300.0" y="206.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Apr</text>
-<line x1="376.7" y1="187.0" x2="376.7" y2="193.0" stroke="#4e5a7a" stroke-width="1.1" stroke-linecap="round"/>
-<text x="376.7" y="206.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">May</text>
-<line x1="453.3" y1="187.0" x2="453.3" y2="193.0" stroke="#4e5a7a" stroke-width="1.1" stroke-linecap="round"/>
-<text x="453.3" y="206.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Jun</text>
-<line x1="530.0" y1="187.0" x2="530.0" y2="193.0" stroke="#4e5a7a" stroke-width="1.1" stroke-linecap="round"/>
-<text x="530.0" y="206.0" fill="#4e5a7a" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Jul</text>
-<path d="M70.0,158.0 L300.0,158.0 L300.0,131.0 L453.3,131.0 L453.3,104.0 L530.0,104.0" fill="none" stroke="#5ba4fb" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="70.0" cy="158.0" r="4.5" fill="#5ba4fb"/>
-<circle cx="300.0" cy="131.0" r="4.5" fill="#5ba4fb"/>
-<circle cx="453.3" cy="104.0" r="4.5" fill="#5ba4fb"/>
-<line x1="223.3" y1="46.0" x2="223.3" y2="183.0" stroke="#f5a623" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4 3"/>
-<circle cx="223.3" cy="190.0" r="5.5" fill="#f5a623"/>
-<path d="M216.3,150.0 Q146.7,114.0 75.0,148.0" fill="none" stroke="#22d3a0" stroke-width="1.8" stroke-linecap="round" marker-end="url(#pit-ah1)"/>
-<path d="M230.3,148.0 Q338.3,52.0 447.3,96.0" fill="none" stroke="#f06767" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="5 4" marker-end="url(#pit-ah2)"/>
-<text x="223.3" y="30.0" fill="#f5a623" font-size="9" text-anchor="middle" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">label event · 1 March</text>
-<text x="532.0" y="48.0" fill="#4e5a7a" font-size="8.5" text-anchor="end" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">not yet known on 1 March</text>
-<text x="80.0" y="174.0" fill="#5ba4fb" font-size="10" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">610</text>
-<text x="310.0" y="147.0" fill="#5ba4fb" font-size="10" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">655</text>
-<text x="463.3" y="120.0" fill="#5ba4fb" font-size="10" text-anchor="start" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">700</text>
-<text x="526.0" y="96.0" fill="#5ba4fb" font-size="9" text-anchor="end" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">score</text>
-<text x="146.7" y="106.0" fill="#22d3a0" font-size="10" text-anchor="middle" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">as-of join, backwards → 610</text>
-<text x="146.7" y="118.0" fill="#8e97b8" font-size="8.5" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">the only value that existed</text>
-<text x="328.3" y="62.0" fill="#f06767" font-size="10" text-anchor="middle" font-family="DM Sans" font-weight="600" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">latest value per user → 700</text>
-<text x="328.3" y="74.0" fill="#8e97b8" font-size="8.5" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">a June fact on a March label</text>
-<text x="280.0" y="230.0" fill="#f5a623" font-size="9" text-anchor="middle" font-family="DM Sans" stroke="#1a1f2e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Join on when a value became available, not when it happened: offline jobs can see the future.</text>
-</svg></div>
 
 <div class="card cc"><div class="card-title">In code</div>
 <div class="card-body">The two patterns that matter — idempotent partitioned writes, and point-in-time correct joins. The second is where most training/serving skew is born.</div>
