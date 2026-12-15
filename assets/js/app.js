@@ -9,6 +9,7 @@ import { GROUPS, TOPICS, BY_ID, ORDER, TOTAL, N_TOPICS, N_MAPS, HOME, PATHS } fr
 import { renderMath, highlight, looksLikeMath, loadCodeMirror, loadPyodide_, prefetch, edgeFade } from './lazy.js';
 import { initFrame, paintFrame } from './frame.js';   // topic page frame (chunk 8)
 import { initDeep, revealHit } from './deep.js';       // folded derivations (chunk 9)
+import { getActivePath, setActivePath, pathStep, firstUnreadOnPath } from './paths.js'; // active reading path (wave 4, H1)
 
 const PROGRESS_KEY = 'ml-guide-progress-v2';   // same key as before: progress carries over
 const THEME_KEY    = 'ml-guide-theme';
@@ -136,6 +137,7 @@ function paintProgress() {
 
   const bar = $('#progress-bar-fill');   if (bar) bar.style.width = pct + '%';
   const lab = $('#progress-label');      if (lab) lab.textContent = `${done} / ${TOTAL} read`;
+  const hp  = $('#home-pct');            if (hp) hp.textContent = pct + '%';   // sidebar; lost in 23f1c29
   const hpl = $('.home-pct-label');      if (hpl) hpl.textContent = pct + '%';
   const hpi = $('#home-progress-count'); if (hpi) hpi.textContent = `${done} of ${TOTAL} pages`;
   const arc = $('#home-ring-arc');       // r = 21, so the circumference is 2π·21
