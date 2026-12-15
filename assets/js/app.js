@@ -443,11 +443,16 @@ function buildHome() {
   }
 
   // All topics tab: the group filter, then every group (a compact index when
-  // "All" is chosen, one group's cards otherwise; applyFilter)
+  // "All" is chosen, one group's cards otherwise; applyFilter). One row of
+  // chips: a group chip shows its icon and count, and its name only when
+  // pressed (style.css; the name stays for screen readers and in `title`).
   const filter = $('#home-filter');
-  if (filter) filter.innerHTML =
-    `<button class="hf-chip" type="button" data-filter="all" aria-pressed="true">All<span class="hf-n">${TOTAL}</span></button>` +
-    GROUPS.map(g => `<button class="hf-chip" type="button" data-filter="${g.id}" data-group="${g.id}" aria-pressed="false">${ico(g.icon)}<span class="hf-name">${escapeHtml(g.label)}</span><span class="hf-n"></span></button>`).join('');
+  if (filter) {
+    filter.innerHTML =
+      `<button class="hf-chip" type="button" data-filter="all" aria-pressed="true"><span class="hf-name hf-all">All</span><span class="hf-n">${TOTAL}</span></button>` +
+      GROUPS.map(g => `<button class="hf-chip" type="button" data-filter="${g.id}" data-group="${g.id}" aria-pressed="false" title="${escapeHtml(g.label)}">${ico(g.icon)}<span class="hf-name">${escapeHtml(g.label)}</span><span class="hf-n"></span></button>`).join('');
+    edgeFade(filter);   // fade the edge with more chips behind it (.xs-l / .xs-r)
+  }
 
   const grid = $('#home-grid-mount');
   if (grid) {
@@ -494,20 +499,23 @@ function buildHome() {
         <div class="tmap-label">${ico(g.icon)}<span class="tmap-name">${g.label}</span><span class="tmap-count"></span></div>
         <div class="tmap-nodes">
           ${g.topics.map(t =>
-            `<a class="tmap-node" href="#${t.id}" data-topic-id="${t.id}" data-title="${t.title}" aria-label="${t.num} ${t.title}" style="--i:${ORDER.indexOf(t.id)}"><span>${t.num}</span></a>`
+            `<a class="tmap-node" href="#${t.id}" data-topic-id="${t.id}" aria-label="${t.num} ${escapeHtml(t.title)}" style="--i:${ORDER.indexOf(t.id)}"><span>${t.num}</span></a>`
           ).join('')}
         </div>
       </div>`).join('');
     initMapPreview(map);
   }
 
-  // Progress tab: a row per group (its name opens All topics at that group)
+  // Progress tab: a row per group: its name, the next unread topic (the row's
+  // link, paintHome), a bar, n / m and the minutes left in the group.
   const prog = $('#home-prog-mount');
-  if (prog) prog.innerHTML = `<li class="hprog-sum" id="home-prog-sum"></li>` + GROUPS.map((g, i) => `
+  if (prog) prog.innerHTML = GROUPS.map((g, i) => `
     <li class="hprog-row" data-group="${g.id}" style="--i:${i}">
-      <a class="hprog-name" href="#home/all/${g.id}">${ico(g.icon)}<span>${escapeHtml(g.label)}</span></a>
+      <span class="hprog-name">${ico(g.icon)}<span class="hprog-label">${escapeHtml(g.label)}</span></span>
+      <a class="hprog-next" href="#home/all/${g.id}"></a>
       <span class="hprog-bar" aria-hidden="true"><span class="hprog-fill"></span></span>
       <span class="hprog-n"></span>
+      <span class="hprog-left"></span>
     </li>`).join('');
 
   initHomeTabs(sec);
@@ -698,13 +706,24 @@ function initHomeTabs(sec) {
 }
 
 /* All topics: null = every group as a compact index; a group id = that
-   group's cards. The chips say which is showing (aria-pressed). */
+   group's cards. The chips say which is showing (aria-pressed); the pressed
+   chip is scrolled into the row's view (sideways only: the page never moves). */
 function applyFilter(sub) {
   const grid = $('#home-grid-mount');
   if (!grid) return;
   grid.classList.toggle('hg-index', !sub);
   $$('.home-grp', grid).forEach(g => { g.hidden = !!sub && g.dataset.group !== sub; });
-  $$('#home-filter .hf-chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.filter === (sub || 'all'))));
+  const row = $('#home-filter');
+  $$('.hf-chip', row || undefined).forEach(c => c.setAttribute('aria-pressed', String(c.dataset.filter === (sub || 'all'))));
+  const on = row && $('.hf-chip[aria-pressed="true"]', row);
+  if (on && row.scrollWidth > row.clientWidth) {
+    // after the pressed chip has grown to show its name
+    requestAnimationFrame(() => {
+      const l = on.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft, r = l + on.offsetWidth, pad = 48;
+      const x = l - pad < row.scrollLeft ? l - pad : r + pad > row.scrollLeft + row.clientWidth ? r + pad - row.clientWidth : row.scrollLeft;
+      row.scrollTo({ left: Math.max(0, x), behavior: MOTION ? 'smooth' : 'instant' });
+    });
+  }
 }
 
 /* Paths: a folded card shows a window of PATH_WINDOW stops, the last one read
@@ -801,13 +820,30 @@ function paintHome(p, done) {
     }
     const pr = $(`.hprog-row[data-group="${g.id}"]`);
     if (pr) {
+      // the row's link is the group's next unread topic; a finished group links to its topics
+      const next = g.topics.find(t => !p[t.id]);
+      const left = g.topics.reduce((m, t) => m + (p[t.id] ? 0 : t.time || 0), 0);
       pr.classList.toggle('hprog-done', n === of);
       $('.hprog-fill', pr).style.width = pct + '%';
-      $('.hprog-n', pr).textContent = `${n} / ${of}`;
+      $('.hprog-n', pr).innerHTML = `${n} / ${of}<span class="sr-only"> read</span>`;
+      $('.hprog-left', pr).textContent = next ? `${fmtMins(left)} left` : 'Done';
+      const a = $('.hprog-next', pr);
+      a.href = next ? '#' + next.id : `#home/all/${g.id}`;
+      a.innerHTML = next
+        ? `<span class="hprog-next-k">${n ? 'Next' : 'Start'}</span> <span class="hprog-next-t">${escapeHtml(next.title)}</span>`
+        : `<span class="hprog-next-k">All read</span> <span class="hprog-next-t">See the ${of} topics</span>`;
     }
   });
+  // Progress lead: time read and left (topics.js `time`), never a row of zeros
   const sum = $('#home-prog-sum');
-  if (sum) sum.textContent = `${done} of ${TOTAL} pages read · ${complete} of ${GROUPS.length} groups complete`;
+  if (sum) {
+    const mins = ORDER.reduce((a, id) => { const m = BY_ID[id]?.time || 0; a[p[id] ? 0 : 1] += m; return a; }, [0, 0]);
+    sum.innerHTML = done === 0
+      ? `About <strong>${fmtMins(mins[1])}</strong> of reading in ${TOTAL} pages. Nothing is marked read yet: press <span class="kbd">m</span> on a page, or use the button at its end.`
+      : done === TOTAL
+        ? `All ${TOTAL} pages read: <strong>${fmtMins(mins[0])}</strong> of reading. Next in the series: <a href="https://yaksh-patel.github.io/sql-atlas/">SQL Atlas</a>, to practise.`
+        : `<strong>${fmtMins(mins[0])}</strong> read · <strong>${fmtMins(mins[1])}</strong> left · ${done} of ${TOTAL} pages${complete ? ` · ${complete} of ${GROUPS.length} groups complete` : ''}`;
+  }
   // Tiles: nothing read yet swaps both dashboards for a welcome (data-fresh). Never
   // "0 of 12 groups complete": the reading time left until a group is finished.
   const tiles = $('#sec-home .home-tiles');
@@ -861,37 +897,93 @@ function paintHome(p, done) {
   paintPathFollow();
 }
 
-/* Learning path preview: the map's right-hand panel names the stop under the
-   pointer or keyboard focus; otherwise it shows the Continue topic. It repeats
-   what each stop's aria-label already says, so it is aria-hidden and its link
-   is out of the tab order (the stop itself is the link). */
+/* Map preview: the card beside the stops (below them when the map is narrow)
+   names the stop under the pointer or keyboard focus. By default it is a
+   legend, not a third copy of the Continue tile. It repeats what each stop's
+   aria-label says, so it is aria-hidden and out of the tab order, except
+   after a first tap on a touch screen (initMapPreview), when it is the way in.
+   `isDefault` paints the legend (paintContinue calls it with the Continue id). */
 let continueId = null;
+let mapSel = null;   // the stop a first tap selected (touch only)
+const HOVERLESS = typeof window.matchMedia === 'function' && window.matchMedia('(hover: none)').matches;
 function paintPreview(id, isDefault = false) {
   const box = $('#tmap-preview');
+  if (!box) return;
+  if (isDefault && mapSel) { id = mapSel.dataset.topicId; isDefault = false; }   // a repaint keeps a tapped stop
   const t = BY_ID[id];
-  if (!box || !t) return;
-  const read = isRead(id);
+  const chosen = !isDefault && t && mapSel?.dataset.topicId === id;
+  // Same card already showing: leave it (re-rendering under a tap would eat the click)
+  const prog = getProgress();
+  const key = isDefault || !t ? `legend:${continueId}:${!!prog[continueId]}` : `${id}:${chosen}:${!!prog[id]}`;
+  if (box.dataset.shown === key) return;
+  box.dataset.shown = key;
+  box.classList.toggle('tp-legend', isDefault || !t);
+  box.classList.toggle('tp-chosen', !!chosen);
+  if (chosen) { box.removeAttribute('aria-hidden'); box.tabIndex = 0; }
+  else { box.setAttribute('aria-hidden', 'true'); box.tabIndex = -1; }
+  if (isDefault || !t) {
+    delete box.dataset.group;   // the accent (home)
+    box.removeAttribute('href');
+    box.classList.remove('tp-read');
+    const next = BY_ID[continueId];
+    box.innerHTML = `
+      <span class="tp-kicker">Reading the map</span>
+      <span class="tp-keys">
+        <span class="tp-key"><i class="tp-dot" aria-hidden="true"></i>Not read yet</span>
+        <span class="tp-key"><i class="tp-dot tp-dot-read" aria-hidden="true"></i>Read</span>
+        ${next && !prog[next.id] ? `<span class="tp-key"><i class="tp-dot tp-dot-next" aria-hidden="true"></i>Up next: ${escapeHtml(next.short || next.title)}</span>` : ''}
+      </span>
+      <span class="tp-hint">${HOVERLESS ? 'Tap a stop to see it here; tap it again to open it.' : 'Point at a stop to see it here.'}</span>`;
+    return;
+  }
+  const read = !!prog[id];
   box.dataset.group = t.group;
   box.href = '#' + id;
   box.classList.toggle('tp-read', read);
   const pre = t.prereqs.length ? ` · after ${t.prereqs.map(x => escapeHtml(BY_ID[x]?.short || x)).join(', ')}` : '';
   box.innerHTML = `
-    <span class="tp-kicker">${isDefault ? escapeHtml($('#home-continue-kicker')?.textContent || 'Up next') : read ? 'Read' : 'Not read yet'}</span>
+    <span class="tp-kicker">${read ? 'Read' : id === continueId ? 'Up next' : 'Not read yet'}</span>
     <span class="tp-num">${t.num}<span class="tp-grp">${ico(t.groupIcon)}${escapeHtml(t.groupLabel)}</span></span>
     <span class="tp-title">${escapeHtml(t.title)}</span>
     ${t.blurb ? `<span class="tp-blurb">${escapeHtml(t.blurb)}</span>` : ''}
     <span class="tp-meta">${t.time} min${pre}</span>
-    <span class="tp-open">Open <svg aria-hidden="true"><use href="#i-chev-right"/></svg></span>`;
+    <span class="tp-open">${chosen ? 'Open, or tap the stop again' : 'Open'} <svg aria-hidden="true"><use href="#i-chev-right"/></svg></span>`;
 }
+/* Mouse and keyboard: a stop is a link, the card follows the pointer / focus.
+   Touch (owner decision 7): the first tap on a stop selects it (aria-current)
+   and fills the card, which pins to the bottom of the screen; a second tap on
+   the same stop, or a tap on the card, opens it. */
 function initMapPreview(map) {
   const box = $('#tmap-preview');
   if (!box) return;
-  const show = e => { const n = e.target.closest?.('.tmap-node'); if (n) paintPreview(n.dataset.topicId); };
-  const back = () => { if (continueId) paintPreview(continueId, true); };
+  const rest = () => mapSel ? paintPreview(mapSel.dataset.topicId) : paintPreview(continueId, true);
+  const show = e => {
+    if (e.pointerType === 'touch') return;   // touch selects on click instead
+    const n = e.target.closest?.('.tmap-node');
+    if (n) paintPreview(n.dataset.topicId);
+  };
+  const select = n => {
+    if (mapSel) mapSel.removeAttribute('aria-current');
+    mapSel = n;
+    if (n) n.setAttribute('aria-current', 'true');
+    rest();
+  };
+  let touchDown = false;
+  map.addEventListener('pointerdown', e => { touchDown = e.pointerType === 'touch'; });
+  map.addEventListener('click', e => {
+    const n = e.target.closest('.tmap-node');
+    const touch = touchDown;
+    touchDown = false;
+    if (!n || !touch || n === mapSel) return;   // mouse, keys, or the second tap: follow the link
+    e.preventDefault();
+    select(n);
+  });
   map.addEventListener('pointerover', show);
   map.addEventListener('focusin', show);
-  map.parentElement.addEventListener('pointerleave', back);
-  map.addEventListener('focusout', e => { if (!e.relatedTarget?.closest?.('.tmap-node')) back(); });
+  map.parentElement.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') rest(); });
+  map.addEventListener('focusout', e => { if (!e.relatedTarget?.closest?.('.tmap-node')) rest(); });
+  // leaving the tab or opening a topic clears the choice
+  window.addEventListener('hashchange', () => { if (mapSel) select(null); });
 }
 
 /* Home "Continue reading". On an active path (paths.js): its first unread topic,

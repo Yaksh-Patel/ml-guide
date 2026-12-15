@@ -81,17 +81,16 @@
     <div class="hpaths" id="home-paths-mount"></div>
   </div>
 
-  <!-- Learning path map: generated from topics.js -->
+  <!-- Map: one line per group, one stop per topic, generated from topics.js -->
   <div class="tab-panel" role="tabpanel" id="panel-map" data-tab="map" aria-labelledby="tab-map" tabindex="0" hidden>
+    <h2 class="sr-only">Map</h2>
+    <p class="panel-lead">Every topic as a stop on its group's line, in reading order. Filled stops are read.</p>
     <div class="topic-map">
-      <div class="home-h">
-        <h2>Learning path</h2>
-        <span>One line per group, one stop per topic, in reading order. Filled stops are read.</span>
-      </div>
       <div class="tmap-body">
         <div id="topic-map-mount"></div>
-        <!-- Preview of the hovered or focused stop (default: the Continue topic). app.js paintPreview() -->
-        <a class="tmap-preview" id="tmap-preview" href="#linalg" tabindex="-1" aria-hidden="true"></a>
+        <!-- The stop under the pointer, keyboard focus or (touch) first tap; by default a legend.
+             app.js paintPreview(), initMapPreview() -->
+        <a class="tmap-preview" id="tmap-preview" href="#home/map" tabindex="-1" aria-hidden="true"></a>
       </div>
     </div>
   </div>
@@ -99,13 +98,15 @@
   <!-- Every topic: a group filter, then a compact index (All) or one group's cards -->
   <div class="tab-panel" role="tabpanel" id="panel-all" data-tab="all" aria-labelledby="tab-all" tabindex="0" hidden>
     <h2 class="sr-only">All topics</h2>
+    <p class="panel-lead">Every page, group by group. Choose a group to see its topics as cards.</p>
     <div class="hf" id="home-filter" role="group" aria-label="Show a group"></div>
     <div id="home-grid-mount"></div>
   </div>
 
-  <!-- Progress per group, where it is kept, Reset, and the keys -->
+  <!-- Progress: time read and left, each group's next unread topic, where it is kept, Reset -->
   <div class="tab-panel" role="tabpanel" id="panel-progress" data-tab="progress" aria-labelledby="tab-progress" tabindex="0" hidden>
     <h2 class="sr-only">Progress</h2>
+    <p class="panel-lead hprog-lead" id="home-prog-sum"></p>
     <div class="hprog">
       <ul class="hprog-groups" id="home-prog-mount"></ul>
       <div class="hprog-side">
@@ -113,16 +114,9 @@
           <h3>Stored in this browser only</h3>
           <p>Read marks live in this browser's local storage and are never sent anywhere. Another
             browser or device starts fresh.</p>
-          <button class="hprog-reset" type="button" data-act="reset">Reset progress</button>
-        </div>
-        <div class="hprog-card hprog-keys">
-          <h3>Keys</h3>
-          <div class="keys-grid" role="group" aria-label="Keyboard shortcuts">
-            <span><span class="kbd">⌘K</span> <span class="kbd">/</span></span><span>search</span>
-            <span><span class="kbd">j</span> <span class="kbd">k</span></span><span>next / previous topic</span>
-            <span><span class="kbd">m</span></span><span>mark read</span>
-            <span><span class="kbd">h</span></span><span>home</span>
-          </div>
+          <!-- Two steps, no system dialog: the first press arms it ("Yes, clear n read marks" and a
+               Cancel beside it), the second clears (app.js resetProgress) -->
+          <div class="hprog-reset-box"><button class="hprog-reset" type="button" data-act="reset">Reset progress</button></div>
         </div>
       </div>
     </div>
@@ -150,8 +144,16 @@
   </ol>
 </nav>
 
+<!-- Footer: the keys (hidden on touch screens) and the credit -->
 <footer class="home-foot">
-  <span>ML Atlas, written by <a href="https://yaksh-patel.github.io">Yaksh Patel</a></span>
+  <div class="foot-keys" role="group" aria-label="Keyboard shortcuts">
+    <span class="foot-keys-h">Keys</span>
+    <span class="foot-key"><span class="kbd">⌘K</span><span class="kbd">/</span> search</span>
+    <span class="foot-key"><span class="kbd">j</span><span class="kbd">k</span> next / previous topic</span>
+    <span class="foot-key"><span class="kbd">m</span> mark read</span>
+    <span class="foot-key"><span class="kbd">h</span> home</span>
+  </div>
+  <span class="foot-by">ML Atlas, written by <a href="https://yaksh-patel.github.io">Yaksh Patel</a></span>
 </footer>
 
 </section>
