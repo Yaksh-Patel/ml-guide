@@ -1,100 +1,102 @@
-# STATUS — ML Atlas v2
+# STATUS — ML Atlas
 
-Read this first each session, update it last. Plan: [docs/PLAN-v2.md](docs/PLAN-v2.md);
-the content audit it works from: [docs/content-audit.md](docs/content-audit.md).
+Read this first each session, update it last. v2 is finished; its plan
+([docs/PLAN-v2.md](docs/PLAN-v2.md)) and critique ([docs/ui-critique-v2.md](docs/ui-critique-v2.md))
+are the record.
 
 ## Now
-- 2026-12-15: owner said go with the plan's defaults for all seven decisions.
-- Waves 1, 2 and 3 done and pushed (chunks 1–12). **58 topics + 6 maps**, every topic in the
-  new frame (Read first · In 30 seconds · … · Check yourself · Related), long derivations
-  folded, tabbed home with reading paths.
-- Owner's standing rule: as many parallel agents as possible, independent chunks together,
-  nested agents. One push per wave.
-- Next: **wave 4 = chunk 13** (final pass: Fable 5.2 critique, fixes, docs).
-- Reading times rescaled 2026-12-15 (owner: "rescale all the reading times, keep the totals"):
-  `tools/reading_times.py` sets every `time` from the words (÷ 216 wpm, allowances for formulas
-  and figures); 723 → 924 min over 64 pages. Re-run it after content edits.
+- 2026-12-15: **v2 finished.** Wave 4 (chunk 13) pushed: two Fable 5.2 critiques (home: H1–H19;
+  topic pages: T1–T19) in docs/ui-critique-v2.md, a content agent for the wave 3 notes, eight
+  Opus fixers in worktrees, one commit per batch. 58 topics + 6 maps, six reading paths.
+- Owner's standing rule: as many parallel agents as possible, nested agents, one push per wave.
+- **Owner decisions taken at the critics' recommended defaults (all revertable, say which to undo):**
+  home — paths are a real reading mode (Follow this path; Continue tile and end-of-topic button
+  follow it, pager and j/k keep book order); path cards show a 5-stop window with Show all;
+  Reading paths tile hidden on phones; tab motion once per panel per visit, then 160 ms; Progress
+  tab kept, with time read / left and next-unread links; Keys sheet in the footer; Map on touch is
+  tap to select, tap again to open; home top bar shows the tab; new *Maths refresher* path and the
+  maps placed after their topics in paths; all-read points onward to SQL Atlas.
+  topic pages — every description cut to one sentence (≤ 30 words); Related capped at four, map
+  first; a "See it as a map" chip in Read first (13 topics); the fold rule (deep.js) applied:
+  attention 3 → 0 folds, calc 9 → 7, xgb 1 unfolded; map pages fold "how to read this map";
+  one-row scrolling chips on phones; Related listed in the rail and phone menu.
+  lead — Reset is a two-step in place (no dialog) and keeps the active path.
 
 ## Next session prompt
-> ML Atlas v2, wave 4 (chunk 13, final pass). Repo: ml-guide-main.
-> Read STATUS.md, then in docs/PLAN-v2.md chunk 13 and *Waves → How a wave runs*. Then spawn
-> in parallel:
-> two Fable 5.2 critics (one for the new home across its four tabs, one for three topic pages
-> showing the frame and folds, e.g. rf, calc, attention; both at 1440 and 390, both themes,
-> both sidebar modes), each writing numbered issues grouped into batches with disjoint files
-> into docs/ui-critique-v2.md; and one Opus agent for the content issues listed in STATUS
-> "Notes for later" (run every card it touches). Then one Opus fixer per critique batch, each
-> in its own worktree, nested agents allowed. Merge, run the full verify list plus layout_check
-> in both sidebar modes, figure_lint and build.py --verify, commit one commit per batch, push
-> wave 4. Update README and CLAUDE.md (v2 finished: drop "v2 in progress"), STATUS, and give
-> me the prompt for whatever comes next.
+> ML Atlas v2.1 follow-ups. Repo: ml-guide-main. Read STATUS.md ("Open items"). First ask me
+> which of the wave 4 defaults (STATUS "Owner decisions") I want undone and what I saw on the live
+> site; then plan the fixes plus the open items as one wave of parallel agents (one owner per
+> file, worktrees, nested agents; the content ones run every card they touch). Merge, run the
+> full CLAUDE.md verify list, commit one commit per batch, push once, update STATUS and give me
+> the next prompt.
 
 ## Local, not pushed
-- the reading-times commit (goes out with the wave 4 push)
+- nothing (wave 4 pushed)
 
-## Notes for later chunks
-- **Wave 2 merge recipe that worked:** in each agent worktree `git add -A && git diff --cached
-  --binary <base> > patch && git reset`, then `git apply --index patch` in main and commit.
-  Files were disjoint, so no conflicts. A shared tool in `/tmp/domtest` (smoke.mjs) changed
-  mid-wave and broke the other agents' runs; next time give agents a per-chunk copy.
-- **Topics without a figure** after the dedupe: `explain` (new) and `llm` (its ReAct figure
-  moved to agents). README says every topic carries one; chunk 6 suggested a decoding figure
-  for llm (temperature reshaping six logits + the top-p cut, numbers in its runner), chunk 4
-  impurity vs permutation bars for a random row id in explain.
-- **sec-title vs topics.js title** differ for 10 topics (pages use the long form: "Support
-  Vector Machines (SVM)", "Optimization Algorithms"…). Consistent pattern, left alone.
-- 58-python-sql-dsa timings (~60 / 1,240 / 6,700 ms) were measured under load 52; ordering
-  holds, re-time on an idle machine.
-- Not in the scratch venv: statsmodels, hnswlib, faiss-cpu, rank_bm25, transformers, tiktoken
-  (agents side-installed with `pip --target` into the scratchpad). 47's statsmodels card,
-  51's DoWhy/sklift fragments and 41's transformers card were not run.
-- `/tmp/domtest/flowshot.mjs` (from chunk 11): checks a map page for node overlaps, labels on
-  nodes, edges crossing nodes and KaTeX overflow; `node flowshot.mjs <repo> <id> <outdir>
-  <widths>`. layout_check does not test arrows. Worth adopting into tools/ in chunk 13.
-- **Content issues seen in wave 3, not fixed** (for chunk 13's content agent): 19's last
-  Mistakes bullet ("stump on imbalanced data") is muddled; 23 says ensembles flatten at "five to
-  seven" members in one card and "five to ten" in another; 39: Mistral "built on the LLaMA
-  ecosystem", the GPT-4o LoRA claim, "forgetting impossible by design" look wrong; 43's
-  brute-force threshold is "<1M" in one table and "<500K" in another; 44 uses recall@5 in one
-  card and recall@50 in another; 50's Hall example does not show a Hall violation; 51's uplift
-  profits are a few pounds off the arithmetic; 57's eval() table says single-request serving
-  gives wrong answers while its runner says BatchNorm errors at batch size 1. Code cards in 11,
-  25 (SMOTE row), 43, 44 not run (statsmodels, imblearn, hnswlib, rank_bm25 missing).
-- **Fold candidates outside chunk 9's cards** (not folded): 37 "From RNN to transformer, one
-  fix at a time" (6-column table, very wide at 390); 31 "The complete training loop"
-  (zero_grad table) and "Vanishing and exploding…" (50-layer table); 55 "We removed the
-  protected attribute…" worked box; 14 "C and γ do different jobs" γ table; 01 degree-9 example
-  (borderline). Judgement calls to look at in the critique: 31's visible five-sentence summary
-  above its folded derivation, and 37's folded Bahdanau equations.
-- **Wave 3 test scripts** (outside the repo, in /tmp/domtest): `interact.mjs` (home tabs,
-  history, breadcrumb, Reset: 23 checks), `deepcheck.mjs` (folds: label swap, keyboard, search
-  hit opens the right fold, print), `frameshot.mjs` (frame screenshots). Worth adopting into
-  tools/ + CI in chunk 13. The frame/fold structure is already asserted in smoke.mjs.
-- **jsdom has no requestAnimationFrame**: smoke.mjs stubs it. Before that, `enhance()` threw
-  at its rAF line and nothing after it (the frame) ran in smoke, silently.
-- **Wave 3 merge**: chunks 8 and 9 edited different cards of the same topic files; patches made
-  against the groundwork commit applied with `git apply --3way --index` on top of each other with
-  no conflicts. Relaying cross-chunk asks to the still-running chunk 10 (app.js owner) worked.
-- **Worktree agents start from the wrong commit.** In wave 1 both `isolation: "worktree"`
-  agents got a worktree at 9e92bac (origin/main), not the lead's local HEAD. Commit the
-  groundwork first and tell every agent: "run `git log -1`; if it is not <lead HEAD>, run
-  `git merge --ff-only main` (or `git reset --hard <sha>` on your own branch) before editing".
-  Worktrees land in `.claude/worktrees/` inside the repo; `.claude/` is in `.git/info/exclude`.
-  Remove them after merging (`git worktree remove`, `git branch -D worktree-agent-…`).
-- Numbers: content-audit.md uses the **old** numbers; PLAN-v2 → *Old → new numbers* maps them.
-  Brief agents by topic id and current file name, not by audit number alone.
-- New topics: add the entry to topics.js at its place (any `num`, any number prefix on the
-  file), then `python3 tools/renumber.py --apply`. Figure modules (`f_<id>_<n>.py`) and
-  assets.py work by id, so they survive renumbering. audit_markup.py / run_runners.py still take
-  file stems as arguments (fine with `--all`).
-- Static code cards (not runners) need sklearn / xgboost / torch / mlflow to run. A scratch venv
-  with those worked: `python3 -m venv <scratch>/venv && pip install numpy scipy scikit-learn
-  xgboost pandas pydantic mlflow-skinny` plus `torch --index-url https://download.pytorch.org/whl/cpu`.
-  Extract a card with `html.unescape` on the `<pre><code>` body. Not in CI.
-- The xgb figure (22, f_xgb_0) still says "a split whose gain does not pay γ is never made"; true for the
-  default `hist`, and the prose now gives the `exact` caveat. Left the figure alone.
+## Open items (from wave 4; none blocks anything)
+- **Content judgement calls the content agent left alone:** 39 "65B+ models on a single 48GB
+  GPU", the bullet implying Anthropic and OpenAI both use RLHF/DPO, "the go-to enterprise
+  fine-tuning product", the unsourced "often 90%+" distillation figure; 47 calls `shift(7)`
+  seasonal naive on a series whose season is yearly; 41's `corrupt()` would mask special tokens
+  and is not fully seeded (never called); 51's collider example (r = −0.001 / −0.688) has no card
+  behind it.
+- **37 "From RNN to transformer" table** still scrolls at 390 after the cut to four columns:
+  468 px is the CSS floor `.tbl-wrap > .tbl { min-width: calc(var(--cols)*15ch) }` (style.css
+  block 9), not the content. The sticky first column keeps the row label in view.
+- **Pages on no reading path:** timeseries, gnns, bipartite, the three Reference pages.
+- **Naming:** the tab says "Paths", the tile and heading "Reading paths" (critique H13, left).
+- **Not captured by the critics:** real devices / iOS Safari, screen readers, widths between 390
+  and 1440 for topic pages, the rail at heights under 900.
+- 50's Related: linalg was dropped before coding by the trim rule, though coding's reason is the
+  weaker one; swap if the SVD link matters more.
+- 58-python-sql-dsa timings (~60 / 1,240 / 6,700 ms) were measured under load; re-time idle.
+- `/tmp/domtest/flowshot.mjs` (map pages: node overlaps, edges through nodes, KaTeX overflow)
+  was not adopted into tools/; interact.mjs and deepcheck.mjs were (both in CI).
+
+## Notes (how this repo is worked)
+- **Merge recipe:** in each agent worktree `git add -A && git diff --cached --binary <base> >
+  patch && git reset`, then `git apply --3way --index patch` in main, one commit per batch.
+  Agents editing different blocks / functions of style.css and app.js merged with two small
+  conflicts in wave 4 (adjacent hunks; kept both sides). Relay cross-batch findings to running
+  agents with SendMessage.
+- **Worktree agents start from origin/main**, not the lead's local HEAD: commit the groundwork
+  first and tell every agent to check `git log -1` and `git merge --ff-only main`. Worktrees land
+  in `.claude/worktrees/` (`.claude/` is in `.git/info/exclude`); remove them after merging.
+- Give every agent its own copy of the .mjs tools (`/tmp/domtest-<name>/` with a symlink to
+  `/tmp/domtest/node_modules`); never change `/tmp/domtest` mid-wave.
+- `deepcheck.mjs` flaked on calc@390 until wave 4: `html { scroll-behavior: smooth }` made its
+  `scrollTo` still be moving when it clicked. Scroll with `behavior: 'instant'` in tests.
+- jsdom has no requestAnimationFrame: smoke.mjs stubs it (before, `enhance()` threw at its rAF
+  line and everything after it was silently untested).
+- Static code cards need sklearn / xgboost / torch: a venv at
+  `/private/tmp/claude-501/s/021988327112/scratchpad/venv` had them (scratch: may be gone; recreate
+  with `pip install numpy scipy scikit-learn xgboost pandas pydantic mlflow-skinny` + CPU torch).
+  statsmodels, hnswlib, faiss-cpu, rank_bm25, transformers, imblearn, econml, dowhy, sklift were
+  side-installed with `pip --target`. Extract a card with `html.unescape` on its `<pre><code>`.
+- New topics: add the entry to topics.js at its place, then `python3 tools/renumber.py --apply`.
+  Figure modules (`f_<id>_<n>.py`) and assets.py work by id. content-audit.md uses the **old**
+  numbers (PLAN-v2 → *Old → new numbers*).
+- The xgb figure (f_xgb_0) says "a split whose gain does not pay γ is never made": true for the
+  default `hist`; the prose gives the `exact` caveat.
 
 ## Log
+- 2026-12-15 — **Wave 4 (chunk 13), v2 finished.** Groundwork 9b29047: `assets/js/paths.js`
+  (active-path contract, `ml-guide-path`) and the sidebar % regression (H3, lost in 23f1c29).
+  Content agent (e2d5b3f): the wave 3 notes fixed (19, 23, 39, 43, 44, 50 Hall example, 51 uplift
+  arithmetic, 57 eval()), cards in 11, 25, 41, 43, 44, 47, 51 run for the first time (51's
+  CausalForestDML card crashed: fixed), figures for explain (impurity vs permutation with a row
+  id) and llm (temperature + top-p on the runner's logits); lead refit the vectordb recall curve
+  to the measured run (c03bac5). Fixers: HB paths (5-stop window, Follow, Maths refresher path),
+  TA frame (phone first screen ~100 px higher, one-row chips, map chip), S shell (end-of-topic
+  follows the path, breadcrumb targets, light group tokens to 4.6:1, deep links no longer jump to
+  y 498, Related in the rail, two-step Reset), HD tabs (motion once per visit, no scroll on deep
+  links), HA tiles (phone tab strip y 1025 → 618, fresh visitor, Continue follows the path), TB
+  folds (contrast, close-at-end button, fold rule, part headings), TC content (64 one-sentence
+  descriptions, Related 3–4, fold rulings, map legends folded), HC Map / All / Progress. Lead:
+  conflicts in 39/57 (descriptions) and app.js/style.css (adjacent hunks), interact.mjs +
+  deepcheck.mjs adopted into tools/ and CI, reading times 924 → 910 min, README / CLAUDE.md /
+  PLAN-v2 updated. Verify: smoke 57, interact 37 @1440 / 36 @390, deepcheck ok, layout_check 264
+  + 88, figure_lint 70 clean, kxstrict 192, kxinline 359, runners 21, assets no drops.
 - 2026-12-15 — Reading times rescaled by the new `tools/reading_times.py` (words ÷ 216 wpm, a
   display formula = 10 words, inline = 2, a figure = 20 s): 723 → 924 min. Biggest moves: gnns
   11 → 25, mlops 12 → 25, responsibleai 10 → 25, pipelines 11 → 23; maps went down (xgbflow

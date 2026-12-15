@@ -69,6 +69,8 @@ jobs:
           cp "$GITHUB_WORKSPACE"/tools/kxinline.mjs .
           cp "$GITHUB_WORKSPACE"/tools/layout_check.mjs .
           cp "$GITHUB_WORKSPACE"/tools/figure_lint.mjs .
+          cp "$GITHUB_WORKSPACE"/tools/interact.mjs .
+          cp "$GITHUB_WORKSPACE"/tools/deepcheck.mjs .
 
       - name: KaTeX — every $$ block compiles under strict:'error'
         run: cd /tmp/nodecheck && node kxstrict.mjs "$GITHUB_WORKSPACE"
@@ -83,13 +85,25 @@ jobs:
       # rail, prose width, rail/dropdown by breakpoint. Uses the runner's Chrome.
       # Add --expect-fail A<n> only for a known, temporary gap; an entry that
       # starts passing everywhere fails the build until removed.
-      - name: Layout — 14 pages × 6 widths × 2 themes in headless Chrome
+      - name: Layout — 22 pages × 6 widths × 2 themes in headless Chrome
         run: cd /tmp/nodecheck && node layout_check.mjs "$GITHUB_WORKSPACE"
 
       # The rail shows from 1200 px when the sidebar is collapsed (1440 open),
       # so check the collapsed shell at the widths where that differs.
       - name: Layout — sidebar collapsed at 1200 and 1280
         run: cd /tmp/nodecheck && node layout_check.mjs "$GITHUB_WORKSPACE" --sidebar collapsed --widths 1200,1280
+
+      # Home in a real browser: tabs and URL state, Back/Forward, path windows and Follow,
+      # the breadcrumb, two-step Reset, deep links that must not scroll, once-per-visit
+      # tab motion. At a desktop and a phone width.
+      - name: Interaction — home tabs, paths, breadcrumb at 1440 and 390
+        run: cd /tmp/nodecheck && node interact.mjs "$GITHUB_WORKSPACE" && node interact.mjs "$GITHUB_WORKSPACE" 390
+
+      # details.deep folds: start closed, label swaps, nothing overflows once open, the
+      # close-at-end button keeps the following text still, search hits open the right
+      # fold, print opens them all.
+      - name: Folds — open, close at the end, search hits, print
+        run: cd /tmp/nodecheck && node deepcheck.mjs "$GITHUB_WORKSPACE" --pages calc,backprop,xgb
 
       # Every diagram: no label cut off by its viewBox, no two labels printed
       # over each other. Figures drawn with tools/figkit.py are also checked

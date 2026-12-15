@@ -1,5 +1,10 @@
 # ML Atlas v2: structure, dedupe, page frame, home, maps
 
+> **Finished 2026-12-15** (four waves, all 13 chunks). This file is the record of how v2 was
+> planned and run. Since the plan: a sixth reading path (*Maths refresher*) and the Algorithm
+> Maps were added to the paths, paths can be followed (`assets/js/paths.js`), and chunk 13's
+> critique and fixes are in [ui-critique-v2.md](ui-critique-v2.md).
+
 Drafted 2026-12-15. Inputs: the owner's picks from the layout suggestions (1 even out the groups,
 2 move misplaced topics, 3 link the maps from their topics, 4 reading paths, 5 prerequisites on
 topic pages, 7 one frame for every page, 8 fold long derivations, 10 more maps), his asks (merge
