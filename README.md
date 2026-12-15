@@ -259,7 +259,7 @@ live tokens, so a diagram follows both themes for free.
 
 ### Diagrams
 
-Every `.anim-wrap` figure but one (Causal Inference's power explorer, script-built) is drawn by a module in `tools/figures/` with the kit in
+Every `.anim-wrap` figure but one (A/B Testing's power explorer, script-built) is drawn by a module in `tools/figures/` with the kit in
 `tools/figkit.py`, and swapped into its topic by `python3 tools/figures/build.py <module>`
 (only the `<svg>` changes; wrapper and caption stay). **Edit the module, never the SVG in the
 topic file**: CI runs `build.py --verify`, which fails when the two differ. A module is

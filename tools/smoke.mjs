@@ -126,10 +126,10 @@ for (const t of TOPICS) {
 check('every manifest topic resolves to a matching section id',
       manifestProblems.length === 0, manifestProblems.slice(0, 5));
 
-// ---- the Power Explorer widget in Causal Inference (`causal`) ----
+// ---- the Power Explorer widget in A/B Testing (`abtest`) ----
 // Its <script> only runs because app.js re-creates injected scripts; if that
 // path ever breaks, the readouts stay empty and this catches it.
-await window.nav('causal');
+await window.nav('abtest');
 await new Promise(r => setTimeout(r, 500));
 const pw = id => (d.getElementById(id)?.textContent || '').trim();
 console.log('\npower explorer:', 'SE', pw('pw-se'), '| line', pw('pw-crit'),

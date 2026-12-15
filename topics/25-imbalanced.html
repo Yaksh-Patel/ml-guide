@@ -11,18 +11,10 @@
 </ul>
 <div class="card-body" style="margin-top:8px">Notice that resampling addresses none of these directly. It makes the model output larger numbers, which happens to move predictions across an unexamined 0.5 threshold. <strong>That is fixing the threshold by distorting the model.</strong> Fix the threshold instead and you keep calibrated probabilities, which you need the moment a probability gets multiplied by an amount of money.</div>
 <div class="box warn"><div class="bl">the order that works</div>
-<p><strong>1.</strong> Choose a metric that ignores true negatives — PR-AUC, F-beta, MCC. <strong>2.</strong> Train normally and check calibration. <strong>3.</strong> Choose the threshold from costs. <strong>4.</strong> If recall is still short, apply class weights. <strong>5.</strong> Only then consider resampling, and expect to recalibrate afterwards. Most projects are finished by step 3, and the ones that start at step 5 tend to ship a model with good recall and meaningless probabilities.</p></div></div>
+<p><strong>1.</strong> Choose a metric that is not swamped by true negatives — PR-AUC, F-beta, MCC. <strong>2.</strong> Train normally and check calibration. <strong>3.</strong> Choose the threshold from costs. <strong>4.</strong> If recall is still short, apply class weights. <strong>5.</strong> Only then consider resampling, and expect to recalibrate afterwards. Most projects are finished by step 3, and the ones that start at step 5 tend to ship a model with good recall and meaningless probabilities.</p></div></div>
 
-<div class="card cg"><div class="card-title">Why ROC-AUC flatters you, in one confusion matrix</div>
-<div class="card-body">The metric problem is worth making concrete. Take a million negatives and a thousand positives. Your model flags 10,900 cases and catches 900 of the positives:</div>
-<div class="formula math-formula">$$\text{FPR} = \frac{FP}{FP + TN} = \frac{10{,}000}{1{,}000{,}000} = \mathbf{0.01} \qquad\qquad \text{Precision} = \frac{TP}{TP + FP} = \frac{900}{10{,}900} = \mathbf{0.083}$$</div>
-<table class="tbl" style="margin-top:10px">
-<tr><th>Same model, two readings</th><th>Value</th><th>How it sounds</th></tr>
-<tr><td>False positive rate</td><td>0.01</td><td>"one percent false alarms" — excellent</td></tr>
-<tr><td>Precision</td><td>0.083</td><td><strong>91.7% of the queue is noise</strong></td></tr>
-<tr><td>False alarms per true catch</td><td><strong>11.1</strong></td><td>the analyst reviews eleven innocents per fraud</td></tr>
-</table>
-<div class="card-body" style="margin-top:10px"><strong>The difference is the denominator.</strong> FPR divides by the enormous pool of true negatives, so a large absolute number of false positives becomes a tiny rate. Precision divides by what you actually flagged, which is what the team downstream experiences. ROC-AUC is built from FPR, so it inherits the flattery; PR curves never touch TN at all.</div>
+<div class="card cg"><div class="card-title">Why ROC-AUC flatters you, and what to quote instead</div>
+<div class="card-body">ROC-AUC is built from the false-positive rate, whose denominator is the enormous pool of true negatives, so at a thousand negatives per positive a model can post a one-percent false-positive rate while most of what it flags is noise. PR curves never touch true negatives, which makes them the honest view of a rare class; the confusion matrix that shows the gap is worked in <a href="#confusion">Confusion Matrix &amp; ROC</a>.</div>
 <div class="card-body" style="margin-top:8px">One consequence people get wrong: <strong>the PR-AUC baseline is the prevalence, not 0.5.</strong> At 0.1% positives, a random model scores 0.001. So a PR-AUC of 0.05 sounds dreadful and is fifty times better than chance. Always quote PR-AUC against the prevalence baseline, or the number is uninterpretable.</div></div>
 
 <div class="card cp"><div class="card-title">The threshold is derivable, not searchable</div>
@@ -36,9 +28,10 @@
 <tr><td>$5</td><td>$5</td><td>0.5000</td><td>equal costs is the only case where 0.5 is right</td></tr>
 </table>
 <div class="card-body" style="margin-top:10px"><strong>The default threshold is off by a factor of fifty here</strong>, and that single line of arithmetic recovers most of the recall people go to SMOTE for — without touching the data, the model, or the calibration. It is also the answer to "what threshold should I use", which is otherwise an unanswerable question: it depends on costs, so get the costs.</div>
+<div class="card-body" style="margin-top:8px"><strong>When the review team has a fixed capacity, the capacity sets the cut.</strong> If analysts can work 500 cases a day, the threshold is whatever score the 500th-ranked case of the day has, and precision@500 is the metric that goes with it. The cost rule still earns its keep: the cases scoring above C<sub>FP</sub>/(C<sub>FP</sub> + C<sub>FN</sub>) that the queue cannot hold are money left on the table, and their count is the argument for more reviewers.</div>
 <div class="card-body" style="margin-top:8px">When costs are unknown or political, the usable substitutes are <strong>recall at a fixed precision</strong> ("catch as much as possible while keeping the review queue at least 20% real") or <strong>precision at fixed recall</strong> ("we must catch 90% by regulation — how much noise does that cost"). Both are business conversations with a number attached, which is a far better artefact than a tuned F1.</div>
 <div class="box warn"><div class="bl">this requires calibration, so check it</div>
-<p>The derivation assumes p means what it says. Tree ensembles are not calibrated out of the box, and anything you do in the next two cards — class weights, resampling — deliberately breaks calibration by shifting the implied base rate. If you reweight and then apply a cost-derived threshold, the threshold is being applied to numbers that are no longer probabilities. Either leave the data alone and threshold, or reweight and recalibrate on the true prevalence before thresholding.</p></div></div>
+<p>The derivation assumes p means what it says. Tree ensembles are not calibrated out of the box, and class weights and resampling (the next two cards) shift the base rate the model believes in, so a cost-derived threshold applied to their output is applied to numbers that are no longer probabilities — the code at the end measures what that costs. Either leave the data alone and threshold, or recalibrate on the true prevalence first (<a href="#calibration">Calibration</a>).</p></div></div>
 
 <div class="anim-wrap"><div class="anim-title">Four ways to handle imbalance, in pipeline order</div>
 <svg viewBox="0 0 560 172" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
@@ -78,7 +71,8 @@
 <div class="card-body" style="margin-top:8px">With 100,000 rows and 100 positives:</div>
 <div class="formula math-formula">$$w_{+} = \frac{100{,}000}{2 \times 100} = \mathbf{500} \qquad w_{-} = \frac{100{,}000}{2 \times 99{,}900} = \mathbf{0.5005} \qquad \frac{w_+}{w_-} \approx \mathbf{1000\times}$$</div>
 <div class="card-body" style="margin-top:8px">Each positive row now counts a thousand times a negative one. That is <em>almost exactly</em> what oversampling the minority 1000× would do to the loss — with three advantages: no duplicated rows for a flexible model to memorise, no synthetic points, and no extra training time. In XGBoost the equivalent is <code>scale_pos_weight = n_neg / n_pos</code>.</div>
-<div class="card-body" style="margin-top:8px"><strong>What it costs you is calibration</strong>, by construction and by a known factor — you have told the model the base rate is 50% when it is 0.1%. The output is still monotone in true risk, so ranking, AUC and threshold-sweeping all still work. Anything multiplied by money needs recalibration on real prevalence first.</div></div>
+<div class="card-body" style="margin-top:8px"><strong>What it costs you is calibration</strong>, by construction and by a known factor. To the loss, weighting positives w<sub>+</sub>/w<sub>−</sub> times as heavily is the same as living in a world where positives are that many times more common, so the model's predicted <em>odds</em> come out multiplied by that ratio (in a logistic regression, the fitted intercept moves up by its log). At ≈ 1000× a true 0.1% risk is reported as <strong>0.50</strong> and a true 1% risk as <strong>0.91</strong>: you have told the model the base rate is 50% when it is 0.1%. Undersampling the majority, oversampling the minority and SMOTE do the same thing by changing the counts instead of the weights, and the synthetic rows add distortion of their own on top.</div>
+<div class="card-body" style="margin-top:8px">With class weights the output is still monotone in true risk, so ranking, AUC and threshold-sweeping all still work. Anything multiplied by money needs recalibrating on the real prevalence first; how is in <a href="#calibration">Calibration</a>.</div></div>
 
 <div class="card cg"><div class="card-title">Resampling: what SMOTE assumes, and when it breaks</div>
 <div class="card-body">SMOTE takes a minority point, picks one of its k minority nearest neighbours, and creates a new point on the segment between them:</div>
@@ -104,30 +98,25 @@
 <tr><td>0.5 — on the boundary</td><td><strong>0.250</strong></td><td>contributes 25%</td></tr>
 <tr><td>0.1 — badly wrong</td><td><strong>0.810</strong></td><td>contributes 81% — dominates the gradient</td></tr>
 </table>
-<div class="card-body" style="margin-top:10px">A boundary example carries <strong>25× the weight</strong> of a comfortably-classified one. This matters at extreme imbalance because the loss would otherwise be the sum of a million tiny, individually-negligible easy-negative terms that collectively swamp the thousand informative ones. It comes from RetinaNet, where the imbalance is roughly 1000:1 background to object, and it is the standard choice for imbalanced deep learning. For gradient-boosted trees, class weights plus thresholding does the same job with less machinery.</div></div>
+<div class="card-body" style="margin-top:10px">A boundary example carries <strong>25× the weight</strong> of a comfortably-classified one. This matters at extreme imbalance because the loss would otherwise be the sum of a million tiny, individually-negligible easy-negative terms that collectively swamp the thousand informative ones. It comes from RetinaNet, where the imbalance is roughly 1000:1 background to object; changing the loss, not the architecture, is what let a one-stage detector match two-stage accuracy, and it is the standard choice for imbalanced deep learning. The paper also multiplies by a per-class weight α, and with γ = 2 the best α for the rare class was 0.25 — below a half, because the focusing term has already silenced the easy negatives.</div>
+<div class="card-body" style="margin-top:8px"><strong>It costs calibration too, in a different way.</strong> Class weights shift the base rate; focal loss pulls the loss-minimising output toward 0.5. At γ = 2 a true 1% risk is best reported as <strong>0.15</strong> and a true 90% risk as <strong>0.69</strong>, so the output is a ranking until it is recalibrated. For gradient-boosted trees, class weights plus thresholding does the same job with less machinery.</div></div>
 
-<div class="card ca"><div class="card-title">Metrics, and what each is blind to</div>
+<div class="card ca"><div class="card-title">Metrics under imbalance: the verdicts</div>
 <table class="tbl">
 <tr><th>Metric</th><th>Verdict</th><th>Reason</th></tr>
 <tr><td><strong>Accuracy</strong></td><td>never</td><td>the all-negative classifier scores 99.9%. It is a measure of prevalence, not of the model</td></tr>
 <tr><td><strong>ROC-AUC</strong></td><td>with care</td><td>FPR's denominator is the huge TN pool, so it stays optimistic. Fine for comparing models, misleading as an absolute claim of usefulness</td></tr>
 <tr><td><strong>PR-AUC</strong></td><td><strong>yes</strong></td><td>never touches TN. Quote it against the prevalence baseline, which is where random sits</td></tr>
-<tr><td><strong>F1 / F-beta</strong></td><td><strong>yes</strong></td><td>ignores TN. F-beta lets you state the trade explicitly — β = 2 weights recall twice precision</td></tr>
-<tr><td><strong>MCC</strong></td><td><strong>yes</strong></td><td>the only common metric using all four cells that still sits near 0 for every trivial classifier. The best single summary number</td></tr>
-<tr><td><strong>Recall @ fixed precision</strong></td><td><strong>yes</strong></td><td>not a leaderboard metric — an operational one. Usually the number the business actually wants</td></tr>
+<tr><td><strong>F-beta</strong></td><td><strong>yes</strong></td><td>ignores the TN pool. Pick β deliberately: F1's equal weighting assumes the two errors cost the same, which at this kind of imbalance they never do</td></tr>
 </table>
-<div class="card-body" style="margin-top:10px">And use <code>StratifiedKFold</code> without exception. At 0.1% prevalence a plain random 5-fold split can hand you a fold containing zero positives, which makes its recall undefined and its contribution to the mean meaningless. At extreme imbalance, prefer repeated stratified CV — a single fold's positive count may be small enough that the metric's variance across folds dwarfs the differences you are trying to measure.</div></div>
+<div class="card-body" style="margin-top:10px">What every classification metric is blind to in general, MCC included, is in <a href="#metrics">Evaluation Metrics</a>. And stratify the folds: at 0.1% prevalence a plain random 5-fold split can hand you a fold with no positives at all, whose recall is undefined; the splitters are in <a href="#crossval">Cross-Validation</a>.</div></div>
 
 <div class="card cr"><div class="card-title">Mistakes that survive code review</div>
 <ul class="bul">
 <li><strong>SMOTE before the train/test split.</strong> Synthetic training rows can be blends of test rows. Resample inside the fold with <code>imblearn</code>'s Pipeline</li>
-<li><strong>Resampling the validation or test set.</strong> Those must carry the real prevalence, or precision and PR-AUC are computed against a base rate that does not exist</li>
-<li><strong>Reaching for resampling first.</strong> Metric, then threshold, then weights, then resampling. Most problems are solved before step four, and the earlier steps preserve calibration</li>
 <li><strong>Leaving the threshold at 0.5.</strong> The single most common miss. It is only correct when the two errors cost the same</li>
-<li><strong>Quoting probabilities after reweighting.</strong> Weights and resampling shift the implied base rate on purpose. Ranking survives; probabilities do not, until you recalibrate on true prevalence</li>
-<li><strong>Reporting PR-AUC without the baseline.</strong> 0.05 is meaningless alone, and excellent at 0.001 prevalence</li>
-<li><strong>Unstratified CV.</strong> Folds with no positives produce undefined metrics that silently poison the average</li>
-<li><strong>Optimising F1 by default.</strong> F1 encodes the specific opinion that precision and recall matter equally. If a missed fraud costs 100× a review, F1 is the wrong objective — use F-beta or a cost-derived threshold</li>
+<li><strong>Quoting probabilities after reweighting, resampling or focal loss.</strong> All three move the output away from the true rate on purpose. Ranking survives; probabilities do not, until you <a href="#calibration">recalibrate</a></li>
+<li><strong>Optimising F1 by default.</strong> If a missed fraud costs 100× a review, F1 is the wrong objective — use a cost-derived threshold</li>
 <li><strong>Treating imbalance as the problem when the real problem is 40 positive examples.</strong> No sampler creates information. At that point the useful moves are collecting more positives, weak supervision, or reframing as anomaly detection, which needs no positive labels at all</li>
 </ul></div>
 
@@ -142,36 +131,42 @@
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Do not lead with SMOTE.</strong> Say that imbalance is usually a metric and threshold problem: "the model is reporting honest low probabilities; accuracy and a 0.5 cut are what is broken." That reframing is the answer they are hoping for, and candidates who open with resampling reveal they have never had to keep probabilities usable.</p>
-<p style="margin-top:8px"><strong>Have the threshold derivation ready.</strong> Flag when p &gt; C<sub>FP</sub>/(C<sub>FP</sub> + C<sub>FN</sub>). With <span>$5</span> review and <span>$500</span> loss that is 0.0099 — the default is wrong by a factor of fifty. Deriving it beats saying "I tune the threshold on validation", because it shows the threshold is a business input rather than a hyperparameter.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why not just use accuracy / AUC?" — Give the confusion matrix. A million negatives, 10,000 false positives: FPR is 0.01 and sounds great, precision is 0.083, and the analyst sees eleven false alarms per catch. The difference is that FPR's denominator is the TN pool. Add that PR-AUC's baseline is the prevalence, so it must be quoted against it.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "How does SMOTE work, and when would you not use it?" — Interpolate between a minority point and a minority neighbour. Then the limits, which is the real answer: it assumes the segment between two minority points is minority, so it breaks on one-hot features (0.5 of a category), degrades in high dimensions because it is k-NN underneath, and amplifies mislabelled points into generators. And it must sit inside the CV fold, or synthetic rows become blends of the test set.</p>
+<p style="margin-top:8px"><strong>Have the threshold derivation ready.</strong> Flag when p &gt; C<sub>FP</sub>/(C<sub>FP</sub> + C<sub>FN</sub>), and work the cost table above out loud. Deriving it beats saying "I tune the threshold on validation", because it shows the threshold is a business input rather than a hyperparameter.</p>
+<p style="margin-top:8px"><strong>Expect:</strong> "Why not just use accuracy / AUC?" — Walk the confusion matrix from <a href="#confusion">Confusion Matrix &amp; ROC</a>: FPR's denominator is the TN pool. Add that PR-AUC's baseline is the prevalence, so it must be quoted against it.</p>
+<p style="margin-top:8px"><strong>Expect:</strong> "How does SMOTE work, and when would you not use it?" — One sentence on the interpolation, then the limits, which are the real answer: one-hot features, high dimensions, mislabelled points. And it must sit inside the CV fold.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">Four responses to imbalance, ranked. The last one — leaving the data alone and moving the threshold — is usually the best and is almost always skipped.</div>
+<div class="card-body">Four responses on one problem with 2.5% positives, scored on the untouched test set with the <span>$5</span> review and <span>$500</span> miss costs from the threshold card. At the default 0.5 the plain model catches 19% of positives. Class weights and SMOTE lift that to about 75%, but their mean predicted probability is 0.35 and 0.33 on data that is 2.5% positive, and the plain model still has the best PR-AUC (0.456 against 0.392 and 0.400): they bought recall at 0.5, not a better ranking. Leaving the model alone and cutting at the cost-derived 0.0099 catches 84% at the lowest total cost, 24,735, with probabilities still averaging 0.026. The same cut applied to the reweighted model costs 29,230 — the calibration warning, measured.</div>
 <pre class="language-python"><code class="language-python">import numpy as np
 from sklearn.datasets import make_classification
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import average_precision_score, precision_recall_curve
+from sklearn.metrics import average_precision_score
 from imblearn.over_sampling import SMOTE
 from imblearn.pipeline import make_pipeline as imb_pipeline
 
 X, y = make_classification(20_000, n_features=20, weights=[.98], random_state=0)
 Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=.3, stratify=y, random_state=0)
-score = lambda m: average_precision_score(yte, m.predict_proba(Xte)[:, 1])
+C_FP, C_FN = 5, 500                          # review cost, missed-fraud cost
 
-print(&quot;baseline       &quot;, round(score(LogisticRegression(max_iter=1000).fit(Xtr, ytr)), 4))
-print(&quot;class_weight   &quot;, round(score(LogisticRegression(class_weight=&#x27;balanced&#x27;,
-                                                       max_iter=1000).fit(Xtr, ytr)), 4))
-# SMOTE must sit INSIDE the pipeline, or it synthesises from validation rows
-print(&quot;SMOTE (in cv)  &quot;, round(score(imb_pipeline(SMOTE(random_state=0),
-                          LogisticRegression(max_iter=1000)).fit(Xtr, ytr)), 4))
+def report(name, m, t):
+    p = m.predict_proba(Xte)[:, 1]
+    flag = p &gt; t
+    cost = C_FP * (flag &amp; (yte == 0)).sum() + C_FN * (~flag &amp; (yte == 1)).sum()
+    print(f&quot;{name:&lt;16} PR-AUC {average_precision_score(yte, p):.3f}  t={t:.4f}  &quot;
+          f&quot;recall {flag[yte == 1].mean():.3f}  mean p {p.mean():.3f}  cost {cost:,}&quot;)
 
-# Usually best: touch nothing, then choose the operating point deliberately
-m = LogisticRegression(max_iter=1000).fit(Xtr, ytr)
-pr, rc, thr = precision_recall_curve(yte, m.predict_proba(Xte)[:, 1])
-f1 = 2 * pr * rc / (pr + rc + 1e-12)
-print(f&quot;best threshold {thr[f1.argmax()]:.3f} -&gt; precision {pr[f1.argmax()]:.3f}, &quot;
-      f&quot;recall {rc[f1.argmax()]:.3f}&quot;)</code></pre></div>
+plain = LogisticRegression(max_iter=1000).fit(Xtr, ytr)
+weighted = LogisticRegression(class_weight=&#x27;balanced&#x27;, max_iter=1000).fit(Xtr, ytr)
+# imblearn&#x27;s Pipeline resamples on fit only, so cross-validating it
+# never synthesises rows from a validation fold
+smote = imb_pipeline(SMOTE(random_state=0), LogisticRegression(max_iter=1000)).fit(Xtr, ytr)
+
+report(&quot;plain&quot;, plain, 0.5)
+report(&quot;class_weight&quot;, weighted, 0.5)
+report(&quot;SMOTE&quot;, smote, 0.5)
+report(&quot;plain, cost t&quot;, plain, C_FP / (C_FP + C_FN))        # touch nothing, move the cut
+report(&quot;weighted, cost t&quot;, weighted, C_FP / (C_FP + C_FN))  # cut applied to non-probabilities
+print(&quot;positive rate&quot;, yte.mean().round(3))</code></pre></div>
 </section>

@@ -6,10 +6,12 @@ History: the old figure printed "naive difference −0.9"; the topic's own code
 wrong sign"), and +2.03 once severity is adjusted for (true effect +2.0).
 The two estimates are now drawn on one number line, so the sign flip is the
 picture, not a sentence.
+v2 chunk 3: the Power Explorer moved to A/B Testing (abtest), so this figure
+became causal's .anim-wrap 0 (was 1; module renamed from f_causal_1).
 """
 from figkit import Fig, BLUE, GREEN, AMBER, RED, FAINT, MUTED, INK, LABEL, SMALL
 
-TARGET = ('causal', 1)
+TARGET = ('causal', 0)
 NAIVE, ADJ, TRUE = -1.13, 2.03, 2.0
 
 

@@ -1,19 +1,20 @@
 <section class="section" id="sec-calibration">
-<div class="sec-title">Calibration &amp; Explainability</div>
-<div class="sec-desc">Two questions a good AUC cannot answer: does 0.8 actually mean 80%, and why did this particular row get that score. The first matters the moment a probability is multiplied by money. The second matters the moment a human has to defend the decision.</div>
+<div class="sec-title">Calibration</div>
+<div class="sec-desc">Does a score of 0.8 actually mean 80%? A good AUC cannot tell you, because AUC only checks the order of the scores. Calibration is the property that matters the moment a probability is multiplied by money: how to see it (the reliability curve), score it (Brier, log loss), and repair it (Platt, isotonic, temperature, and undoing a resampled base rate) without disturbing the ranking.</div>
 
 <div class="card cb"><div class="card-title">Calibration: is the number honest</div>
 <div class="card-body">A model is calibrated if, among all rows it scores 0.30, roughly 30% actually turn out positive. That is a completely separate property from ranking — <strong>a model can order every case perfectly and still be systematically wrong about probability.</strong></div>
 <div class="formula math-formula">$$\mathbb{P}\big(y = 1 \mid \hat{p} = p\big) = p \quad \text{for all } p$$</div>
-<div class="card-body" style="margin-top:8px">To see that these are independent: take a perfectly calibrated model and square all its scores. Every ranking is unchanged, so AUC is identical — and the model now understates every probability. Any monotonic transformation does this.</div>
+<div class="card-body" style="margin-top:8px">The proof that the two are independent takes one line. AUC is the probability that a random positive is scored above a random negative, so it depends only on the <em>order</em> of the scores. Take a perfectly calibrated model and square every score: the order is unchanged, so AUC is identical, but the rows it scored 0.30, of which 30% were positive, now say 0.09. Any monotonic transformation does this. On the forest in the code at the end, squaring leaves AUC at exactly 0.9261 and worsens Brier from 0.0367 to 0.0419. <strong>AUC cannot see calibration, in either direction.</strong></div>
 <div class="box warn"><div class="bl">when it stops being academic</div>
-<p>Expected loss = P(default) × exposure. If the model says 0.05 and the truth is 0.12, you have under-reserved by a factor of two and every limit, price and provision built on it is wrong. <strong>Ranking is enough to sort a queue; only calibration survives being multiplied.</strong></p></div>
+<p><strong>Ranking is enough to sort a queue; only calibration survives being multiplied.</strong> Expected loss is P(default) × exposure, so a well-ranked but miscalibrated PD misstates the provision directly; <a href="#creditrisk">Credit Risk &amp; Scorecards</a> works the numbers.</p></div>
 <ul class="bul" style="margin-top:8px">
 <li><strong>Logistic regression</strong> is calibrated more or less by construction — it optimises log loss, which is a proper scoring rule</li>
 <li><strong>Tree ensembles are not.</strong> Random forests average votes and pull away from 0 and 1; boosted trees optimise a margin and push toward them. Both need fixing</li>
 <li><strong>Neural nets with modern training are usually overconfident</strong> — high capacity plus long training drives scores toward the extremes</li>
-<li><strong>Any resampling or class weighting destroys calibration</strong> by design: you deliberately changed the base rate the model believes in</li>
-</ul></div>
+<li><strong>Resampling and class weighting break it on purpose:</strong> they change the base rate the model learns (the mechanism is in <a href="#imbalanced">Imbalanced Datasets</a>). The repair is two cards down</li>
+</ul>
+<div class="card-body" style="margin-top:8px">Calibration asks whether the score is honest. Why one particular row got its score is a different question with different tools (SHAP, LIME, permutation importance), covered in <a href="#explain">Explainability</a>.</div></div>
 
 <div class="card cg"><div class="card-title">Measuring and fixing it</div>
 <div class="card-body">Plot observed frequency against predicted probability in bins — the reliability curve. Below the diagonal means overconfident; above means underconfident. Then score it with a metric that rewards honesty rather than order.</div>
@@ -25,7 +26,7 @@
 <tr><td><strong>Isotonic regression</strong></td><td>fit any monotonic step function</td><td>more data (~1,000+); handles arbitrary distortion, will overfit on little</td></tr>
 <tr><td><strong>Temperature scaling</strong></td><td>divide logits by a single learned T</td><td>neural nets — one parameter, does not touch accuracy at all</td></tr>
 </table>
-<div class="card-body" style="margin-top:10px"><strong>Calibrate on data the model has not been trained on.</strong> Fitting the calibrator on training predictions produces a calibrator that fixes memorised scores and does nothing for new ones. sklearn's <code>CalibratedClassifierCV</code> handles the split for you.</div>
+<div class="card-body" style="margin-top:10px"><strong>Calibrate on data the model has not been trained on.</strong> Fitting the calibrator on training predictions produces a calibrator that fixes memorised scores and does nothing for new ones. sklearn's <code>CalibratedClassifierCV</code> with <code>cv=5</code> handles this by cross-fitting; for a model that is already trained, wrap it in <code>FrozenEstimator</code> and fit on a held-out calibration split, as the code at the end does. That split must also carry the real prevalence, which matters as soon as anyone has resampled (next card).</div>
 <div class="anim-wrap"><div class="anim-title">Reliability curve: does 0.8 actually mean 80%?</div>
 <svg viewBox="0 0 560 286" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
 <defs><marker id="rel-ah0" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#4e5a7a"/></marker></defs>
@@ -74,69 +75,65 @@
 </svg></div>
 </div>
 
-<div class="card cp"><div class="card-title">SHAP: attribution with a guarantee</div>
-<div class="card-body">SHAP borrows a result from cooperative game theory. Treat each feature as a player and the prediction as the payout; a feature's SHAP value is its average marginal contribution across every possible ordering of the features.</div>
-<div class="formula math-formula">$$\hat{f}(x) = \phi_0 + \sum_{j=1}^{M} \phi_j$$</div>
-<div class="card-body" style="margin-top:8px">That equation is the property that matters and the reason SHAP won: <strong>the attributions sum exactly to the prediction.</strong> Start at the base rate φ₀, add each feature's contribution, arrive at the model's output. Nothing is unexplained and nothing is double-counted — which is precisely what you need when someone asks why <em>this</em> application was declined.</div>
-<ul class="bul" style="margin-top:8px">
-<li><strong>Local:</strong> one row's φ values are an adverse-action explanation you can put in a letter</li>
-<li><strong>Global:</strong> mean |φ| per feature gives an importance ranking that, unlike impurity importance, is not biased by cardinality</li>
-<li><strong>TreeSHAP is exact and fast</strong> for tree ensembles. KernelSHAP is model-agnostic, approximate, and slow enough to matter</li>
-</ul>
-<div class="box warn"><div class="bl">the limit to state out loud</div>
-<p>SHAP explains <em>the model</em>, not the world. A large φ for income means the model leans on income — not that income causes default. Under correlated features the split between two collinear variables is somewhat arbitrary, and reading SHAP as causal is the most common misuse in production.</p></div></div>
+<div class="card cp"><div class="card-title">After resampling or class weights: put the base rate back</div>
+<div class="card-body">A model trained on rebalanced data is calibrated to the wrong world: it believes positives are as common as the training set made them. Ranking survives, so AUC and threshold sweeps still work; the probabilities need one of two repairs before anything multiplies them.</div>
+<div class="card-body" style="margin-top:8px"><strong>If you know the shift, undo it exactly.</strong> Training at positive rate π′ when the real rate is π multiplies the model's odds by a known factor, so divide it back out:</div>
+<div class="formula math-formula">$$\frac{p}{1-p} = \frac{p'}{1-p'} \cdot \frac{\pi/(1-\pi)}{\pi'/(1-\pi')}$$</div>
+<div class="card-body" style="margin-top:8px">A weight w on the positive class is the same shift with the factor equal to w, so the correction is simply odds ÷ w. sklearn's <code>class_weight='balanced'</code> makes the positive-to-negative weight ratio w = n<sub>neg</sub>/n<sub>pos</sub>; XGBoost's <code>scale_pos_weight</code> is w itself. Worked: 1% fraud oversampled to 50%. A score of 0.90 is odds of 9; multiply by (0.01/0.99)/(0.5/0.5) = 0.0101 to get odds of 0.091, a probability of 0.083. The model's "90%" was an 8% risk.</div>
+<div class="card-body" style="margin-top:8px"><strong>Otherwise, or to be safe, refit Platt or isotonic on a held-out split that was never resampled.</strong> Fitted on rows at the real prevalence, the calibrator learns the whole mapping, including whatever distortion the model had before anyone touched the data. The odds correction only removes the shift you introduced: applied to a forest it returns the scores to the forest's own miscalibration, not to honest probabilities. Resample the training split only; the calibration, validation and test splits keep the real base rate.</div>
+<pre class="language-python"><code class="language-python">from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.isotonic import IsotonicRegression
+from sklearn.metrics import roc_auc_score, brier_score_loss
+from sklearn.model_selection import train_test_split
 
-<div class="g2">
-<div class="card ca"><div class="card-title">LIME, and why SHAP mostly replaced it</div>
-<div class="card-body">Perturb the row, see how predictions move, fit a small interpretable model to that local neighbourhood, and read its coefficients.</div>
-<ul class="bul" style="margin-top:6px">
-<li><strong>Genuinely model-agnostic</strong> and intuitive to explain to a non-specialist</li>
-<li><strong>Unstable:</strong> re-run it and the explanation can change, because the perturbation sample is random</li>
-<li><strong>No additivity guarantee</strong> — the pieces need not sum to the prediction</li>
-<li><strong>Neighbourhood definition is a free parameter</strong> that materially changes the answer</li>
-</ul>
-<div class="card-body" style="margin-top:8px">Still useful for images and text where the perturbation is natural (mask a region, drop a word). For tabular models, TreeSHAP is exact and reproducible, which regulated settings require.</div></div>
+X, y = make_classification(20_000, n_features=20, weights=[.95], random_state=0)
+Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=.3, random_state=0)
+Xtr, Xcal, ytr, ycal = train_test_split(Xtr, ytr, test_size=.25, random_state=0)
+# Only the training split is reweighted; Xcal and Xte keep the real prevalence
 
-<div class="card cc"><div class="card-title">Importance: three kinds, only two trustworthy</div>
-<table class="tbl">
-<tr><th>Kind</th><th>Measures</th><th>Watch out</th></tr>
-<tr><td><strong>Impurity / gain</strong></td><td>training-time split contribution</td><td>biased toward high-cardinality and continuous features; computed on train, so it rewards overfitting</td></tr>
-<tr><td><strong>Permutation</strong></td><td>metric drop when a column is shuffled</td><td>splits credit unpredictably between correlated features; must be measured on held-out data</td></tr>
-<tr><td><strong>SHAP</strong></td><td>additive contribution per prediction</td><td>the only one that is both local and global; cost matters for non-tree models</td></tr>
-</table>
-<div class="card-body" style="margin-top:10px"><strong>Default to permutation importance on validation data, or SHAP.</strong> The impurity importances printed by <code>feature_importances_</code> are the ones most often quoted and least often correct — a random unique-per-row id will rank near the top.</div></div>
-</div>
+m = LogisticRegression(class_weight=&#x27;balanced&#x27;, max_iter=1000).fit(Xtr, ytr)
+w = (ytr == 0).sum() / (ytr == 1).sum()      # &#x27;balanced&#x27; weights positives by n_neg / n_pos
+
+def undo_weight(p, w):                        # divide the odds by the weight
+    odds = p / (1 - p) / w
+    return odds / (1 + odds)
+
+p_w   = m.predict_proba(Xte)[:, 1]
+p_fix = undo_weight(p_w, w)
+iso   = IsotonicRegression(out_of_bounds=&#x27;clip&#x27;).fit(m.predict_proba(Xcal)[:, 1], ycal)
+p_iso = iso.predict(p_w)
+
+print(f&quot;test positive rate {yte.mean():.3f}   w = {w:.1f}&quot;)
+for name, p in [(&#x27;weighted&#x27;, p_w), (&#x27;odds / w&#x27;, p_fix), (&#x27;isotonic&#x27;, p_iso)]:
+    print(f&quot;{name:9} mean p={p.mean():.3f}  auc={roc_auc_score(yte, p):.4f}  &quot;
+          f&quot;brier={brier_score_loss(yte, p):.4f}&quot;)</code></pre>
+<div class="card-body" style="margin-top:10px">The weighted model averages 0.303 where 5.6% of test rows are positive, a Brier of 0.1314. Dividing the odds by w = 17.6 brings the mean to 0.051 and Brier to 0.0354 with AUC untouched (0.8647 both); isotonic on the untouched calibration split gets 0.054 and 0.0343, and gives up 0.0035 of AUC because it ties some scores. For a logistic model, which was calibrated in its own training world, the exact correction is nearly as good as refitting; for a tree ensemble, refit.</div></div>
 
 <div class="card cr"><div class="card-title">Mistakes that reach production</div>
 <ul class="bul">
 <li><strong>Assuming a good AUC implies usable probabilities.</strong> They are different properties. Check the reliability curve before any expected-value calculation</li>
 <li><strong>Calibrating on training predictions.</strong> The calibrator learns to correct scores the model has memorised and generalises nothing</li>
-<li><strong>Resampling and then trusting the probabilities.</strong> SMOTE or class weighting shifts the implied base rate. If you need calibrated output, either skip resampling or recalibrate afterwards on the true prevalence</li>
-<li><strong>Reading SHAP as causal.</strong> "Reducing utilisation would lower this customer's risk" does not follow from a SHAP value. It is a statement about the model's mechanics</li>
-<li><strong>Quoting impurity importance.</strong> Cardinality bias makes it actively misleading; the classic demonstration is a random id ranking above real features</li>
-<li><strong>Explaining a model that is wrong.</strong> A clean SHAP plot on a leaking model explains the leak beautifully. Explanations validate reasoning, not correctness</li>
-<li><strong>Averaging SHAP without absolute value.</strong> Positive and negative contributions cancel, and an important feature looks unimportant. Global importance uses mean |φ|</li>
+<li><strong>Resampling and then trusting the probabilities.</strong> Undo the weight on the odds or refit a calibrator, as above, before the score is used as a probability</li>
+<li><strong>Resampling the calibration split.</strong> The calibrator then learns the training world's base rate and faithfully reproduces the error it was there to remove</li>
+<li><strong>Isotonic on a few hundred rows.</strong> It fits a free step function and will memorise the calibration set; below roughly 1,000 rows use Platt</li>
 </ul></div>
 
-<div class="card ca"><div class="card-title">Where this is mandatory rather than nice</div>
+<div class="card ca"><div class="card-title">Where calibration is mandatory rather than nice</div>
 <ul class="bul">
-<li><strong>Credit decisioning is legally required to explain.</strong> US adverse-action notices under ECOA/Reg B need the principal reasons for a decline, per applicant. SHAP's additivity is why it became the standard mechanism — the reasons provably account for the score</li>
 <li><strong>Any expected-value pipeline needs calibration as a build step.</strong> Pricing, limit setting, reserving, ad bidding: all multiply a probability by an amount, so calibration is validated and monitored alongside discrimination, not instead of it</li>
-<li><strong>Model risk review asks for both.</strong> A validation team will want discrimination (AUC/KS/Gini), calibration (reliability plus Brier), and stability (PSI) — and will ask what happens to each under a stressed population</li>
+<li><strong>Model risk review asks for it alongside ranking.</strong> A validation team will want discrimination (AUC/KS/Gini), calibration (reliability plus Brier), and stability (PSI) — and will ask what happens to each under a stressed population</li>
 <li><strong>Monitoring watches calibration drift separately.</strong> A model can keep its ranking power while its probabilities go stale, which happens whenever the base rate moves. Ranking metrics will not catch it</li>
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
-<p><strong>Separate the two properties immediately.</strong> "AUC measures ranking; calibration measures whether the probability is honest. They are independent — square every score and AUC is unchanged while calibration breaks." That one sentence answers most calibration questions before they are fully asked.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Your random forest has great AUC but the business says the probabilities are wrong." — Diagnose with a reliability curve, fix with isotonic or Platt on held-out data, and check whether anyone resampled the training set. Mention that forests are systematically under-confident at the extremes because they average votes.</p>
-<p style="margin-top:8px"><strong>On SHAP:</strong> lead with additivity — contributions sum to the prediction — then state the limit unprompted: it explains the model, not causality. Volunteering the limitation is what distinguishes a practitioner from someone who has read the README.</p>
-<p style="margin-top:8px"><strong>Do not quote</strong> <code>feature_importances_</code> as evidence without noting its cardinality bias.</p>
+<p><strong>Separate the two properties immediately.</strong> "AUC measures order; calibration measures whether 0.3 means 30%. Any monotonic rescaling leaves AUC unchanged and breaks calibration, so one says nothing about the other." That answers most calibration questions before they are fully asked.</p>
+<p style="margin-top:8px"><strong>Expect:</strong> "Your random forest has great AUC but the business says the probabilities are wrong." — Diagnose with a reliability curve, fix with isotonic or Platt on held-out data, and ask whether anyone resampled or class-weighted the training set; if so, the calibration split must be at the real prevalence. Mention that forests are systematically under-confident at the extremes because they average votes.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">A model can rank perfectly and still lie about probability. Reliability curves diagnose it; isotonic or Platt scaling fixes it without touching the ranking.</div>
-<pre class="language-python"><code class="language-python">import numpy as np
-from sklearn.datasets import make_classification
+<div class="card-body">The forest from the first card, run for real: squaring its scores shows AUC is blind to calibration, and isotonic fitted on a held-out split repairs the probabilities while barely moving the ranking.</div>
+<pre class="language-python"><code class="language-python">from sklearn.datasets import make_classification
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.calibration import CalibratedClassifierCV, calibration_curve
 from sklearn.frozen import FrozenEstimator          # sklearn &gt;= 1.6
@@ -152,12 +149,13 @@ raw = RandomForestClassifier(n_estimators=200, random_state=0).fit(Xtr, ytr)
 cal = CalibratedClassifierCV(FrozenEstimator(raw), method=&#x27;isotonic&#x27;).fit(Xcal, ycal)
 # (before 1.6: CalibratedClassifierCV(raw, method=&#x27;isotonic&#x27;, cv=&#x27;prefit&#x27;))
 
-for name, m in [(&#x27;raw&#x27;, raw), (&#x27;isotonic&#x27;, cal)]:
-    p = m.predict_proba(Xte)[:, 1]
+p_raw, p_cal = raw.predict_proba(Xte)[:, 1], cal.predict_proba(Xte)[:, 1]
+for name, p in [(&#x27;raw&#x27;, p_raw), (&#x27;squared&#x27;, p_raw ** 2), (&#x27;isotonic&#x27;, p_cal)]:
     print(f&quot;{name:9} auc={roc_auc_score(yte, p):.4f}  brier={brier_score_loss(yte, p):.4f}&quot;)
-    # AUC barely moves (ranking preserved), Brier improves (probabilities honest)
+# squaring: same order, same AUC, worse Brier. isotonic: AUC barely moves, Brier improves
 
-prob_true, prob_pred = calibration_curve(yte, cal.predict_proba(Xte)[:, 1], n_bins=10)
-for pp, pt in zip(prob_pred, prob_true):
-    print(f&quot;  predicted {pp:.2f} -&gt; observed {pt:.2f}&quot;)</code></pre></div>
+for label, p in [(&#x27;raw&#x27;, p_raw), (&#x27;isotonic&#x27;, p_cal)]:
+    prob_true, prob_pred = calibration_curve(yte, p, n_bins=10)
+    print(label, &#x27;  &#x27;.join(f&quot;{pp:.2f}-&gt;{pt:.2f}&quot; for pp, pt in zip(prob_pred, prob_true)))</code></pre>
+<div class="card-body" style="margin-top:10px">Squaring keeps AUC at 0.9261 and worsens Brier to 0.0419; isotonic costs 0.0011 of AUC (it ties some scores) and improves Brier to 0.0358. The raw bins show the forest under-confident in its upper half, as vote averaging predicts: rows scored 0.65 are positive 80% of the time, rows scored 0.76 are 88%. After isotonic six of the eight bins sit within 0.04 of the diagonal; the worst is 0.82 → 0.90.</div></div>
 </section>

@@ -1,6 +1,6 @@
 <section class="section" id="sec-confusion">
 <div class="sec-title">Confusion Matrix &amp; ROC</div>
-<div class="sec-desc">Four numbers, and every classification metric is a ratio of two of them. Learn to derive the metrics from the matrix rather than memorising them and the whole family stops being confusable — including which axis ROC uses and why AUC flatters an imbalanced problem.</div>
+<div class="sec-desc">The mechanics behind every classification number: four counts in a matrix, the ratios built from them, and what happens to those ratios as the threshold moves — ROC and PR curves, KS, why AUC flatters rare positives, and how a multi-class matrix collapses to one score. Which metric to report is the previous topic; this one is how they are computed and where they mislead.</div>
 
 <div class="card cb"><div class="card-title">The matrix, and deriving everything from it</div>
 <div class="card-body">Predictions against truth. The naming is mechanical once you see it: the second word is what you <em>predicted</em>, the first is whether you were right. A false positive is a positive prediction that was wrong.</div>
@@ -21,7 +21,7 @@
 <div class="card cg"><div class="card-title">ROC: the matrix recomputed at every threshold</div>
 <div class="card-body">A classifier outputs scores, not classes. Pick a threshold and you get one confusion matrix and one (FPR, TPR) point. Sweep the threshold from 1 to 0 and you trace the ROC curve. <strong>The curve is not a different object from the matrix — it is the matrix, several hundred times.</strong></div>
 <div class="formula math-formula">$$\text{AUC} = \mathbb{P}\big(\hat{s}(x^{+}) > \hat{s}(x^{-})\big)$$</div>
-<div class="card-body" style="margin-top:8px">That identity is the interpretation worth carrying: AUC is the probability that a randomly chosen positive is scored above a randomly chosen negative. It is a pure <em>ranking</em> measure — it says nothing about whether the scores are honest probabilities, and it is unchanged by any monotonic rescaling of them.</div>
+<div class="card-body" style="margin-top:8px">That identity is the interpretation worth carrying: AUC is the probability that a randomly chosen positive is scored above a randomly chosen negative. It is a pure <em>ranking</em> measure: unchanged by any monotonic rescaling of the scores, so it says nothing about whether they are honest probabilities — that is <a href="#calibration">Calibration</a>.</div>
 <ul class="bul" style="margin-top:8px">
 <li><strong>0.5</strong> — no better than a coin. The diagonal</li>
 <li><strong>Below 0.5</strong> — your labels or signs are flipped. Invert and you have a working model</li>
@@ -29,12 +29,25 @@
 </ul></div>
 
 <div class="card ca"><div class="card-title">Why AUC flatters rare-positive problems</div>
-<div class="card-body">FPR's denominator is every actual negative. When negatives outnumber positives 1,000 to 1, that denominator is enormous, so a large absolute number of false positives barely moves the x-axis.</div>
-<div class="box warn"><div class="bl">worked — the same model, two metrics</div>
-<p>100,000 transactions, 100 fraudulent. The model flags 1,000 and catches 90.</p>
-<p style="margin-top:6px">TPR = 90/100 = <strong>0.90</strong>. FPR = 910/99,900 = <strong>0.009</strong>. On an ROC curve that is a point in the top-left corner — near-perfect, AUC likely above 0.97.</p>
-<p style="margin-top:6px">Precision = 90/1,000 = <strong>0.09</strong>. The analyst working the queue sees nine real cases in every hundred alerts. Same model, and PR-AUC would report roughly 0.09 against a 0.001 baseline.</p>
-<p style="margin-top:6px"><strong>Neither number is wrong.</strong> ROC answers "how well does it rank?", PR answers "how much of my reviewer's day is wasted?" — and only one of those is the operational question.</p></div></div>
+<div class="card-body">FPR's denominator is every actual negative. When negatives outnumber positives 1,000 to 1, that denominator is enormous, so a large absolute number of false positives barely moves the x-axis. Take a million negatives and a thousand positives. The model flags 10,900 cases and catches 900 of the positives:</div>
+<div class="formula math-formula">$$\text{FPR} = \frac{FP}{FP + TN} = \frac{10{,}000}{1{,}000{,}000} = \mathbf{0.01} \qquad\qquad \text{Precision} = \frac{TP}{TP + FP} = \frac{900}{10{,}900} = \mathbf{0.083}$$</div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>Same model, two readings</th><th>Value</th><th>How it sounds</th></tr>
+<tr><td>False positive rate</td><td>0.01</td><td>"one percent false alarms" — excellent</td></tr>
+<tr><td>Precision</td><td>0.083</td><td><strong>91.7% of the queue is noise</strong></td></tr>
+<tr><td>False alarms per true catch</td><td><strong>11.1</strong></td><td>the analyst reviews eleven innocents per fraud</td></tr>
+</table>
+<div class="card-body" style="margin-top:10px">On an ROC plot that operating point — TPR 0.90 at FPR 0.01 — sits in the top-left corner, and any ROC curve passing through it has an AUC of at least 0.99 × 0.90 = 0.89. <strong>The difference is the denominator.</strong> FPR divides by the enormous pool of true negatives, so a large absolute number of false positives becomes a tiny rate. Precision divides by what you actually flagged, which is what the team downstream experiences. ROC-AUC is built from FPR, so it inherits the flattery; PR curves never touch TN at all.</div>
+<div class="card-body" style="margin-top:10px">Hold recall at 0.90 and ask how low the false-positive rate has to go before the queue is usable:</div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>False-positive rate</th><th>Caught (TP)</th><th>False alarms (FP)</th><th>Precision</th><th>False alarms per catch</th></tr>
+<tr><td>1%</td><td>900</td><td><strong>10,000</strong></td><td><strong>8.3%</strong></td><td>11.1</td></tr>
+<tr><td>0.1%</td><td>900</td><td>1,000</td><td>47.4%</td><td>1.1</td></tr>
+<tr><td>0.01%</td><td>900</td><td>100</td><td>90.0%</td><td>0.1</td></tr>
+</table>
+<div class="card-body" style="margin-top:10px">Precision only becomes respectable two orders of magnitude to the left of a point that already looks excellent, and that whole region is squeezed into the leftmost 1% of the ROC plot, so two models with very different precision there can share an ROC-AUC.</div>
+<div class="box warn"><div class="bl">neither number is wrong</div>
+<p>ROC answers "how well does it rank?", PR answers "how much of my reviewer's day is wasted?" — and only one of those is the operational question. Which to report is a metric choice, set out in <a href="#metrics">Evaluation Metrics</a>.</p></div></div>
 
 <div class="anim-wrap">
 <div class="anim-title">Interactive — Threshold Explorer: Confusion Matrix · ROC · PR Curves</div>
@@ -154,25 +167,20 @@
 <li><strong>Transposing the matrix.</strong> sklearn's <code>confusion_matrix</code> returns rows as actuals; many textbooks use the opposite. <code>ravel()</code> gives (tn, fp, fn, tp) in that order. Print it once with labels and confirm — precision and recall silently swap otherwise</li>
 <li><strong>Confusing FPR with 1 − precision.</strong> FPR divides by all actual negatives; 1 − precision divides by all predicted positives. Under imbalance these differ by orders of magnitude, and it is the mistake behind most "but the AUC was great" post-mortems</li>
 <li><strong>Reporting AUC on an imbalanced problem and stopping there.</strong> Report PR-AUC alongside, plus precision at the operating point you will actually use</li>
-<li><strong>Shipping the 0.5 threshold.</strong> 0.5 is a library default, not a decision. It is only right if the two errors cost the same and the model is calibrated</li>
-<li><strong>Believing AUC says anything about probability quality.</strong> Apply any monotonic squashing to your scores and AUC is identical while Brier score changes completely</li>
-<li><strong>Comparing AUCs from different test sets.</strong> Difficulty varies. Compare on the same data, and bootstrap the difference before believing a 0.005 gap</li>
-<li><strong>Ignoring FN cost asymmetry.</strong> In screening, a missed case can cost a thousand times a false alarm. No single-number metric encodes that unless you put it there</li>
+<li><strong>Shipping the 0.5 threshold.</strong> 0.5 is a library default, not a decision: it is only right if the two errors cost the same and the model is calibrated. The real threshold follows from the error costs or the review capacity, derived in <a href="#imbalanced">Imbalanced Datasets</a></li>
 </ul></div>
 
 <div class="card ca"><div class="card-title">How this is used in practice</div>
 <ul class="bul">
 <li><strong>Credit and risk teams speak in KS and Gini.</strong> Not because AUC is wrong, but because KS names a cutoff and Gini has decades of institutional benchmarks behind it. Knowing the translation (Gini = 2·AUC − 1) is table stakes in those interviews</li>
-<li><strong>Fraud operates at fixed review capacity.</strong> The number that matters is precision at the top-k the team can actually work through, and the threshold is set by queue length rather than by a metric optimum</li>
 <li><strong>Medical screening picks the point on the curve deliberately.</strong> Regulators and clinicians choose an operating point by sensitivity requirement, then live with the resulting specificity. The curve is the artefact under discussion, not the AUC</li>
 <li><strong>Production monitoring watches the score distribution, not just the metric.</strong> Labels arrive late, so a shift in the predicted-score histogram is often your first warning — long before any confusion matrix can be computed</li>
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Derive, do not recite.</strong> Asked for precision and recall, draw the four cells and say "recall divides along the actual-positive row, precision along the predicted-positive column". Deriving them takes ten seconds and is impossible to get backwards.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Your fraud model has 0.97 AUC. Are you happy?" — Not yet. Ask the base rate, then walk the 100,000-transaction arithmetic: TPR 0.90, FPR 0.009, precision 0.09. Doing that out loud is the strongest possible answer.</p>
-<p style="margin-top:8px"><strong>Also common:</strong> "What does AUC actually mean?" — The probability a random positive outranks a random negative. Then note it is invariant to monotonic transformations, which is why it says nothing about calibration.</p>
-<p style="margin-top:8px"><strong>Do not say</strong> that FPR is one minus precision.</p>
+<p style="margin-top:8px"><strong>Expect:</strong> "Your fraud model has 0.97 AUC. Are you happy?" — Not yet. Ask the base rate, then walk the million-negative confusion matrix from "Why AUC flatters rare-positive problems" out loud, FPR against precision. Doing that arithmetic in front of them is the strongest possible answer.</p>
+<p style="margin-top:8px"><strong>Also common:</strong> "What does AUC actually mean?" — The probability a random positive outranks a random negative: a ranking measure, not a probability-quality one.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>

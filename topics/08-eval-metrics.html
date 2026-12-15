@@ -1,6 +1,6 @@
 <section class="section" id="sec-metrics">
 <div class="sec-title">Evaluation Metrics</div>
-<div class="sec-desc">The metric is not a reporting detail chosen at the end — it is the objective, and picking it decides which model wins. Most arguments about whether a model is good are really unstated disagreements about which error is more expensive.</div>
+<div class="sec-desc">Choosing the metric: what each classification number is blind to, ROC-AUC against PR-AUC, regression and ranking metrics, and how the decision downstream picks one. The metric is not a reporting detail chosen at the end — it is the objective, and picking it decides which model wins. How the numbers are computed from a confusion matrix and move with the threshold is the next topic, <a href="#confusion">Confusion Matrix &amp; ROC</a>.</div>
 
 <div class="card cb"><div class="card-title">Classification: what each number is blind to</div>
 <div class="formula math-formula">$$\begin{aligned}
@@ -11,7 +11,16 @@ F_1 &= 2 \cdot \frac{\text{precision} \cdot \text{recall}}{\text{precision} + \t
 <div class="card-body" style="margin-top:8px">Precision and recall answer different questions and move in opposite directions as you slide the threshold. F₁ is their harmonic mean, which punishes imbalance between them — a model at 0.99 precision and 0.01 recall scores F₁ ≈ 0.02, where the arithmetic mean would have flattered it at 0.5.</div>
 <div class="box warn"><div class="bl">accuracy is the trap, with numbers</div>
 <p>Fraud at a 3% base rate. Predict "not fraud" for every transaction: <strong>97% accuracy</strong>, zero fraud caught, no model required. Accuracy is only meaningful when classes are roughly balanced <em>and</em> the two error types cost about the same — which is almost never true for anything worth modelling.</p></div>
-<div class="card-body" style="margin-top:8px"><strong>F₁ has its own blind spot:</strong> it ignores true negatives entirely and weights precision and recall equally, which is a business assumption disguised as a default. If a false negative costs ten times a false positive, use F₂ or state the cost ratio explicitly.</div></div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>Metric</th><th>Answers</th><th>Blind to</th></tr>
+<tr><td><strong>Accuracy</strong></td><td>what fraction of all predictions were right</td><td>the base rate and the cost of each error — the do-nothing model above scores 0.97</td></tr>
+<tr><td><strong>Precision</strong></td><td>of the ones flagged, how many were real</td><td>every positive you missed</td></tr>
+<tr><td><strong>Recall</strong></td><td>of the real ones, how many were caught</td><td>how many false alarms it took</td></tr>
+<tr><td><strong>F₁</strong></td><td>both at once, punishing a gap between them</td><td>true negatives entirely; and it weights precision and recall equally, which is a business assumption disguised as a default</td></tr>
+<tr><td><strong>F-beta</strong></td><td>the same, with recall counted β times as important — β = 2 is the usual recall-heavy choice</td><td>true negatives. It states the trade explicitly, but β is still a choice rather than something derived from costs</td></tr>
+<tr><td><strong>MCC</strong></td><td>the correlation between prediction and truth, using all four cells</td><td>which error is which, so it cannot carry a cost ratio. Its strength is that it sits near 0 for every trivial classifier — all-negative, all-positive, random — whatever the base rate, which makes it a good single summary when one number is demanded</td></tr>
+</table>
+<div class="card-body" style="margin-top:10px">If a false negative costs ten times a false positive, no row of this table encodes that for you. State the cost ratio and derive the threshold from it, as in <a href="#imbalanced">Imbalanced Datasets</a>.</div></div>
 
 <div class="card cg"><div class="card-title">Threshold-free: ROC-AUC vs PR-AUC</div>
 <div class="card-body">Both summarise a model across every threshold at once, which makes them useful for comparing models before you have chosen an operating point. They disagree sharply under imbalance, and knowing why is the whole skill.</div>
@@ -23,8 +32,7 @@ F_1 &= 2 \cdot \frac{\text{precision} \cdot \text{recall}}{\text{precision} + \t
 <tr><td>Reads as</td><td>P(random positive ranked above random negative)</td><td>area under the precision-recall trade</td></tr>
 <tr><td>Use when</td><td>classes are balanced, or you care about both errors symmetrically</td><td>positives are rare and you care about them</td></tr>
 </table>
-<div class="box mem"><div class="bl">worked — why they diverge</div>
-<p>10,000 transactions, 100 fraudulent. A model flags 300 to catch 90. Recall 0.90, precision 0.30. The 210 false positives against 9,900 negatives is an FPR of 2.1% — so ROC-AUC looks excellent. But an analyst reviewing those 300 alerts finds 7 in 10 are wasted work. <strong>PR-AUC reflects the analyst's experience; ROC-AUC does not.</strong></p></div></div>
+<div class="card-body" style="margin-top:10px">Why they diverge, on a single confusion matrix with rare positives, is worked through in <a href="#confusion">Confusion Matrix &amp; ROC</a>. <strong>PR-AUC reflects the analyst's experience; ROC-AUC does not.</strong></div></div>
 
 <div class="anim-wrap"><div class="anim-title">One model, one ranking, a different trade at every threshold</div>
 <svg viewBox="0 0 560 266" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
@@ -95,40 +103,39 @@ R^2 &= 1 - \frac{\sum (y-\hat{y})^2}{\sum (y-\bar{y})^2}
 <ul class="bul">
 <li><strong>Quoting accuracy on imbalanced data.</strong> The single most common one. Always give the base rate next to any classification number</li>
 <li><strong>Comparing PR-AUC across datasets.</strong> Its baseline is the positive rate, so 0.4 on a 3% base rate is strong and 0.4 on a 40% base rate is poor. ROC-AUC is comparable across datasets; PR-AUC is not</li>
-<li><strong>Optimising a threshold metric during training, then shipping the default 0.5.</strong> Threshold choice is a separate decision made on business cost, not a constant inherited from a library</li>
-<li><strong>Averaging metrics over imbalanced classes without saying how.</strong> Macro treats every class equally, micro weights by frequency, weighted sits between. They can differ by tens of points and the word "F1" hides which one you used</li>
-<li><strong>Reporting a point estimate from one split.</strong> Bootstrap the metric or report fold spread. A 0.01 AUC difference on one test set is usually noise</li>
-<li><strong>Ignoring calibration because AUC is good.</strong> Ranking and probability are different properties. If a downstream calculation multiplies your score by an amount of money, AUC does not tell you whether the score is honest</li>
+<li><strong>Optimising a threshold metric during training, then shipping the default 0.5.</strong> The threshold is a separate decision, derived from the error costs or the review capacity in <a href="#imbalanced">Imbalanced Datasets</a></li>
+<li><strong>Saying "F1" on a multi-class problem without saying which average.</strong> Macro, micro and weighted can differ by tens of points; see <a href="#confusion">Confusion Matrix &amp; ROC</a></li>
+<li><strong>Reporting a point estimate from one split.</strong> Bootstrap the metric or report fold spread, and compare models on the same test set — difficulty varies between sets. A 0.01 AUC difference on one test set is usually noise</li>
+<li><strong>Ignoring calibration because AUC is good.</strong> Ranking and probability quality are different properties; see <a href="#calibration">Calibration</a></li>
 <li><strong>Letting the offline metric drift from the business metric.</strong> AUC up, revenue flat is a normal outcome. Any offline metric is a proxy, and the proxy needs periodic re-validation against reality</li>
 </ul></div>
 
 <div class="card ca"><div class="card-title">How this is handled at scale</div>
 <ul class="bul">
-<li><strong>Alert capacity sets the metric.</strong> If the fraud team can review 500 cases a day, the metric is precision@500 — not AUC, not F₁. Fixed-capacity review is extremely common and almost never reflected in the metric people report</li>
-<li><strong>Cost-weighted decisions, not thresholds.</strong> Mature systems compute expected value per action — P(fraud) × amount versus review cost — and act on that. The threshold falls out of the arithmetic instead of being tuned</li>
+<li><strong>Alert capacity sets the metric.</strong> If the fraud team can review 500 cases a day, the metric is precision@500 — not AUC, not F₁ — and the same capacity fixes the threshold (<a href="#imbalanced">Imbalanced Datasets</a>). Fixed-capacity review is extremely common and almost never reflected in the metric people report</li>
 <li><strong>Guardrails alongside the target.</strong> A ranking change that lifts clicks and cuts long-term retention is a loss. The target metric alone will never tell you</li>
 <li><strong>Segment-level reporting.</strong> One aggregate number hides a model that works on the majority group and fails on a minority one. Reporting by segment is both a fairness requirement and a good way to find broken features</li>
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>Never answer "which metric" without asking what the prediction is used for.</strong> Handed "we're detecting fraud", ask how many alerts can be reviewed per day, and what a missed fraud costs versus a false alarm. Then name the metric. The question is testing whether you connect metrics to decisions.</p>
-<p style="margin-top:8px"><strong>Expect:</strong> "Why is accuracy a bad metric for fraud?" — Give the 3% base rate and the 97% do-nothing model. Concrete numbers end that question immediately.</p>
-<p style="margin-top:8px"><strong>Then:</strong> "ROC-AUC or PR-AUC?" — PR-AUC when positives are rare, because FPR's denominator is enormous so ROC barely moves while precision collapses. Add that PR-AUC's baseline is the positive rate, so it is not comparable across datasets.</p>
-<p style="margin-top:8px"><strong>Strong close:</strong> distinguish ranking from calibration and say when each matters. It is the fastest way to show you have shipped a model into a decision system.</p>
+<p style="margin-top:8px"><strong>Expect:</strong> "Why is accuracy a bad metric for fraud?" — Give the do-nothing model from the accuracy box above. Concrete numbers end that question immediately.</p>
+<p style="margin-top:8px"><strong>Then:</strong> "ROC-AUC or PR-AUC?" — Answer from the table: PR-AUC when positives are rare, and say why (FPR's denominator), then that its baseline is the positive rate.</p>
+<p style="margin-top:8px"><strong>Strong close:</strong> distinguish ranking from <a href="#calibration">calibration</a> and say when each matters. It is the fastest way to show you have shipped a model into a decision system.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">Pick the metric before you fit anything. This prints the whole panel at once so the trade-off is visible rather than argued about.</div>
+<div class="card-body">Pick the metric before you fit anything. This prints the whole panel at once so the trade-off is visible rather than argued about. At 3% positives the do-nothing model scores 0.97 accuracy; moving the cut from 0.5 to 0.15 trades precision 0.24 / recall 0.19 for precision 0.05 / recall 1.00; and the same scores read 0.89 as ROC-AUC but 0.19 as PR-AUC, against a PR baseline of 0.03.</div>
 <pre class="language-python"><code class="language-python">import numpy as np
 from sklearn.metrics import (accuracy_score, precision_recall_fscore_support,
                              roc_auc_score, average_precision_score, brier_score_loss)
 
 rng = np.random.default_rng(0)
 y = (rng.random(10_000) &lt; 0.03).astype(int)          # 3% positives
-p = np.clip(rng.beta(2, 8, 10_000) + 0.5 * y, 0, 1)  # scores, mildly informative
+p = np.clip(rng.beta(2, 8, 10_000) + 0.2 * y, 0, 1)  # scores, mildly informative
 
 # Accuracy is useless here: predicting all-zero already scores 0.97
-print(&quot;all-zero accuracy&quot;, accuracy_score(y, np.zeros_like(y)).round(4))
+print(&quot;all-zero accuracy&quot;, round(accuracy_score(y, np.zeros_like(y)), 4))
 
 for thr in (0.5, 0.3, 0.15):
     pr, rc, f1, _ = precision_recall_fscore_support(y, (p &gt; thr).astype(int),
@@ -136,7 +143,7 @@ for thr in (0.5, 0.3, 0.15):
     print(f&quot;thr={thr:&lt;5} precision={pr:.3f} recall={rc:.3f} f1={f1:.3f}&quot;)
 
 # Threshold-free: ROC-AUC flatters imbalance, PR-AUC does not
-print(&quot;roc_auc &quot;, roc_auc_score(y, p).round(4))
-print(&quot;pr_auc  &quot;, average_precision_score(y, p).round(4))   # baseline = prevalence
-print(&quot;brier   &quot;, brier_score_loss(y, p).round(4))          # calibration, not ranking</code></pre></div>
+print(&quot;roc_auc &quot;, round(roc_auc_score(y, p), 4))
+print(&quot;pr_auc  &quot;, round(average_precision_score(y, p), 4))   # baseline = prevalence
+print(&quot;brier   &quot;, round(brier_score_loss(y, p), 4))          # calibration, not ranking</code></pre></div>
 </section>

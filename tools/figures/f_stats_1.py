@@ -1,4 +1,4 @@
-"""probability: Student's t (ν = 4, i.e. n = 5) against the standard normal.
+"""statistics: Student's t (ν = 4, i.e. n = 5) against the standard normal.
 
 Both curves are true densities on one scale, computed here (t from its
 closed form via lgamma). The amber shading is the t mass beyond ±1.96,
@@ -10,7 +10,7 @@ Student's t card (1 − 0.1216 = 0.8784).
 import math
 from figkit import Fig, BLUE, AMBER, FAINT, MUTED, LABEL, SMALL
 
-TARGET = ('prob', 1)
+TARGET = ('stats', 1)
 
 NU = 4
 T_CRIT = 2.776      # t_{0.975, 4}

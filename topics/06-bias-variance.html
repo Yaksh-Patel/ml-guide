@@ -11,7 +11,7 @@
 <li><strong>Irreducible noise</strong> — σ², the part of y that nothing in X can explain. No model beats this, and pretending otherwise is how people convince themselves they need a transformer</li>
 </ul>
 <div class="box mem"><div class="bl">worked — fitting sin(x) a hundred times</div>
-<p>Fit polynomials of increasing degree to 25 noisy points from sin(2πx), a hundred independent times each. Degree 1: bias² ≈ 0.22, variance ≈ 0.01 — every fit is a similar straight line, and every one is wrong the same way. Degree 15: bias² ≈ 0.01, variance ≈ 0.31 — each fit nails its own sample and they disagree wildly. The sum is minimised somewhere in the middle, and that middle is what "model selection" means.</p></div></div>
+<p>Fit polynomials of increasing degree to 25 noisy points from sin(2πx) (noise σ = 0.3, so σ² = 0.09), a hundred times each with fresh noise. Degree 1: bias² ≈ 0.20, variance ≈ 0.007 — every fit is a similar straight line, and every one is wrong the same way. Degree 15: bias² ≈ 0.001, variance ≈ 0.10, fifteen times degree 1's — each fit chases its own sample's noise and they disagree. The sum is smallest in the middle, at degree 3 (0.006 + 0.013), and that middle is what "model selection" means. The code at the end produces these numbers.</p></div></div>
 
 <div class="g2">
 <div class="card ca"><div class="card-title">High bias → underfitting</div>
@@ -36,13 +36,13 @@
 <div class="card cg"><div class="card-title">Learning curves tell you which one you have</div>
 <div class="card-body">Plot training and validation error against training-set size. The <em>shape</em> answers the question directly, and takes minutes to produce.</div>
 <table class="tbl">
-<tr><th>What you see</th><th>Diagnosis</th><th>Do this</th></tr>
+<tr><th>What the error curves show</th><th>Diagnosis</th><th>Do this</th></tr>
 <tr><td>Both high, converged together</td><td>High bias</td><td>Add capacity. Do not buy more data</td></tr>
 <tr><td>Low train, high val, gap still closing</td><td>High variance</td><td>More data will genuinely help</td></tr>
 <tr><td>Low train, high val, gap flat</td><td>High variance, saturated</td><td>Regularise or simplify — data has stopped paying</td></tr>
 <tr><td>Val error rising with more data</td><td>Distribution shift or leakage</td><td>Stop tuning; check the split and the pipeline</td></tr>
 </table>
-<div class="card-body" style="margin-top:10px">That last row is worth internalising. Validation error getting <em>worse</em> as you add data is not a bias-variance phenomenon at all — it means your training and validation sets are drawn from different distributions, or a feature is leaking. No hyperparameter fixes it.</div>
+<div class="card-body" style="margin-top:10px">That last row is not a bias-variance phenomenon at all: validation error getting <em>worse</em> as you add data means training and validation are drawn from different distributions, or a feature is leaking, and no hyperparameter fixes it. Its cousin is good validation error with poor test error. That almost never means bad luck; it means the validation set stopped being held out, either through a split that leaks (one customer's rows on both sides, a shuffled split on time-ordered data; see <a href="#crossval">Cross-Validation</a>) or through so many rounds of tuning against it that it became part of the training signal.</div>
 <div class="anim-wrap"><div class="anim-title">Bias-Variance tradeoff as model complexity increases</div>
 <svg viewBox="0 0 560 290" xmlns="http://www.w3.org/2000/svg" role="img" data-fig="v2">
 <defs><marker id="bv-ah0" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="6" refX="6.5" refY="3.0" orient="auto"><path d="M0,0 L7,3.0 L0,6 z" fill="#4e5a7a"/></marker></defs>
@@ -106,7 +106,7 @@
 <div class="fx-note" id="bvx-note"></div>
 <script>
 (function(){
-  // Same curves and frame as tools/figures/f06_1.py (keep in step).
+  // Same curves and frame as tools/figures/f_biasvar_1.py (keep in step).
   const X0=56, Y0=26, X1=520, Y1=196, YMAX=1.15, NOISE=0.10;
   const bias2=c=>0.06+0.86*Math.exp(-3.4*c), vari=c=>0.02+0.80*Math.pow(c,2.6), total=c=>bias2(c)+vari(c)+NOISE;
   const X=c=>X0+(X1-X0)*c, Y=v=>Y1-(Y1-Y0)*v/YMAX;
@@ -148,22 +148,21 @@
 <tr><td>Early stopping</td><td>Variance</td><td>Nearly free; needs a validation set</td></tr>
 <tr><td>Simpler model family</td><td>Variance</td><td>Adds bias</td></tr>
 </table>
-<div class="card-body" style="margin-top:10px"><strong>Read the middle column before choosing.</strong> Half of all wasted modelling effort is applying a variance fix to a bias problem — collecting more data for a model that was never expressive enough, or regularising a model that was already underfitting.</div></div>
+<div class="card-body" style="margin-top:10px"><strong>Read the middle column before choosing.</strong> Half of all wasted modelling effort is applying a variance fix to a bias problem — collecting more data for a model that was never expressive enough, or regularising a model that was already underfitting. And "more data" is never the default best fix even for variance: it pays only while the validation curve is still falling, and more <em>informative</em> rows are not the same as more rows. A small sample collected where the model is worst often beats another million from the same distribution.</div></div>
 
 <div class="card cr"><div class="card-title">Mistakes this framework is meant to prevent</div>
 <ul class="bul">
-<li><strong>Buying data to fix bias.</strong> If train and validation error are both high and close together, another million rows changes nothing. Plot the curve before you commission the labelling</li>
+<li><strong>Buying data to fix bias.</strong> Plot the learning curve before you commission the labelling; if the two errors have converged high, another million rows changes nothing</li>
 <li><strong>Reading a single train/test number.</strong> One split gives you one draw from the variance distribution. High-variance models look great or terrible depending on the seed — which is precisely what cross-validation exists to reveal</li>
 <li><strong>Calling any gap "overfitting".</strong> A small, stable gap is normal and healthy. The question is whether validation error is still falling, not whether the gap is non-zero</li>
 <li><strong>Treating irreducible error as a failure.</strong> If the label genuinely is not determined by your features, you have hit σ². The honest move is to say so and go looking for new features — not to try a bigger architecture</li>
-<li><strong>Assuming more parameters means more variance.</strong> True for polynomials and trees, unreliable for heavily overparameterised networks. Measure the gap; do not infer it from a parameter count</li>
 <li><strong>Tuning on the test set.</strong> Every decision informed by test performance turns it into a validation set, and your final number becomes optimistic by an unknown amount</li>
 </ul></div>
 
 <div class="card ca"><div class="card-title">How this shows up in real work</div>
 <ul class="bul">
 <li><strong>Learning curves as a budget argument.</strong> "The gap has stopped closing, so more labelling will not pay — we need better features instead" is a far stronger case to a manager than a request for more data, and the curve is the evidence</li>
-<li><strong>Ensembling is a deliberate variance trade.</strong> Random forests spend compute to cut variance and accept the bias of shallow-ish trees; boosting does the opposite. Choosing between them is choosing which term you are attacking</li>
+<li><strong>Choosing an ensemble is choosing an error term.</strong> Bagging averages deep, low-bias trees to cut variance; boosting adds shallow, high-bias trees one at a time to cut bias. So if training error is already high, no amount of bagging helps. <a href="#ensemble">Ensemble Methods</a> maps each ensemble type to the term it attacks</li>
 <li><strong>Regularisation strength is the dial, and it is data-dependent.</strong> The right weight decay for 10,000 rows is wrong for 10 million. Retune it when your data volume changes materially — it is one of the few hyperparameters that genuinely must move</li>
 <li><strong>In credit and fraud, bias is often preferred.</strong> A slightly underfit monotonic model that behaves predictably out of sample can be worth more than a lower-error model that swings between retrains, because the downstream policy has to be stable</li>
 </ul></div>
@@ -176,7 +175,7 @@
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">The decomposition made concrete: fit the same model family at increasing capacity and watch bias fall while variance climbs. The U-shape in test error is the whole lesson.</div>
+<div class="card-body">The worked example from the first card: fit the same model family at increasing capacity and watch bias fall while variance climbs. The U-shape in the sum is the whole lesson (add σ² = 0.09 for expected test error). The inputs stay fixed and only the noise is redrawn, the textbook setting; redraw x as well and degree 15 must extrapolate across random gaps near the edges, and its variance runs into the billions.</div>
 <pre class="language-python"><code class="language-python">import numpy as np
 from sklearn.preprocessing import PolynomialFeatures
 from sklearn.linear_model import LinearRegression
@@ -184,12 +183,12 @@ from sklearn.pipeline import make_pipeline
 
 rng = np.random.default_rng(0)
 f = lambda x: np.sin(2 * np.pi * x)
+x = np.linspace(0, 1, 25)                    # the same 25 inputs every time
 x_test = np.linspace(0, 1, 200)
 
 for degree in [1, 3, 9, 15]:
     preds = []
-    for _ in range(100):                     # 100 independent training sets
-        x = rng.uniform(0, 1, 25)
+    for _ in range(100):                     # 100 training sets: fresh noise each time
         y = f(x) + rng.normal(0, 0.3, 25)
         m = make_pipeline(PolynomialFeatures(degree), LinearRegression())
         preds.append(m.fit(x[:, None], y).predict(x_test[:, None]))
