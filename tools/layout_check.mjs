@@ -64,7 +64,7 @@ const EXPECT_FAIL = new Set((opt('expect-fail', '') || '').split(',').filter(Boo
 // three figures + controls (backprop), .g2 grids + figures (attention), 620-wide figure (rag),
 // 8-column table (creditrisk), 6-column tables + two figures (mlops, compare), flowcharts.
 // Home is one page per tab: home (Paths), home/map, home/all, home/progress.
-const PAGES = (opt('pages', 'home,home/map,home/all,home/progress,linalg,confusion,linlog,ensemble,hyperparam,backprop,attention,rag,creditrisk,mlops,compare,xgbflow,rfflow,kmeansflow,nnflow,transformerflow,ragflow')).split(',');
+const PAGES = (opt('pages', 'home,home/map,home/all,home/progress,linalg,confusion,linlog,ensemble,hyperparam,explain,backprop,attention,rag,creditrisk,mlops,compare,xgbflow,rfflow,kmeansflow,nnflow,transformerflow,ragflow')).split(',');
 const WIDTHS = (opt('widths', '390,768,1280,1440,1728,2560')).split(',').map(Number);
 const THEMES = ['light', 'dark'];
 const SIDEBAR = opt('sidebar', 'open');

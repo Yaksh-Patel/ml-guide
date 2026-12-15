@@ -35,6 +35,10 @@ globalThis.location = window.location;
 globalThis.history = window.history;
 globalThis.IntersectionObserver = class { observe(){} disconnect(){} unobserve(){} };
 globalThis.requestIdleCallback = undefined;
+// jsdom has no requestAnimationFrame unless pretendToBeVisual; without it enhance()
+// threw before the topic frame ran, so the frame was never exercised here
+globalThis.requestAnimationFrame = window.requestAnimationFrame = cb => setTimeout(() => cb(Date.now()), 16);
+globalThis.cancelAnimationFrame = window.cancelAnimationFrame = id => clearTimeout(id);
 globalThis.confirm = () => false;
 const mm = (q) => ({ matches: false, media: q, addEventListener(){}, removeEventListener(){}, addListener(){}, removeListener(){} });
 window.matchMedia = window.matchMedia || mm;
@@ -218,6 +222,85 @@ for (const t of TOPICS) {
 }
 check('every manifest topic resolves to a matching section id',
       manifestProblems.length === 0, manifestProblems.slice(0, 5));
+
+// ---- topic page frame (frame.js) and folded derivations (deep.js) ----
+// Static: every topic file carries In 30 seconds, Check yourself and Related in
+// their places; maps carry Related only; folds sit inside a top-level card.
+const frameProblems = [], foldProblems = [];
+for (const t of TOPICS) {
+  const doc = new window.DOMParser().parseFromString(fs.readFileSync(path.join(ROOT, t.file), 'utf8'), 'text/html');
+  const sec = doc.getElementById('sec-' + t.id);
+  if (!sec) continue;                       // reported by the manifest check above
+  const kids = [...sec.children].filter(el => el.tagName !== 'SCRIPT');
+  const rel = sec.querySelector(':scope > aside.related');
+  const links = rel ? [...rel.querySelectorAll('a.rel-link')] : [];
+  const bad = msg => frameProblems.push(`${t.id}: ${msg}`);
+  if (!rel) bad('no aside.related');
+  else {
+    if (kids[kids.length - 1] !== rel) bad('aside.related is not the last block');
+    if (links.length < 3 || links.length > 6) bad(`${links.length} Related links (want 3-6)`);
+    for (const a of links) {
+      const id = (a.getAttribute('href') || '').slice(1);
+      if (!BY_ID[id] || id === t.id) bad(`Related link to "${id}"`);
+    }
+  }
+  if (t.group === 'maps') {
+    if (sec.querySelector('.tldr, .card.check')) bad('a map page has a tldr or Check yourself');
+  } else {
+    const tl = sec.querySelector(':scope > .tldr');
+    if (!tl || tl.previousElementSibling !== sec.querySelector(':scope > .sec-desc')) bad('no .tldr right after .sec-desc');
+    else if (tl.querySelectorAll('li').length < 3 || tl.querySelectorAll('li').length > 4) bad('tldr wants 3-4 bullets');
+    const ck = sec.querySelector(':scope > .card.check');
+    const qs = ck ? [...ck.querySelectorAll('.qa > li')] : [];
+    if (!ck) bad('no Check yourself card');
+    else {
+      if (rel && rel.previousElementSibling !== ck) bad('Check yourself is not right before Related');
+      if (qs.length < 3 || qs.length > 5) bad(`${qs.length} questions (want 3-5)`);
+      if (qs.some(li => !li.querySelector('details.qa-a > summary') || !li.querySelector('.qa-body'))) bad('a question without its reveal');
+    }
+  }
+  if (/see it as a flowchart/i.test(sec.textContent)) bad('a "see it as a flowchart" callout survived (Related carries the map)');
+  for (const f of sec.querySelectorAll('details.deep')) {
+    if (!f.querySelector(':scope > .deep-body')) foldProblems.push(`${t.id}: fold without .deep-body`);
+    if (!f.closest('section > .card')) foldProblems.push(`${t.id}: fold outside a top-level card`);
+    if (f.querySelector('.anim-wrap, .code-runner')) foldProblems.push(`${t.id}: figure or runner inside a fold`);
+  }
+}
+check('frame: tldr / Check yourself / Related on every topic, Related only on maps',
+      frameProblems.length === 0, frameProblems.slice(0, 5));
+check('folds: inside a top-level card, with a body, no figures or runners',
+      foldProblems.length === 0, foldProblems.slice(0, 5));
+
+// Dynamic: Read-first chips follow prereqs, Related links get filled, read state repaints.
+window.localStorage.removeItem('ml-guide-progress-v2');
+await window.nav('explain');
+await new Promise(r => setTimeout(r, 400));
+{
+  const sec = d.getElementById('sec-explain');
+  const chips = [...sec.querySelectorAll('.read-first .rf-chip')].map(a => a.getAttribute('href').slice(1));
+  check('Read-first chips === prereqs, in order', chips.join() === BY_ID.explain.prereqs.join(), chips);
+  const first = BY_ID.explain.prereqs[0];
+  window.localStorage.setItem('ml-guide-progress-v2', JSON.stringify({ [first]: Date.now() }));
+  window.updateProgressUI();
+  check('marking a prereq read ticks its chip',
+        sec.querySelector(`.rf-chip[href="#${first}"]`)?.classList.contains('rf-read'), first);
+  window.localStorage.removeItem('ml-guide-progress-v2');
+  window.updateProgressUI();
+  const rl = [...sec.querySelectorAll('a.rel-link')];
+  check('Related links filled with a title and a group colour',
+        rl.length > 0 && rl.every(a => a.textContent.trim() && a.dataset.group), rl.map(a => a.textContent.trim()));
+  const all = sec.querySelector('button.qa-all');
+  all?.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  check('Show all opens every answer',
+        !!all && [...sec.querySelectorAll('details.qa-a')].every(x => x.open), !!all);
+}
+await window.nav('rf');
+await new Promise(r => setTimeout(r, 400));
+check('a map in Related is marked .rel-map', !!d.querySelector('#sec-rf a.rel-link.rel-map[href="#rfflow"]'));
+check('topics with no prereqs get no Read-first row', (await (async () => {
+  await window.nav('linalg'); await new Promise(r => setTimeout(r, 300));
+  return !d.querySelector('#sec-linalg .read-first');
+})()));
 
 // ---- the Power Explorer widget in A/B Testing (`abtest`) ----
 // Its <script> only runs because app.js re-creates injected scripts; if that

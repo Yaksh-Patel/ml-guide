@@ -5,42 +5,45 @@ the content audit it works from: [docs/content-audit.md](docs/content-audit.md).
 
 ## Now
 - 2026-12-15: owner said go with the plan's defaults for all seven decisions.
-- Waves 1 and 2 done and pushed (chunks 1–7, 11, 12). **58 topics + 6 maps.**
+- Waves 1, 2 and 3 done and pushed (chunks 1–12). **58 topics + 6 maps**, every topic in the
+  new frame (Read first · In 30 seconds · … · Check yourself · Related), long derivations
+  folded, tabbed home with reading paths.
 - Owner's standing rule: as many parallel agents as possible, independent chunks together,
-  nested agents. The plan runs in **waves** (PLAN-v2 → Waves); one push per wave.
-- Next: **wave 3 = chunks 8, 9, 10** (topic page frame, derivation folds, home page).
+  nested agents. One push per wave.
+- Next: **wave 4 = chunk 13** (final pass: Fable 5.2 critique, fixes, docs).
+- **Open question for the owner (reading times):** home's path cards now show totals
+  ("20 topics · 3 h 45 min") summed from topics.js `time`, which is on the old scale (about
+  half of words ÷ 216 wpm), so totals understate by roughly half. Rescale every `time`, or drop
+  the totals until then? Nothing changed until he says.
 
 ## Next session prompt
-> ML Atlas v2, wave 3 (chunks 8, 9, 10). Repo: ml-guide-main.
-> Read STATUS.md, then in docs/PLAN-v2.md the Waves section, *Home page*, *Topic page frame*,
-> and chunks 8, 9, 10. Do the groundwork yourself first: the shared, empty component hooks
-> (CSS classes and JS stubs for Read-first chips, In 30 seconds, Check yourself + reveal,
-> Related, `details.deep`, and the home tab strip), the `PATHS` array in topics.js (ids only,
-> using the new topics: abtest, explain, nnreg), commit that, and write the wave 3
-> file-ownership table (chunk 8 content splits by group, chunk 9 by fold candidate, chunk 10
-> owns 00-home / app.js home code). Then spawn one agent per chunk in parallel, each in its
-> own worktree, nested agents allowed (chunk 8: one sub-agent per group, 12 groups). Merge,
-> run the full verify list plus layout_check in both sidebar modes and figure_lint, commit
-> one commit per chunk, push wave 3. Update STATUS.md and give me the prompt for wave 4.
+> ML Atlas v2, wave 4 (chunk 13, final pass). Repo: ml-guide-main.
+> Read STATUS.md, then in docs/PLAN-v2.md chunk 13 and *Waves → How a wave runs*. If I have
+> answered the reading-times question in STATUS, apply that first. Then spawn in parallel:
+> two Fable 5.2 critics (one for the new home across its four tabs, one for three topic pages
+> showing the frame and folds, e.g. rf, calc, attention; both at 1440 and 390, both themes,
+> both sidebar modes), each writing numbered issues grouped into batches with disjoint files
+> into docs/ui-critique-v2.md; and one Opus agent for the content issues listed in STATUS
+> "Notes for later" (run every card it touches). Then one Opus fixer per critique batch, each
+> in its own worktree, nested agents allowed. Merge, run the full verify list plus layout_check
+> in both sidebar modes, figure_lint and build.py --verify, commit one commit per batch, push
+> wave 4. Update README and CLAUDE.md (v2 finished: drop "v2 in progress"), STATUS, and give
+> me the prompt for whatever comes next.
 
 ## Local, not pushed
-- nothing (wave 2 pushed)
+- nothing (wave 3 pushed)
 
 ## Notes for later chunks
 - **Wave 2 merge recipe that worked:** in each agent worktree `git add -A && git diff --cached
   --binary <base> > patch && git reset`, then `git apply --index patch` in main and commit.
   Files were disjoint, so no conflicts. A shared tool in `/tmp/domtest` (smoke.mjs) changed
   mid-wave and broke the other agents' runs; next time give agents a per-chunk copy.
-- **Map links** are `.box tip` "see it as a flowchart" callouts at the end of each topic's
-  first card (12 topics). Chunk 8's *Related*
-  block should absorb them (then delete the callouts).
 - **Topics without a figure** after the dedupe: `explain` (new) and `llm` (its ReAct figure
   moved to agents). README says every topic carries one; chunk 6 suggested a decoding figure
   for llm (temperature reshaping six logits + the top-p cut, numbers in its runner), chunk 4
   impurity vs permutation bars for a random row id in explain.
-- **Reading times are on the old scale**, which chunk 7 measured at roughly half of words ÷
-  216 wpm (gnns: 5,100 words listed as 11 min). Rescaling all of them is a home-page decision
-  (chunk 10) to raise with the owner, not to do silently.
+- **Reading times are on the old scale** (roughly half of words ÷ 216 wpm; gnns: 5,100 words
+  listed as 11 min). Raised with the owner in *Now*; path totals on home inherit it.
 - **sec-title vs topics.js title** differ for 10 topics (pages use the long form: "Support
   Vector Machines (SVM)", "Optimization Algorithms"…). Consistent pattern, left alone.
 - 58-python-sql-dsa timings (~60 / 1,240 / 6,700 ms) were measured under load 52; ordering
@@ -51,8 +54,30 @@ the content audit it works from: [docs/content-audit.md](docs/content-audit.md).
 - `/tmp/domtest/flowshot.mjs` (from chunk 11): checks a map page for node overlaps, labels on
   nodes, edges crossing nodes and KaTeX overflow; `node flowshot.mjs <repo> <id> <outdir>
   <widths>`. layout_check does not test arrows. Worth adopting into tools/ in chunk 13.
-- Possible chunk 8 trims: 43's interview restates its cards ("recall is a measurement",
-  memory numbers).
+- **Content issues seen in wave 3, not fixed** (for chunk 13's content agent): 19's last
+  Mistakes bullet ("stump on imbalanced data") is muddled; 23 says ensembles flatten at "five to
+  seven" members in one card and "five to ten" in another; 39: Mistral "built on the LLaMA
+  ecosystem", the GPT-4o LoRA claim, "forgetting impossible by design" look wrong; 43's
+  brute-force threshold is "<1M" in one table and "<500K" in another; 44 uses recall@5 in one
+  card and recall@50 in another; 50's Hall example does not show a Hall violation; 51's uplift
+  profits are a few pounds off the arithmetic; 57's eval() table says single-request serving
+  gives wrong answers while its runner says BatchNorm errors at batch size 1. Code cards in 11,
+  25 (SMOTE row), 43, 44 not run (statsmodels, imblearn, hnswlib, rank_bm25 missing).
+- **Fold candidates outside chunk 9's cards** (not folded): 37 "From RNN to transformer, one
+  fix at a time" (6-column table, very wide at 390); 31 "The complete training loop"
+  (zero_grad table) and "Vanishing and exploding…" (50-layer table); 55 "We removed the
+  protected attribute…" worked box; 14 "C and γ do different jobs" γ table; 01 degree-9 example
+  (borderline). Judgement calls to look at in the critique: 31's visible five-sentence summary
+  above its folded derivation, and 37's folded Bahdanau equations.
+- **Wave 3 test scripts** (outside the repo, in /tmp/domtest): `interact.mjs` (home tabs,
+  history, breadcrumb, Reset: 23 checks), `deepcheck.mjs` (folds: label swap, keyboard, search
+  hit opens the right fold, print), `frameshot.mjs` (frame screenshots). Worth adopting into
+  tools/ + CI in chunk 13. The frame/fold structure is already asserted in smoke.mjs.
+- **jsdom has no requestAnimationFrame**: smoke.mjs stubs it. Before that, `enhance()` threw
+  at its rAF line and nothing after it (the frame) ran in smoke, silently.
+- **Wave 3 merge**: chunks 8 and 9 edited different cards of the same topic files; patches made
+  against the groundwork commit applied with `git apply --3way --index` on top of each other with
+  no conflicts. Relaying cross-chunk asks to the still-running chunk 10 (app.js owner) worked.
 - **Worktree agents start from the wrong commit.** In wave 1 both `isolation: "worktree"`
   agents got a worktree at 9e92bac (origin/main), not the lead's local HEAD. Commit the
   groundwork first and tell every agent: "run `git log -1`; if it is not <lead HEAD>, run
@@ -73,6 +98,20 @@ the content audit it works from: [docs/content-audit.md](docs/content-audit.md).
   default `hist`, and the prose now gives the `exact` caveat. Left the figure alone.
 
 ## Log
+- 2026-12-15 — Wave 3 (chunks 8, 9, 10). Groundwork d248d87: frame.js / deep.js stubs with
+  markup contracts, app.js wiring, CSS hooks §5b / §5c / §7b, `PATHS` (five paths), ownership
+  table. Three worktree agents (chunk 8 with 11 group sub-agents, chunk 9 with 7). **Chunk 9**
+  (c26bc55): `details.deep` folds in 04, 31, 37, 01, 14, 22, 30, 32, 49, 55 (declined 11, 15, 21
+  and two cards, with reasons); search hits open folds and answers and hold the scroll; folds
+  print open. **Chunk 8** (694d30e): Read-first chips, In 30 seconds, Check yourself (3–5
+  questions with reveals), Related (map first) on all 58 topics, Related on the maps; the 12 map
+  callouts gone; Mistakes / Interview restatements moved into questions; eight number fixes
+  (08 RMSE 5.07, 15 parameter count, 22 NaN default branch, 46 5.1x, 55 94.3%…). **Chunk 10**
+  (23f1c29): compact header, three tiles, Paths / Map / All topics / Progress tabs with URL
+  state, breadcrumb "ML Atlas › Group", phone Home link; fixed palette mouse clicks losing the
+  section; sidebar subtitle overflow. Lead pass: smoke 48 checks (frame + folds, proven to fail),
+  layout_check 22 pages + A5, README. Full verify green; layout_check 264 + 88 cases; figure_lint
+  68 clean.
 - 2026-12-15 — Wave 2 (chunks 3–7, 11, 12) pushed. Groundwork 381bac0: stubs + topics.js
   entries for abtest, explain, nnreg and four maps, renamed titles, renumber to 58 + 6, file
   ownership table in PLAN-v2. Seven agents in worktrees (each with 1–5 nested sub-agents),
