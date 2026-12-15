@@ -521,8 +521,15 @@ function parseHomeRoute(name) {
 const homeHash = ({ tab, sub }) => tab === 'paths' && !sub ? 'home' : `home/${tab}${sub ? '/' + sub : ''}`;
 
 /* Select a tab from a route ('all/trees', 'map', null for the default). An
-   unknown tab falls back to Paths and the URL is corrected. Returns the hash. */
-function setHomeTab(name) {
+   unknown tab falls back to Paths and the URL is corrected. Returns the hash.
+   arrive: go() is bringing the reader to home (a new visit); a tab, chip or
+   in-home link passes false (selectHomeRoute).
+
+   Motion (owner decision 4): each panel's entrance choreography plays once
+   per visit; after that a switch is a quick 160 ms rise (.tab-in-quick). On
+   arrival homeEntrance() plays the open panel's, so every panel starts the
+   visit unseen except that one. */
+function setHomeTab(name, { arrive = true } = {}) {
   const r = parseHomeRoute(name);
   const prev = homeView;
   homeView = r;
@@ -530,6 +537,13 @@ function setHomeTab(name) {
   if (r.bad) history.replaceState({ id: hash }, '', '#' + hash);
   const sec = $('#sec-home');
   if (!sec) return hash;
+  const panel = $(`#panel-${r.tab}`, sec);
+  if (arrive) {
+    $$('.tab-panel', sec).forEach(pn => { delete pn.dataset.seen; });
+    if (panel) panel.dataset.seen = '1';
+  } else if (MOTION && panel && (prev.tab !== r.tab || (r.tab === 'all' && prev.sub !== r.sub))) {
+    panelIn(panel);   // before it is unhidden, so a stale class cannot restart
+  }
   $$('[role="tab"]', sec).forEach(t => {
     const on = t.dataset.tab === r.tab;
     t.setAttribute('aria-selected', String(on));
@@ -542,30 +556,59 @@ function setHomeTab(name) {
     packPaths();
   }
   placeInk();
-  if (MOTION && (prev.tab !== r.tab || (r.tab === 'all' && prev.sub !== r.sub))) {
-    replayFor($(`#panel-${r.tab}`), 'tab-in');
-    if (r.tab === 'map') { const m = $('#topic-map-mount'); if (m) { m.classList.remove('tmap-anim'); void m.offsetWidth; m.classList.add('tmap-anim'); } }
-  }
   return hash;
+}
+
+/* A panel being shown inside a visit. CSS animations restart whenever an
+   element goes from display:none to shown, so a class left on a panel (or
+   the map's .tmap-anim, which homeEntrance() leaves on) would replay the
+   whole choreography: take them off for a panel already seen. */
+function panelIn(panel) {
+  const map = panel.dataset.tab === 'map' ? $('#topic-map-mount') : null;
+  if (!panel.dataset.seen) {
+    panel.dataset.seen = '1';
+    replayFor(panel, 'tab-in');
+    if (map) replayFor(map, 'tmap-anim', 2400);   // read stops fill, then the next stop pulses (ends 2.2 s)
+  } else {
+    panel.classList.remove('tab-in');
+    map?.classList.remove('tmap-anim');
+    replayFor(panel, 'tab-in-quick', 220);
+  }
 }
 
 /* A tab, chip or in-home link was used: select, then replace the URL. */
 function selectHomeRoute(route) {
-  const hash = setHomeTab(route);
+  const hash = setHomeTab(route, { arrive: false });
   if (location.hash.slice(1) !== hash) history.replaceState({ id: hash }, '', '#' + hash);
 }
 const routeForTab = tab => tab === 'all' && homeAllSub ? `all/${homeAllSub}` : tab === 'paths' ? null : tab;
 
-/* Bring the chosen view on screen: a path card (it flashes), else the tab
-   strip when it is off screen or low on it. With focus, focus follows. */
-function showHomeView({ focus = false } = {}) {
+/* Bring the chosen view on screen. With focus, focus follows (the path
+   card's name, else the selected tab). Scrolls only when it has to, so the
+   same URL gives the same page at any window height:
+   - a path card (#home/paths/<id>): unless it is wholly on screen; it flashes;
+   - a group under All topics (#home/all/<id>) reached from elsewhere: the
+     strip goes to the top, so the group's cards are what you see;
+   - otherwise the strip, only when it is not on screen (above the bar, or
+     too low to show any of its panel), and never on first load (via
+     'load') or for a corrected bad URL: the header and tiles stay.
+   via: 'load' (boot), 'link' (go() from another page), 'home' (a link
+   inside home, openHomeRoute). go() passes only focus, and the boot is its
+   one call without focus, hence the default. */
+function showHomeView({ focus = false, via = focus ? 'link' : 'load' } = {}) {
   const sec = $('#sec-home');
   if (!sec) return false;
   const card = homeView.tab === 'paths' && homeView.sub ? $('#path-' + homeView.sub) : null;
   const target = card || $('.home-tabs', sec);
   if (!target) return false;
-  const top = target.getBoundingClientRect().top;
-  if (card || top < 56 || top > window.innerHeight * .6) {
+  const { top, bottom } = target.getBoundingClientRect();
+  const vh = window.innerHeight;
+  const move = card ? top < 56 || bottom > vh
+    : homeView.bad ? false
+    : homeView.sub && via !== 'home' ? top < 56 || top > 120
+    : via === 'load' ? false
+    : top < 56 || top > vh - 140;
+  if (move) {
     window.scrollTo({ top: Math.max(0, top + window.scrollY - 72), behavior: MOTION ? 'smooth' : 'instant' });
   }
   if (card && MOTION) replayFor(card, 'hpath-hit', 1500);
@@ -577,7 +620,7 @@ function showHomeView({ focus = false } = {}) {
 }
 function openHomeRoute(route) {
   selectHomeRoute(route);
-  showHomeView({ focus: true });
+  showHomeView({ focus: true, via: 'home' });
 }
 
 /* The underline: offset and width of the selected tab, as CSS variables. */
@@ -590,7 +633,13 @@ function placeInk(strip = $('#sec-home .tabstrip')) {
     strip.dataset.ink = 'on';
     requestAnimationFrame(() => requestAnimationFrame(() => { strip.dataset.ink = 'slide'; }));
   }
-  if (strip.scrollWidth > strip.clientWidth) on.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  // a strip wider than the screen scrolls the tab into view sideways only
+  // (scrollIntoView would also scroll the page to an off-screen strip)
+  if (strip.scrollWidth > strip.clientWidth) {
+    const l = on.offsetLeft, r = l + on.offsetWidth, x = strip.scrollLeft, w = strip.clientWidth;
+    const to = l < x ? l - 8 : r > x + w ? r - w + 8 : null;
+    if (to !== null) strip.scrollTo({ left: to, behavior: MOTION ? 'smooth' : 'instant' });
+  }
 }
 
 function initHomeTabs(sec) {
@@ -608,8 +657,8 @@ function initHomeTabs(sec) {
       if (k === undefined) return;
       e.preventDefault();   // initKeys leaves a handled key alone (← / → also page topics)
       const t = tabs[(k + tabs.length) % tabs.length];
+      t.focus();   // first: its own scroll-into-view would cut placeInk's smooth sideways scroll short
       selectHomeRoute(routeForTab(t.dataset.tab));
-      t.focus();
     });
     // a resize, the web font arriving or a label change all move the underline
     if ('ResizeObserver' in window) {
@@ -617,6 +666,9 @@ function initHomeTabs(sec) {
       ro.observe(strip);
       $$('[role="tab"]', strip).forEach(t => ro.observe(t));
     }
+    // a font swap can move a tab without resizing the one observed first
+    document.fonts?.ready.then(() => placeInk(strip));
+    document.fonts?.addEventListener?.('loadingdone', () => placeInk(strip));
   }
   $('#home-filter')?.addEventListener('click', e => {
     const c = e.target.closest('.hf-chip');

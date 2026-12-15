@@ -2310,14 +2310,20 @@ a.as-card:hover .as-name { color: var(--accent); }
 .tab-panel { padding: 24px 0 0; }
 .tab-panel[hidden] { display: none; }
 .tab-panel:focus-visible { outline-offset: 4px; }
-/* A panel that has just been chosen rises in; its cards and rows follow in turn. */
+/* A panel shown for the first time in a visit rises in; its cards and rows
+   follow in turn (app.js panelIn(); on arrival homeEntrance()). Staggers stop
+   growing after the first few items, so a long list settles in well under a
+   second. Shown again in the same visit, it just rises quickly (.tab-in-quick,
+   no stagger). Neither runs under reduced motion (MOTION in app.js). */
 .tab-in { animation: panel-in .3s var(--ease); }
 @keyframes panel-in { from { opacity: 0; transform: translateY(10px); } }
-.tab-in .hpath { animation: rv-up .45s var(--ease) backwards; animation-delay: calc(60ms + var(--i, 0) * 70ms); }
-.tab-in .hpath-item { animation: hpi-in .35s var(--ease) backwards; animation-delay: calc(160ms + var(--i, 0) * 22ms); }
+.tab-in .hpath { animation: rv-up .45s var(--ease) backwards; animation-delay: calc(60ms + min(var(--i, 0), 6) * 70ms); }
+.tab-in .hpath-item { animation: hpi-in .35s var(--ease) backwards; animation-delay: calc(160ms + min(var(--i, 0), 8) * 22ms); }
 @keyframes hpi-in { from { opacity: 0; transform: translateX(-6px); } }
-.tab-in #home-grid-mount:not(.hg-index) .ht { animation: rv-up .4s var(--ease) backwards; animation-delay: calc(60ms + var(--i, 0) * 45ms); }
-.tab-in .hprog-row { animation: rv-up .35s var(--ease) backwards; animation-delay: calc(40ms + var(--i, 0) * 30ms); }
+.tab-in #home-grid-mount:not(.hg-index) .ht { animation: rv-up .4s var(--ease) backwards; animation-delay: calc(60ms + min(var(--i, 0), 8) * 45ms); }
+.tab-in .hprog-row { animation: rv-up .35s var(--ease) backwards; animation-delay: calc(40ms + min(var(--i, 0), 12) * 30ms); }
+.tab-in-quick { animation: panel-quick .16s var(--ease); }
+@keyframes panel-quick { from { opacity: 0; transform: translateY(6px); } }
 
 /* Top-bar breadcrumb, "ML Atlas › Group" (app.js paintTopbar): both are links.
    The group truncates before the topic title does. Each link's hit area is
