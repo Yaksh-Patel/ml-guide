@@ -355,16 +355,32 @@ function buildHome() {
   sec.dataset.built = '1';
 
   const art = $('#home-hero-art');
-  if (art) art.innerHTML = heroNetwork();
+  if (art) {
+    art.innerHTML = heroNetwork();
+    // its 34 loops pause while the header is off screen (or hidden on phones): .hn-paused
+    if ('IntersectionObserver' in window)
+      new IntersectionObserver(([en]) => art.classList.toggle('hn-paused', !en.isIntersecting)).observe(art);
+  }
   const nt = $('#home-n-topics'); if (nt) nt.textContent = String(N_TOPICS);
   const nm = $('#home-n-maps');   if (nm) nm.textContent = String(N_MAPS);
 
-  // Tile: one thin bar per group (height = share read), in reading order
+  // Tile: one thin bar per group (height = share read), in reading order. Each bar
+  // opens All topics at its group; hover or focus names it in the line above.
   const bars = $('#home-grp-bars');
-  if (bars) bars.innerHTML = GROUPS.map((g, i) => `
-    <li class="tpb" data-group="${g.id}" style="--i:${i}"><span class="tpb-fill"></span><span class="sr-only tpb-sr"></span></li>`).join('');
+  if (bars) {
+    bars.innerHTML = GROUPS.map((g, i) => `
+    <li><a class="tpb" href="#home/all/${g.id}" data-group="${g.id}" style="--i:${i}"><span class="tpb-fill"></span></a></li>`).join('');
+    const sub = $('#home-groups-done');
+    const name = e => { const b = e.target.closest?.('.tpb'); if (b && sub) { sub.textContent = b.getAttribute('aria-label'); sub.classList.add('tprog-sub-grp'); } };
+    const back = () => { if (sub) { sub.textContent = sub.dataset.def || ''; sub.classList.remove('tprog-sub-grp'); } };
+    bars.addEventListener('pointerover', name);
+    bars.addEventListener('focusin', name);
+    bars.addEventListener('pointerleave', back);
+    bars.addEventListener('focusout', e => { if (!e.relatedTarget?.closest?.('.tpb')) back(); });
+  }
 
-  // Tile: each path's name and n / m; opens the Paths tab at that path
+  // Tile: each path's name and n / m; opens the Paths tab at that path. The path
+  // being followed (paths.js) is marked; a change there repaints the tiles at once.
   const plist = $('#home-path-list');
   if (plist) plist.innerHTML = PATHS.map(pa => `
     <li><a class="tpath" href="#home/paths/${pa.id}" data-path="${pa.id}">
@@ -372,6 +388,10 @@ function buildHome() {
       <span class="tpath-n"></span>
       <span class="tpath-bar" aria-hidden="true"><span class="tpath-fill"></span></span>
     </a></li>`).join('');
+  window.addEventListener('ml-path-change', () => {
+    paintProgress();
+    if (MOTION) replayFor($('#home-continue'), 'hc-swap', 700);   // the new next topic slides in
+  });
 
   // Paths tab: one card per path, its topics as a numbered route. Folded, a
   // card shows PATH_WINDOW stops around the reader (packPaths); "Show all"
@@ -410,7 +430,7 @@ function buildHome() {
       if (f) {
         const pa = PATHS.find(x => x.id === f.dataset.path);
         const on = getActivePath()?.id === pa.id;
-        setActivePath(on ? null : pa.id);   // fires ml-path-change -> paintPathFollow
+        setActivePath(on ? null : pa.id);   // fires ml-path-change -> paintProgress -> paintPathFollow
         announce(on ? `Stopped following ${pa.title}. Continue goes back to book order.`
                     : `Following ${pa.title}. Continue and the button at the end of each topic now go along it.`);
         return;
@@ -418,7 +438,7 @@ function buildHome() {
       const b = e.target.closest('.hpath-toggle');
       if (b) setPathOpen(b.closest('.hpath'), b.getAttribute('aria-expanded') !== 'true');
     });
-    window.addEventListener('ml-path-change', paintPathFollow);
+    // ml-path-change repaints through paintProgress -> paintHome -> paintPathFollow (tile listener above)
     paintPathFollow();
   }
 
@@ -775,10 +795,9 @@ function paintHome(p, done) {
     if (chip) chip.textContent = `${n}/${of}`;
     const bar = $(`.tpb[data-group="${g.id}"]`);
     if (bar) {
-      bar.title = say;
+      bar.setAttribute('aria-label', say);
       bar.classList.toggle('tpb-done', n === of);
       $('.tpb-fill', bar).style.height = pct + '%';
-      $('.tpb-sr', bar).textContent = say;
     }
     const pr = $(`.hprog-row[data-group="${g.id}"]`);
     if (pr) {
@@ -789,16 +808,36 @@ function paintHome(p, done) {
   });
   const sum = $('#home-prog-sum');
   if (sum) sum.textContent = `${done} of ${TOTAL} pages read · ${complete} of ${GROUPS.length} groups complete`;
+  // Tiles: nothing read yet swaps both dashboards for a welcome (data-fresh). Never
+  // "0 of 12 groups complete": the reading time left until a group is finished.
+  const tiles = $('#sec-home .home-tiles');
+  if (tiles) tiles.toggleAttribute('data-fresh', done === 0);
+  const minsAll = ORDER.reduce((s, id) => s + (BY_ID[id].time || 0), 0);
+  const minsLeft = ORDER.reduce((s, id) => s + (p[id] ? 0 : BY_ID[id].time || 0), 0);
+  const aboutH = m => m >= 90 ? `about ${Math.round(m / 60)} h` : fmtMins(m);
+  const ft = $('#home-fresh-total');
+  if (ft) ft.textContent = `${TOTAL} pages · ${aboutH(minsAll)} of reading`;
   const gd = $('#home-groups-done');
-  if (gd) gd.textContent = `${complete} of ${GROUPS.length} groups complete`;
+  if (gd) {
+    gd.dataset.def = done === TOTAL ? `All ${GROUPS.length} groups complete`
+      : `${complete ? `${complete} of ${GROUPS.length} groups complete · ` : ''}${aboutH(minsLeft)} left`;
+    if (!gd.classList.contains('tprog-sub-grp')) gd.textContent = gd.dataset.def;
+  }
 
+  const active = getActivePath()?.id || null;
   PATHS.forEach(pa => {
     const s = pathStats(pa, p);
     const pct = s.of ? s.n / s.of * 100 : 0;
     const tile = $(`.tpath[data-path="${pa.id}"]`);
     if (tile) {
       tile.classList.toggle('tpath-done', s.n === s.of);
-      $('.tpath-n', tile).innerHTML = `${s.n} / ${s.of}<span class="sr-only"> read</span>`;
+      tile.classList.toggle('tpath-active', pa.id === active);
+      if (pa.id === active) tile.setAttribute('aria-current', 'true'); else tile.removeAttribute('aria-current');
+      // fresh: what the path is (size and time), not "0 / 20"
+      const mins = pathTopics(pa).reduce((m, t) => m + (t.time || 0), 0);
+      $('.tpath-n', tile).innerHTML = done === 0
+        ? `${s.of} topics · ${mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')}`}`
+        : `${pa.id === active ? '<span class="tpath-tag">Following</span>' : ''}${s.n} / ${s.of}<span class="sr-only"> read</span>`;
       $('.tpath-fill', tile).style.width = pct + '%';
     }
     const card = $(`.hpath[data-path="${pa.id}"]`);
@@ -855,8 +894,13 @@ function initMapPreview(map) {
   map.addEventListener('focusout', e => { if (!e.relatedTarget?.closest?.('.tmap-node')) back(); });
 }
 
-/* Home "Continue reading": the last topic opened if it is unread, else the
-   next unread topic after it, else the first unread topic. */
+/* Home "Continue reading". On an active path (paths.js): its first unread topic,
+   with "Path · n / m" (read on that path) as the kicker. Otherwise, or
+   once that path is finished: the last topic opened if it is unread, else the next
+   unread topic after it, else the first unread topic. All read: onward to SQL Atlas,
+   the next site in the series. The title is text; the button is the tile's only
+   link and covers the whole tile (style.css, .hc-go::after). */
+const SQL_ATLAS = 'https://yaksh-patel.github.io/sql-atlas/';
 function paintContinue(p = getProgress()) {
   const link = $('#home-continue-link');
   if (!link) return;
@@ -867,33 +911,53 @@ function paintContinue(p = getProgress()) {
     for (let k = 1; k <= TOTAL; k++) { const id = ORDER[(i + k) % TOTAL]; if (!p[id]) return id; }
     return null;
   };
-  let id, kicker;
-  if (last && !p[last]) { id = last; kicker = 'Continue reading'; }
-  else if (last)        { id = unreadAfter(last); kicker = 'Up next'; }
-  else                  { id = ORDER.find(x => !p[x]); kicker = 'Start here'; }
-  if (!id) { id = last || ORDER[0]; kicker = `All ${TOTAL} read · revisit`; }
-  const t = BY_ID[id];
   const all = ORDER.every(x => p[x]);
-  $('#home-continue-kicker').textContent = kicker;
-  link.href = '#' + id;
-  link.innerHTML = `<span class="hc-num">${t.num}</span>${escapeHtml(t.title)}`;
+  const ap = getActivePath();
+  const apNext = firstUnreadOnPath(p);
+  let id, kicker, lbl = 'Continue';
+  if (apNext) {
+    const n = ap.topics.filter(x => p[x]).length;   // n / m read, as on the path's card and tile row
+    id = apNext; kicker = `${ap.title} · ${n} / ${ap.topics.length}`;
+    if (!n) lbl = 'Start';
+  }
+  else if (last && !p[last]) { id = last; kicker = 'Continue reading'; }
+  else if (last)        { id = unreadAfter(last); kicker = 'Up next'; }
+  else                  { id = ORDER.find(x => !p[x]); kicker = 'Start here'; lbl = 'Start'; }
+  if (ap && !apNext && !all) kicker = `${ap.title} done · up next`;
+  if (!id) id = last || ORDER[0];   // all read: the map's preview still needs a topic
+  const t = BY_ID[id];
+  const kick = $('#home-continue-kicker');
   const tile = $('#home-continue');
-  if (tile) {
-    tile.dataset.group = t.group;   // the tile takes the topic's group colour
-    tile.classList.toggle('hc-all', all);
-  }
   const meta = $('#home-continue-meta');
-  if (meta) meta.innerHTML = `${ico(t.groupIcon)}<span>${escapeHtml(t.groupLabel)}</span><span class="tile-dot" aria-hidden="true">·</span><span>${t.time} min</span>`;
   const blurb = $('#home-continue-blurb');
-  if (blurb) blurb.innerHTML = `${escapeHtml(t.blurb || '')}${t.prereqs.length
-    ? `<span class="tile-after">After ${t.prereqs.map(x => escapeHtml(BY_ID[x]?.short || x)).join(', ')}</span>` : ''}`;
   const btn = $('#home-continue-btn');
-  if (btn) {
-    btn.href = '#' + id;
-    // "Start" until the reader has begun; "Continue" after; "Revisit" when all are read.
-    const lbl = $('.hc-go-lbl', btn);
-    if (lbl) lbl.textContent = all ? 'Revisit' : kicker === 'Start here' ? 'Start' : 'Continue';
+  const alt = $('#home-continue-alt');
+  if (tile) tile.classList.toggle('hc-all', all);
+  if (tile) tile.classList.toggle('hc-path', !!apNext);
+  if (all) {
+    kick.textContent = `All ${TOTAL} read`;
+    link.textContent = 'Next: practise';
+    if (tile) tile.dataset.group = 'home';
+    if (meta) meta.innerHTML = `<span class="tile-step">02</span><span>SQL Atlas</span><span class="tile-dot" aria-hidden="true">·</span><span>the next in the Atlas series</span>`;
+    if (blurb) blurb.textContent = 'SQL problems graded in your browser: the practice half of what you just read.';
+    if (btn) {
+      btn.href = SQL_ATLAS;
+      btn.innerHTML = `<span class="hc-go-lbl">Go to SQL Atlas</span> <svg aria-hidden="true"><use href="#i-chev-right"/></svg>`;
+    }
+  } else {
+    kick.textContent = kicker;
+    link.innerHTML = `<span class="hc-num">${t.num}</span>${escapeHtml(t.title)}`;
+    if (tile) tile.dataset.group = t.group;   // the tile takes the topic's group colour
+    if (meta) meta.innerHTML = `${ico(t.groupIcon)}<span>${escapeHtml(t.groupLabel)}</span><span class="tile-dot" aria-hidden="true">·</span><span>${t.time} min</span>`;
+    if (blurb) blurb.innerHTML = `${escapeHtml(t.blurb || '')}${t.prereqs.length
+      ? `<span class="tile-after">After ${t.prereqs.map(x => escapeHtml(BY_ID[x]?.short || x)).join(', ')}</span>` : ''}`;
+    if (btn) {
+      btn.href = '#' + id;
+      // "Start" until the reader has begun (the book or this path); "Continue" after.
+      btn.innerHTML = `<span class="hc-go-lbl">${lbl}</span><span class="sr-only">: ${escapeHtml(t.title)}</span> <svg aria-hidden="true"><use href="#i-chev-right"/></svg>`;
+    }
   }
+  if (alt) alt.hidden = !all;
 
   // The next stop on the learning path is marked (it pulses once on arrival),
   // and is what the map's preview panel shows by default.

@@ -7,21 +7,28 @@
     <div class="home-hero-title">ML <span class="accent">Atlas</span></div>
     <div class="home-hero-sub">
       Everything I wish I'd had in one place: <span id="home-n-topics">58</span> topics from linear
-      algebra to agentic AI and <span id="home-n-maps">6</span> step-by-step algorithm maps, each
-      written as the explanation I wanted when I was learning it.
+      algebra to agentic AI and <span id="home-n-maps">6</span> step-by-step algorithm maps<span class="home-hero-more">, each
+      written as the explanation I wanted when I was learning it</span>.
     </div>
   </div>
   <div class="home-hero-art" id="home-hero-art" aria-hidden="true"></div>
 </div>
 
-<!-- Three tiles: where next, how far, which path. Filled by app.js paintProgress() -->
+<!-- Three tiles: where next, how far, which path. Filled by app.js paintProgress() and
+     paintContinue(); data-fresh (nothing read yet) swaps the dashboards for a short welcome.
+     Phones (container <= 540px) hide the paths tile (the Paths panel repeats it) and fold
+     progress to one row. -->
 <div class="home-tiles">
+  <!-- Continue: the title is text, the button is the one link and covers the whole tile -->
   <div class="tile tile-cont" id="home-continue">
     <div class="tile-k" id="home-continue-kicker">Start here</div>
-    <a class="hc-title" id="home-continue-link" href="#linalg">Linear Algebra</a>
+    <div class="hc-title" id="home-continue-link">Linear Algebra</div>
     <div class="tile-meta" id="home-continue-meta"></div>
     <div class="tile-blurb" id="home-continue-blurb"></div>
-    <a class="hc-go" id="home-continue-btn" href="#linalg"><span class="hc-go-lbl">Start</span> <svg aria-hidden="true"><use href="#i-chev-right"/></svg></a>
+    <div class="hc-acts">
+      <a class="hc-go" id="home-continue-btn" href="#linalg"><span class="hc-go-lbl">Start</span> <svg aria-hidden="true"><use href="#i-chev-right"/></svg></a>
+      <a class="hc-alt" id="home-continue-alt" href="#home/all" hidden>or revisit any topic</a>
+    </div>
   </div>
 
   <div class="tile tile-prog">
@@ -36,16 +43,23 @@
       </div>
       <div class="tprog-body">
         <div class="tprog-n"><span id="home-progress-count">0 of 64 pages</span> read</div>
-        <div class="tprog-sub" id="home-groups-done"></div>
+        <div class="tprog-sub" id="home-groups-done" aria-live="polite"></div>
       </div>
     </div>
-    <!-- one thin bar per group, in reading order -->
+    <!-- nothing read yet: what this tile will show, instead of a row of zeros -->
+    <div class="tprog-fresh">
+      <p class="tpf-h" id="home-fresh-total">64 pages · about 15 h of reading</p>
+      <p class="tpf-l">Read a page, then mark it with the button at its end<span class="tpf-key"> or <span class="kbd">m</span></span>.</p>
+      <p class="tpf-l">It shows up here, kept in this browser only.</p>
+    </div>
+    <!-- one thin bar per group, in reading order; each opens All topics at its group -->
     <ul class="tprog-bars" id="home-grp-bars" aria-label="Read per group"></ul>
     <a class="tile-more" href="#home/progress">By group <svg aria-hidden="true"><use href="#i-chev-right"/></svg></a>
   </div>
 
   <div class="tile tile-paths">
     <div class="tile-k">Reading paths</div>
+    <p class="tpaths-lead">New here? Start with <a href="#home/paths/classical">Classical ML</a>.</p>
     <ul class="tpaths" id="home-path-list"></ul>
   </div>
 </div>
