@@ -1431,6 +1431,15 @@ function buildToc(section) {
     marker.classList.add('on');
   };
   if (dd) { dd.hidden = false; $('.toc-dd-panel', dd).innerHTML = linksHtml; }
+  // On a short screen a long rail scrolls inside itself: keep the highlighted entry in
+  // view, with a little of its neighbours (layout_check.mjs A9). Scrolls the rail only.
+  const keepInRail = id => {
+    const a = $(`a[data-toc="${id}"]`, rail);
+    if (!a || !rail.offsetParent || rail.scrollHeight <= rail.clientHeight) return;
+    const r = rail.getBoundingClientRect(), q = a.getBoundingClientRect(), pad = 40;
+    const d = q.top < r.top + pad ? q.top - r.top - pad : q.bottom > r.bottom - pad ? q.bottom - r.bottom + pad : 0;
+    if (d) rail.scrollBy({ top: d, behavior: MOTION ? 'smooth' : 'instant' });
+  };
 
   // scroll-spy, shared by both lists: the active entry, the ones behind it
   // (.toc-past), and the section name in the top bar
@@ -1446,6 +1455,7 @@ function buildToc(section) {
         a.classList.toggle('toc-past', i < at);
       });
       moveMarker(en.target.id);
+      keepInRail(en.target.id);
       paintTopbarSection(at);
     });
   }, { rootMargin: '-72px 0px -70% 0px' });
