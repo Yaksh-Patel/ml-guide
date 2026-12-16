@@ -44,6 +44,42 @@ const state = () => page.evaluate(() => ({
   histLen: history.length,
 }));
 
+// Click a home tab only once it is really clickable (v2.2 T: a 390 px run once threw on #tab-progress).
+// Waits until the tab is attached, displayed, has a non-zero box, its centre is on screen and not
+// covered (elementFromPoint lands on it), and its box and scrollY are unchanged for two frames (so a
+// smooth scroll or a sliding entrance has settled). If it is off screen or covered it is scrolled into
+// view with behavior 'instant'. It never clicks or switches tabs while waiting, and adds nothing after
+// the click, so the H9 motion checks still measure ~20 ms after the click.
+const clickTab = async (sel, timeout = 5000) => {
+  try {
+    await page.waitForFunction(sel => {
+      const st = (window.__clickTab ||= {});
+      const fail = why => { st[sel] = { why, prev: null }; return false; };
+      const el = document.querySelector(sel);
+      if (!el || !el.isConnected) return fail('not attached');
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || !el.getClientRects().length) return fail('not visible');
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return fail(`zero-size box ${r.width}x${r.height}`);
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const scrollIn = why => { el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }); return fail(why); };
+      if (cx < 0 || cy < 0 || cx >= innerWidth || cy >= innerHeight) return scrollIn(`centre off screen (${Math.round(cx)},${Math.round(cy)})`);
+      const hit = document.elementFromPoint(cx, cy);
+      if (!hit || !(hit === el || el.contains(hit))) {
+        return scrollIn(`covered by ${hit ? hit.tagName.toLowerCase() + (hit.id ? '#' + hit.id : '') + (typeof hit.className === 'string' && hit.className ? '.' + hit.className.trim().split(/\s+/).join('.') : '') : 'nothing'}`);
+      }
+      const key = [r.left, r.top, r.width, r.height, scrollX, scrollY].map(Math.round).join();
+      const steady = st[sel]?.prev === key;
+      st[sel] = { why: 'box still moving', prev: key };
+      return steady;
+    }, { polling: 'raf', timeout }, sel);
+  } catch (e) {
+    const why = await page.evaluate(sel => window.__clickTab?.[sel]?.why, sel).catch(() => null);
+    throw new Error(`clickTab(${sel}): not clickable within ${timeout} ms (last: ${why || e.message})`);
+  }
+  await page.click(sel);
+};
+
 await page.goto(BASE + '#attention', { waitUntil: 'networkidle2' });
 await page.waitForSelector('#sec-attention.active');
 await wait(400);
@@ -61,9 +97,9 @@ let s = await state();
 ok('crumb group -> All topics filtered (#home/all/dl), tab focused', s.tab === 'all' && s.groups === 'dl' && s.hash === '#home/all/dl' && s.focus === 'tab-all', s);
 const h0 = s.histLen;
 // tab clicks
-await page.click('#tab-map'); await wait(250); s = await state();
+await clickTab('#tab-map'); await wait(250); s = await state();
 ok('click Map: map tab + URL replaced (no new entry), underline placed', s.tab === 'map' && s.panels === 'map' && s.hash === '#home/map' && s.histLen === h0 && s.ink === 'slide', s);
-await page.click('#tab-all'); await wait(250); s = await state();
+await clickTab('#tab-all'); await wait(250); s = await state();
 ok('click All topics again keeps the last group', s.tab === 'all' && s.hash === '#home/all/dl' && s.groups === 'dl', s);
 await page.click('.hf-chip[data-filter="all"]'); await wait(250); s = await state();
 ok('chip All: index of every group', s.hash === '#home/all' && s.groups.split(',').length === 12, s);
@@ -144,7 +180,7 @@ ok('#home/paths/deep opens that card fully', dl.open && dl.all > 5 && dl.n === d
 await page.evaluate(() => { localStorage.setItem('ml-guide-progress-v2', JSON.stringify({ linalg: 1, prob: 1, stats: 1 })); window.updateProgressUI(); });
 // the previous step scrolled to a path card, which leaves the strip under the sticky top bar
 await page.$eval('#tab-progress', t => t.scrollIntoView({ block: 'center' })); await wait(200);
-await page.click('#tab-progress'); await wait(200);
+await clickTab('#tab-progress'); await wait(200);
 const before = await page.$eval('#home-progress-count', e => e.textContent);
 await page.click('#panel-progress [data-act="reset"]'); await wait(200);
 const armed = await page.evaluate(() => ({ label: document.querySelector('#panel-progress [data-act="reset"]').textContent, cancel: !!document.querySelector('#panel-progress [data-act="reset-cancel"]'), stored: localStorage.getItem('ml-guide-progress-v2'), focus: document.activeElement?.dataset?.act }));
@@ -178,18 +214,18 @@ const motion = () => page.evaluate(() => {
 });
 await page.goto(BASE + '#linalg', { waitUntil: 'networkidle2' }); await page.waitForSelector('#sec-linalg.active'); await wait(300);
 await page.evaluate(() => window.nav('home/map')); await page.waitForSelector('#sec-home.active'); await wait(2600);
-await page.click('#tab-progress'); await wait(20); const m1 = await motion();
+await clickTab('#tab-progress'); await wait(20); const m1 = await motion();
 await wait(1500);
-await page.click('#tab-map'); await wait(20); const m2 = await motion();
-await page.click('#tab-progress'); await wait(20); const m3 = await motion();
+await clickTab('#tab-map'); await wait(20); const m2 = await motion();
+await clickTab('#tab-progress'); await wait(20); const m3 = await motion();
 ok('first switch to a panel in a visit plays its entrance', m1.tab === 'progress' && m1.cls.split(" ").includes("tab-in") && m1.end > 300, m1);
 ok('arrived on Map: back to it is quick, no fill replay', m2.tab === 'map' && /tab-in-quick/.test(m2.cls) && !m2.tmap && m2.end <= 250, m2);
 ok('second switch to a panel in a visit is quick (<= 250 ms)', m3.tab === 'progress' && /tab-in-quick/.test(m3.cls) && !m3.cls.split(" ").includes("tab-in") && m3.end <= 250, m3);
-await page.click('#tab-paths'); await wait(20); const m4 = await motion();
+await clickTab('#tab-paths'); await wait(20); const m4 = await motion();
 ok('Paths first time in this visit: entrance, settled within 0.9 s', m4.tab === 'paths' && m4.cls.split(" ").includes("tab-in") && m4.end <= 900, m4);
 await page.goto(BASE + '#linalg', { waitUntil: 'networkidle2' }); await page.waitForSelector('#sec-linalg.active'); await wait(300);
 await page.evaluate(() => window.nav('home')); await page.waitForSelector('#sec-home.active'); await wait(1600);
-await page.click('#tab-progress'); await wait(20); const m5 = await motion();
+await clickTab('#tab-progress'); await wait(20); const m5 = await motion();
 ok('a new visit plays each panel\'s entrance again', m5.cls.split(" ").includes("tab-in") && m5.end > 300, m5);
 ok('no page errors', errs.length === 0, errs);
 
