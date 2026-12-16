@@ -247,18 +247,32 @@ class Flow {
   /* A display formula wider than its .fl-f box is set smaller (down to FIT_MIN), so
      it is not clipped. Seen at 820px with the sidebar open, where the chart lays out
      at its 600px minimum: XGBoost's gain formula lost "− γ" (tools/flowshot.mjs F3).
-     Past FIT_MIN the box scrolls, as before. Measured as drawn (the glyphs' extent):
-     KaTeX's own boxes are full width or carry struts. */
+     Past FIT_MIN the box scrolls, as before.
+     "Fits" is the .katex-display's own test, scrollWidth ≤ clientWidth + 1: the one
+     app.js keyScroll() uses to make a scrolling formula a tab stop. Layout pixels, so
+     the zoom transform does not enter.
+     Each formula is fitted once per box width (and again when web fonts land), not on
+     every layout(): KaTeX's overflow at the natural size is not steady (one formula
+     read 330 then 335 px wide, same size, same font), so refitting on every pass gave
+     a different answer each time, the new size resized a node, the ResizeObserver ran
+     layout() again, and the page never went idle (xgbflow at 360–600 and nnflow at
+     600 / 820 under reduced motion: a redraw every frame or every second, which kept
+     a11y.mjs's xgbflow@390 load from ever settling, v2.3). tools/idle.mjs checks it. */
   fitMaths() {
-    const s = this.canvas.getBoundingClientRect().width / this.canvas.offsetWidth || 1;   // the scale now applied
+    const fonts = document.fonts?.status || '';
+    this.fitted ??= new WeakMap();
     $$('.fl-f .katex-display > .katex', this.canvas).forEach(kx => {
+      const kd = kx.parentElement, key = kd.clientWidth + ' ' + fonts;
+      if (!kd.clientWidth || this.fitted.get(kx) === key) return;
+      this.fitted.set(kx, key);
       kx.style.fontSize = '';
-      const f = kx.closest('.fl-f'), cs = getComputedStyle(f);
-      const room = f.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      const range = document.createRange();
-      range.selectNodeContents($('.katex-html', kx) || kx);
-      const w = range.getBoundingClientRect().width / s;
-      if (w > room) kx.style.fontSize = parseFloat(getComputedStyle(kx).fontSize) * Math.max(FIT_MIN, room / w * 0.98) + 'px';
+      if (kd.scrollWidth <= kd.clientWidth + 1) return;
+      const base = parseFloat(getComputedStyle(kx).fontSize);
+      // A few steps: part of the overflow (padding, struts) does not scale exactly.
+      for (let f = 1, i = 0; i < 4 && f > FIT_MIN && kd.scrollWidth > kd.clientWidth + 1; i++) {
+        f = Math.max(FIT_MIN, f * (kd.clientWidth / kd.scrollWidth) * 0.99);
+        kx.style.fontSize = base * f + 'px';
+      }
     });
   }
 

@@ -37,7 +37,7 @@ python3 tools/figures/build.py --verify
 cd /tmp/domtest && node smoke.mjs <repo> && node kxstrict.mjs <repo> && node kxinline.mjs <repo>
 node layout_check.mjs <repo> && node layout_check.mjs <repo> --sidebar collapsed --widths 820,1024,1200,1280
 node interact.mjs <repo> && node interact.mjs <repo> 390 && node deepcheck.mjs <repo> --pages calc,backprop,xgb
-node figure_lint.mjs <repo> && node flowshot.mjs <repo>   # copy tools/*.mjs into /tmp/domtest first
+node figure_lint.mjs <repo> && node flowshot.mjs <repo> && node idle.mjs <repo>   # copy tools/*.mjs into /tmp/domtest first
 node a11y.mjs <repo>   # axe, ~2 min; /tmp/domtest needs axe-core (npm i axe-core)
 python3 -m http.server 8000   # preview; topics need HTTP, not file://
 ```

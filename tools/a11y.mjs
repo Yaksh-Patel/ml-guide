@@ -170,10 +170,12 @@ let next = 0;
 await Promise.all(Array.from({ length: Math.min(JOBS, units.length) }, async () => {
   while (next < units.length) {
     const u = units[next++];
-    // A load that times out says nothing about accessibility: on a busy CI runner one page
-    // (xgbflow@390, 2026-12-16) missed the 60 s navigation limit and failed the build with
-    // every scan clean. So a unit whose load or tab setup throws gets one retry in a fresh
-    // context; a second failure is still an error. Violations are never retried.
+    // A unit whose load or tab setup throws gets one retry in a fresh context; a second
+    // failure is still an error. Violations are never retried. Added in v2.2 for
+    // xgbflow@390's 60 s navigation timeout, thought to be runner load; it failed twice in
+    // the next run because the page never went network-idle at all: flow.js was in a
+    // layout loop under reduced motion (fixed in v2.3, guarded by idle.mjs). A timeout that
+    // repeats is a page bug: look before raising the limit.
     let res, first;
     for (let attempt = 1; attempt <= 2 && !res; attempt++) {
       const ctx = await browser.createBrowserContext();   // a fresh visitor: no storage carried over

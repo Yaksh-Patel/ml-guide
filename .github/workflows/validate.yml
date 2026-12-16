@@ -92,6 +92,7 @@ jobs:
           cp "$GITHUB_WORKSPACE"/tools/deepcheck.mjs .
           cp "$GITHUB_WORKSPACE"/tools/a11y.mjs .
           cp "$GITHUB_WORKSPACE"/tools/flowshot.mjs .
+          cp "$GITHUB_WORKSPACE"/tools/idle.mjs .
 
       # Real-browser layout: no sideways scroll, nothing under the "on this page"
       # rail, prose width, rail/dropdown by breakpoint. Uses the runner's Chrome.
@@ -168,3 +169,8 @@ jobs:
       # every declared edge drawn, the map starts fitted. Six maps × four widths.
       - name: Maps — boxes, arrows, labels and formulas in all six maps
         run: cd /tmp/nodecheck && node flowshot.mjs "$GITHUB_WORKSPACE"
+
+      # A loaded page must go quiet: no layout loop. The six maps at 360–1440, with and
+      # without reduced motion (v2.3: two maps redrew for ever under reduced motion).
+      - name: Idle — every map settles after load, motion on and off
+        run: cd /tmp/nodecheck && node idle.mjs "$GITHUB_WORKSPACE"
