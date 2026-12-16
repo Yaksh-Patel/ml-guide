@@ -209,6 +209,10 @@ JetBrains Mono for metadata only.
 the article would still have a wide tier beside it (table above). Otherwise the rail becomes
 the top bar's **On this page** menu. Up to 768px the sidebar is a drawer opened from the top
 bar's menu button; up to 560px the top-bar buttons are icon-only and figures go edge to edge.
+From 769 to 1023px with the sidebar open, the top bar also goes icon-only (On this page,
+Mark read; the reading time hides) so the topic title keeps room. The rail is sticky with
+`margin-bottom: -96px`, so on short screens it is never pushed under the top bar; a rail
+taller than the screen scrolls inside itself.
 Nothing in the article can reach the rail, and `tools/layout_check.mjs` asserts it (run it
 with `--sidebar collapsed` too). `#topic-container` is a size container (`article`): `.g2` /
 `.g3` take as many columns as fit at 380 / 280px a card (at most 2 / 3), a lone last card
@@ -352,7 +356,8 @@ or fonts arriving), so an arrow cannot come loose from its box at any zoom.
   (loop with side gutters for loop-back rails; loops nest), `.fl-zone` + `.fl-zone-h`
   (a band that groups steps), `.fl-branches` (two columns under a gate), `.fl-row` of
   `.fl-lane` / `.fl-lane-main` (parallel lanes). Boxes: `.fl-node`, `.fl-node.fl-term`
-  (start/end), `.fl-node.fl-mini`, `.fl-gate` (decision hexagon), `.fl-note`; inside them
+  (start/end), `.fl-node.fl-mini`, `.fl-gate` (decision hexagon), `.fl-note` (inside a stack it
+  is a callout in the right half, beside the arrow, not a step); inside them
   `.fl-k` kicker, `.fl-t` title, `.fl-b` body, `.fl-f` formula, `.fl-ex` worked numbers,
   `.fl-tag` pill. `data-tone` = blue / green / amber / purple / red / cyan on any of them.
 - **Edges** are declared, never drawn: `<div class="fl-edges" hidden><i data-e="from to"
@@ -433,17 +438,19 @@ go red is worse than no check.
 | `tools/smoke.mjs` | jsdom smoke test: boots the app, renders home, navigates, then asserts 57 invariants — sidebar/home/map counts against the manifest, the app globals, pager and TOC, that **every** topic in `topics.js` resolves to a file with a matching `id="sec-<id>"`, the home tabs, URL state, paths and breadcrumb, the topic frame on every page (tldr, Check yourself, Related; Related only on maps), Read-first chips against prereqs, that folds sit inside a top-level card, the sidebar percentage, the two-step Reset, Related in the rail, and the end-of-topic button with and without an active path |
 | `tools/interact.mjs` | real-browser home check (`node interact.mjs <repo> [width]`, CI runs 1440 and 390): tabs and URL state, Back / Forward, path windows and Follow, the breadcrumb, two-step Reset, deep links that must not scroll, once-per-visit tab motion |
 | `tools/deepcheck.mjs` | real-browser fold check (`--pages calc,backprop,xgb`): folds start closed, label swaps, nothing overflows once open, the close-at-end button (≤ 3 px drift, focus back on the summary), search hits open the right fold, print opens them all |
-| `tools/layout_check.mjs` | real-browser layout check (puppeteer-core + installed Chrome; serves the repo itself). 22 pages (home's four tabs, one topic per group plus Explainability, the six maps) × 6 widths × 2 themes, folds opened: no sideways scroll, nothing under the "on this page" rail, prose width, rail/dropdown by breakpoint, and A5: the home tab and panel match the route, the tab strip is on the first screen from 1280, no panel over 1.5 screens from 1440. `--expect-fail` marks known gaps, and an entry that starts passing everywhere fails the run. `--shots DIR` saves screenshots |
+| `tools/flowshot.mjs` | real-browser Algorithm Map check, six maps × 1440 / 1024 / 820 / 390: F1 boxes overlap, F2 content overflows its box, F3 a display formula wider than its box (from drawn glyphs; flow.js shrinks to 80% first), F4 an edge label on a box, F5 an edge through a box that is not its end, F6 every declared edge drawn, F7 the map starts fitted |
+| `tools/a11y.mjs` | axe-core (WCAG 2.0–2.2 A/AA + best practice) over home's four tabs, all 64 pages and four states (palette, Reset armed, drawer, full-screen map) at 1440 / 390, light and dark; fails on serious / critical. `ALLOW` holds commented false positives, `KNOWN` real problems pending in another file; both fail when an entry goes stale. ~2 min |
+| `tools/layout_check.mjs` | real-browser layout check (puppeteer-core + installed Chrome; serves the repo itself). 22 pages (home's four tabs, one topic per group plus Explainability, the six maps) × 8 widths (390–2560, incl. 768 / 820 / 1024) × 2 themes, folds opened: no sideways scroll, nothing under the "on this page" rail, prose width, rail/dropdown by breakpoint, and A5: the home tab and panel match the route, the tab strip is on the first screen from 1280, no panel over 1.5 screens from 1440; A6 the topic top bar is one row and the title keeps ≥ 120 px. A rail pass (`--heights 700,800,900`, `--rail-pages`) on the longest rails: A7 rail on screen, A8 its contents reachable, A9 the highlighted entry in view. `--expect-fail` marks known gaps, and an entry that starts passing everywhere fails the run. `--shots DIR` saves screenshots |
 
 The `.mjs` tools need jsdom, katex and puppeteer-core, which are not vendored:
 
 ```bash
-mkdir -p /tmp/domtest && cd /tmp/domtest && npm init -y >/dev/null && npm i jsdom katex puppeteer-core@24.10.0 --silent
-cp <repo>/tools/{smoke,kxstrict,kxinline,layout_check,interact,deepcheck,figure_lint}.mjs .
+mkdir -p /tmp/domtest && cd /tmp/domtest && npm init -y >/dev/null && npm i jsdom katex puppeteer-core@24.10.0 axe-core --silent
+cp <repo>/tools/{smoke,kxstrict,kxinline,layout_check,interact,deepcheck,figure_lint,flowshot,a11y}.mjs .
 node smoke.mjs <repo>      # expect: 57/57 checks passed
-node kxstrict.mjs <repo>   # 191 display formulas: 0 failures, 0 strict warnings
-node kxinline.mjs <repo>   # 345 inline formulas: 0 failures, 0 strict warnings
-node layout_check.mjs <repo>   # ~1.5 min; same flags as CI
+node kxstrict.mjs <repo>   # 192 display formulas: 0 failures, 0 strict warnings
+node kxinline.mjs <repo>   # 371 inline formulas: 0 failures, 0 strict warnings
+node layout_check.mjs <repo>   # ~5 min; same flags as CI
 ```
 
 Install those deps **outside** the repo, as above. A `package.json` at the repo root
@@ -458,7 +465,7 @@ different formula than its own code card.
 
 ### Interactive runners
 
-21 topics carry a live editor rather than a static block: every example whose imports stay
+22 topics carry a live editor rather than a static block: every example whose imports stay
 within numpy and the standard library. Adding more is a `data-packages` change — Pyodide
 ships scipy, pandas and scikit-learn as native wheels, so `data-packages="pandas"` on the
 runner is all a pandas example needs.

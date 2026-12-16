@@ -26,7 +26,7 @@ section before touching that area.
 - Diagrams use the legacy hexes; style.css §8 maps them to theme tokens.
 - `.mjs` tools and their npm deps live in `/tmp/domtest`, never a `package.json` in the repo.
 - Commit each chunk locally; push once per wave when it is green (each push runs CI + a Pages
-  deploy). Agents never commit; the lead merges their worktrees and commits.
+  deploy). Agents commit only inside their own worktree; the lead merges their diffs and commits on main.
 
 ## Verify
 ```bash
@@ -35,8 +35,9 @@ python3 tools/assets.py 13a1cf4 --all   # any count going down = a lost diagram/
 python3 tools/run_runners.py
 python3 tools/figures/build.py --verify
 cd /tmp/domtest && node smoke.mjs <repo> && node kxstrict.mjs <repo> && node kxinline.mjs <repo>
-node layout_check.mjs <repo> && node layout_check.mjs <repo> --sidebar collapsed --widths 1200,1280
+node layout_check.mjs <repo> && node layout_check.mjs <repo> --sidebar collapsed --widths 820,1024,1200,1280
 node interact.mjs <repo> && node interact.mjs <repo> 390 && node deepcheck.mjs <repo> --pages calc,backprop,xgb
-node figure_lint.mjs <repo>   # copy tools/*.mjs into /tmp/domtest first
+node figure_lint.mjs <repo> && node flowshot.mjs <repo>   # copy tools/*.mjs into /tmp/domtest first
+node a11y.mjs <repo>   # axe, ~2 min; /tmp/domtest needs axe-core (npm i axe-core)
 python3 -m http.server 8000   # preview; topics need HTTP, not file://
 ```

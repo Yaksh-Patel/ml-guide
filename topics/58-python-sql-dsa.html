@@ -4,7 +4,7 @@
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>A reference for the coding round: pandas and NumPy patterns, SQL window functions, and the data-structure costs that set an algorithm's complexity.</li>
-<li>Vectorise: on 200,000 rows, row-wise <code>apply</code> ran about 10,000 times slower than <code>df.a * df.b</code>, and slower than a plain loop.</li>
+<li>Vectorise: on 200,000 rows, row-wise <code>apply</code> ran about 16,000 times slower than <code>df.a * df.b</code>, and slower than a plain loop.</li>
 <li>In SQL, reach for a window function before a self-join, and keep a LEFT JOIN's right-table filters in <code>ON</code>, not <code>WHERE</code>.</li>
 <li>The trap: preprocessing fitted outside a <code>Pipeline</code> leaks, and even a pipeline cannot save shuffled K-fold on time-ordered data.</li>
 </ul></div>
@@ -38,9 +38,9 @@ cv_scores = cross_val_score(pipe, X, y, cv=StratifiedKFold(5),
 <div class="card-body" style="margin-top:10px">The advice to "vectorise" is usually given without a number, which makes it sound like style. It is not style. Computing <code>a * b</code> over 200,000 rows, timed three ways:</div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>Approach</th><th>Time</th><th>Versus vectorised</th></tr>
-<tr><td><code>df.a * df.b</code></td><td><strong>~0.1 ms</strong></td><td>1×</td></tr>
-<tr><td>loop over <code>df.itertuples()</code></td><td>~60 ms</td><td><strong>~500–700× slower</strong></td></tr>
-<tr><td><code>df.apply(..., axis=1)</code></td><td>~1,240 ms</td><td><strong>~10,000× slower</strong></td></tr>
+<tr><td><code>df.a * df.b</code></td><td><strong>~0.07 ms</strong></td><td>1×</td></tr>
+<tr><td>loop over <code>df.itertuples()</code></td><td>~57 ms</td><td><strong>~800× slower</strong></td></tr>
+<tr><td><code>df.apply(..., axis=1)</code></td><td>~1,230 ms</td><td><strong>~16,000× slower</strong></td></tr>
 <tr><td colspan="3">Absolute timings vary by machine and run; the <em>ordering</em> and the order of magnitude do not</td></tr>
 </table>
 <div class="card-body" style="margin-top:10px"><strong>Note which one is worst.</strong> Row-wise <code>apply</code> reads as idiomatic pandas and is dramatically slower than the explicit loop people are embarrassed to write, because it builds a Series object for every row on top of the same per-row Python dispatch. <code>apply(axis=1)</code> is not a vectorised operation with nicer syntax — it is a loop with overhead, and treating it as the "proper pandas way" is the most common version of this mistake.</div>
@@ -93,7 +93,7 @@ WHERE d.customer_id IS NOT NULL;</code></pre></div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>2,000 membership tests against 1,000,000 items</th><th>Time</th><th>Complexity</th></tr>
 <tr><td><code>x in big_list</code></td><td><strong>~6,700 ms</strong></td><td>O(n) per test</td></tr>
-<tr><td><code>x in big_set</code></td><td><strong>~0.1 ms</strong></td><td>O(1) per test</td></tr>
+<tr><td><code>x in big_set</code></td><td><strong>~0.07 ms</strong></td><td>O(1) per test</td></tr>
 <tr><td colspan="3">One character of difference in the type, and roughly <strong>five orders of magnitude</strong> in the runtime</td></tr>
 </table>
 <div class="card-body" style="margin-top:10px">Worth having ready: <strong>dict and set lookup, and <code>list.append</code>, are O(1)</strong> (append amortised); <strong>sorting is O(n log n)</strong>; <strong><code>list.insert(0, x)</code> and <code>del list[0]</code> are O(n)</strong> because everything shifts — use <code>collections.deque</code> when you need to push and pop at both ends. And the reason the sliding-window pattern uses a deque rather than a list is exactly that: the window's left edge is a pop from the front.</div></div>

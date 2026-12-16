@@ -63,7 +63,7 @@ jobs:
         run: |
           mkdir -p /tmp/nodecheck && cd /tmp/nodecheck
           npm init -y >/dev/null
-          npm install --silent --no-audit --no-fund jsdom katex puppeteer-core@24.10.0
+          npm install --silent --no-audit --no-fund jsdom katex puppeteer-core@24.10.0 axe-core
           cp "$GITHUB_WORKSPACE"/tools/smoke.mjs .
           cp "$GITHUB_WORKSPACE"/tools/kxstrict.mjs .
           cp "$GITHUB_WORKSPACE"/tools/kxinline.mjs .
@@ -71,6 +71,8 @@ jobs:
           cp "$GITHUB_WORKSPACE"/tools/figure_lint.mjs .
           cp "$GITHUB_WORKSPACE"/tools/interact.mjs .
           cp "$GITHUB_WORKSPACE"/tools/deepcheck.mjs .
+          cp "$GITHUB_WORKSPACE"/tools/a11y.mjs .
+          cp "$GITHUB_WORKSPACE"/tools/flowshot.mjs .
 
       - name: KaTeX — every $$ block compiles under strict:'error'
         run: cd /tmp/nodecheck && node kxstrict.mjs "$GITHUB_WORKSPACE"
@@ -85,13 +87,14 @@ jobs:
       # rail, prose width, rail/dropdown by breakpoint. Uses the runner's Chrome.
       # Add --expect-fail A<n> only for a known, temporary gap; an entry that
       # starts passing everywhere fails the build until removed.
-      - name: Layout — 22 pages × 6 widths × 2 themes in headless Chrome
+      - name: Layout — 22 pages × 8 widths × 2 themes, plus rails at 700/800/900
         run: cd /tmp/nodecheck && node layout_check.mjs "$GITHUB_WORKSPACE"
 
-      # The rail shows from 1200 px when the sidebar is collapsed (1440 open),
-      # so check the collapsed shell at the widths where that differs.
-      - name: Layout — sidebar collapsed at 1200 and 1280
-        run: cd /tmp/nodecheck && node layout_check.mjs "$GITHUB_WORKSPACE" --sidebar collapsed --widths 1200,1280
+      # The rail shows from 1200 px when the sidebar is collapsed (1440 open), and the
+      # top bar has more room from 769 px; at 768 and below the sidebar is a drawer
+      # in both modes, so check the collapsed shell where it differs.
+      - name: Layout — sidebar collapsed at 820, 1024, 1200 and 1280
+        run: cd /tmp/nodecheck && node layout_check.mjs "$GITHUB_WORKSPACE" --sidebar collapsed --widths 820,1024,1200,1280
 
       # Home in a real browser: tabs and URL state, Back/Forward, path windows and Follow,
       # the breadcrumb, two-step Reset, deep links that must not scroll, once-per-visit
@@ -105,11 +108,23 @@ jobs:
       - name: Folds — open, close at the end, search hits, print
         run: cd /tmp/nodecheck && node deepcheck.mjs "$GITHUB_WORKSPACE" --pages calc,backprop,xgb
 
+      # axe-core over home (4 tabs), all 64 pages and 4 states (palette, Reset armed,
+      # drawer, map full screen) at 1440/390, light and dark. Fails on serious/critical;
+      # ALLOW (false positives) and KNOWN (fix pending elsewhere) fail when stale.
+      - name: Accessibility — axe on every page, both themes, 1440 and 390
+        run: cd /tmp/nodecheck && node a11y.mjs "$GITHUB_WORKSPACE"
+
       # Every diagram: no label cut off by its viewBox, no two labels printed
       # over each other. Figures drawn with tools/figkit.py are also checked
       # against lines at build time (tools/figures/build.py --check).
       - name: Figures — no clipped or overlapping labels in any diagram
         run: cd /tmp/nodecheck && node figure_lint.mjs "$GITHUB_WORKSPACE"
+
+      # Algorithm Maps in a real browser: no overlapping boxes, nothing overflowing its
+      # box, formulas not clipped, labels off boxes, edges not through other boxes,
+      # every declared edge drawn, the map starts fitted. Six maps × four widths.
+      - name: Maps — boxes, arrows, labels and formulas in all six maps
+        run: cd /tmp/nodecheck && node flowshot.mjs "$GITHUB_WORKSPACE"
 
       - name: Figures — every figkit module renders clean and matches its topic
         run: python3 tools/figures/build.py --verify

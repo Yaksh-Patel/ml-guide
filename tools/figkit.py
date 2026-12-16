@@ -277,8 +277,11 @@ class Fig:
             for col, mid in self.markers.items()) + '</defs>'
         still = f' data-still="{self.still}"' if self.still is not None else ''
         body = '\n'.join(self.parts)
+        # A drawing that holds focusable controls is a group, not an image: an
+        # image's contents are hidden from screen readers (axe nested-interactive).
+        role = 'group' if 'tabindex="0"' in body else 'img'
         return (f'<svg viewBox="0 0 {self.w} {self.h}" xmlns="http://www.w3.org/2000/svg" '
-                f'role="img" data-fig="v2"{still}>\n{defs}\n{body}\n</svg>')
+                f'role="{role}" data-fig="v2"{still}>\n{defs}\n{body}\n</svg>')
 
 
 class Box:

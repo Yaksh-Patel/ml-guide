@@ -46,15 +46,7 @@ const ALLOW = [
 // names the file and the fix; when the fix lands the entry matches nothing and the run
 // fails as stale until it is deleted (a list that can only grow is not a check).
 const KNOWN = [
-  { rule: 'link-in-text-block', html: /^<a (?!class=)/,
-    why: 'assets/style.css (base): links in running text are colour only (accent vs --text is 1.5:1 '
-       + 'dark, 3:1 needed). Fix: underline them, e.g. #topic-container :is(p, li, td, dd, .card-body, '
-       + '.sec-desc, .qa-body, .bl) a:not([class]) { text-decoration: underline; text-underline-offset: 2px; '
-       + 'text-decoration-thickness: 1px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent) } '
-       + '(tested: clears all 507).' },
-  { rule: 'label-content-name-mismatch', target: /\.flow-pct$/,
-    why: 'assets/js/flow.js: the zoom % button shows "65%" but is named "Reset zoom to 100%" (WCAG 2.5.3). '
-       + 'Fix: in the zoom update set aria-label to `${pct}%, reset zoom to 100%` (and the same in the template).' },
+  // empty: v2.1's two entries (link underlines, the map % button name) were fixed by L1.
 ];
 
 // ---- args -----------------------------------------------------------------------------
