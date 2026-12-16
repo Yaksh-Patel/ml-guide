@@ -3,6 +3,10 @@ name: validate
 # The content of this repo is hand-written HTML fragments, one per topic. Nothing
 # here is compiled, so nothing catches a broken one except these checks. Each tool exits
 # non-zero on failure -- verified by deliberately introducing each class of break.
+#
+# The checks run as five parallel jobs, so the slowest one (layout, sidebar open)
+# bounds the run instead of the sum of all of them. Jobs never cancel each other:
+# a red layout job still lets accessibility and the rest report.
 on:
   push:
     branches: [main]
@@ -10,24 +14,21 @@ on:
   workflow_dispatch:
 
 jobs:
-  validate:
+  # ---- structure: Python only, no browser ------------------------------------
+  static:
+    name: Static — structure, markup, assets, runners, CSS hooks, figkit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # assets.py compares every topic against the pre-revamp baseline with
           # `git show 13a1cf4:...`, so the full history has to be present.
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      # ---- structure -------------------------------------------------------
       - name: Structure — div/section balance, paired $$, one section per file
         run: python3 tools/check_topics.py --all
 
@@ -55,11 +56,29 @@ jobs:
       - name: CSS hooks — every class the JS adds is consumed by a rule
         run: python3 tools/check_css_hooks.py
 
-      # ---- rendering -------------------------------------------------------
+      # figkit modules import only the standard library; no pip install needed.
+      - name: Figures — every figkit module renders clean and matches its topic
+        run: python3 tools/figures/build.py --verify
+
+  # ---- rendering: Node + the runner's preinstalled Chrome ---------------------
+  # Every job below starts with the same two steps, written once here and reused
+  # by YAML anchor (*node, *nodecheck).
+  layout:
+    name: Layout — sidebar open
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - &node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
       # jsdom and katex are not vendored; install them outside the repo so the
       # working tree stays clean (a package.json at the repo root breaks the
       # module resolution these tools rely on).
-      - name: Install jsdom + katex + puppeteer-core
+      - &nodecheck
+        name: Install jsdom + katex + puppeteer-core
         run: |
           mkdir -p /tmp/nodecheck && cd /tmp/nodecheck
           npm init -y >/dev/null
@@ -74,6 +93,49 @@ jobs:
           cp "$GITHUB_WORKSPACE"/tools/a11y.mjs .
           cp "$GITHUB_WORKSPACE"/tools/flowshot.mjs .
 
+      # Real-browser layout: no sideways scroll, nothing under the "on this page"
+      # rail, prose width, rail/dropdown by breakpoint. Uses the runner's Chrome.
+      # Add --expect-fail A<n> only for a known, temporary gap; an entry that
+      # starts passing everywhere fails the build until removed.
+      - name: Layout — 22 pages × 8 widths × 2 themes, plus rails at 700/800/900
+        run: cd /tmp/nodecheck && node layout_check.mjs "$GITHUB_WORKSPACE"
+
+  layout-collapsed:
+    name: Layout — sidebar collapsed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - *node
+      - *nodecheck
+
+      # The rail shows from 1200 px when the sidebar is collapsed (1440 open), and the
+      # top bar has more room from 769 px; at 768 and below the sidebar is a drawer
+      # in both modes, so check the collapsed shell where it differs.
+      - name: Layout — sidebar collapsed at 820, 1024, 1200 and 1280
+        run: cd /tmp/nodecheck && node layout_check.mjs "$GITHUB_WORKSPACE" --sidebar collapsed --widths 820,1024,1200,1280
+
+  a11y:
+    name: Accessibility — axe
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - *node
+      - *nodecheck
+
+      # axe-core over home (4 tabs), all 64 pages and 4 states (palette, Reset armed,
+      # drawer, map full screen) at 1440/390, light and dark. Fails on serious/critical;
+      # ALLOW (false positives) and KNOWN (fix pending elsewhere) fail when stale.
+      - name: Accessibility — axe on every page, both themes, 1440 and 390
+        run: cd /tmp/nodecheck && node a11y.mjs "$GITHUB_WORKSPACE"
+
+  browser:
+    name: Browser — KaTeX, smoke, interaction, folds, figures, maps
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - *node
+      - *nodecheck
+
       - name: KaTeX — every $$ block compiles under strict:'error'
         run: cd /tmp/nodecheck && node kxstrict.mjs "$GITHUB_WORKSPACE"
 
@@ -82,19 +144,6 @@ jobs:
 
       - name: Smoke — boot the app, render home, navigate, check the manifest
         run: cd /tmp/nodecheck && node smoke.mjs "$GITHUB_WORKSPACE"
-
-      # Real-browser layout: no sideways scroll, nothing under the "on this page"
-      # rail, prose width, rail/dropdown by breakpoint. Uses the runner's Chrome.
-      # Add --expect-fail A<n> only for a known, temporary gap; an entry that
-      # starts passing everywhere fails the build until removed.
-      - name: Layout — 22 pages × 8 widths × 2 themes, plus rails at 700/800/900
-        run: cd /tmp/nodecheck && node layout_check.mjs "$GITHUB_WORKSPACE"
-
-      # The rail shows from 1200 px when the sidebar is collapsed (1440 open), and the
-      # top bar has more room from 769 px; at 768 and below the sidebar is a drawer
-      # in both modes, so check the collapsed shell where it differs.
-      - name: Layout — sidebar collapsed at 820, 1024, 1200 and 1280
-        run: cd /tmp/nodecheck && node layout_check.mjs "$GITHUB_WORKSPACE" --sidebar collapsed --widths 820,1024,1200,1280
 
       # Home in a real browser: tabs and URL state, Back/Forward, path windows and Follow,
       # the breadcrumb, two-step Reset, deep links that must not scroll, once-per-visit
@@ -108,12 +157,6 @@ jobs:
       - name: Folds — open, close at the end, search hits, print
         run: cd /tmp/nodecheck && node deepcheck.mjs "$GITHUB_WORKSPACE" --pages calc,backprop,xgb
 
-      # axe-core over home (4 tabs), all 64 pages and 4 states (palette, Reset armed,
-      # drawer, map full screen) at 1440/390, light and dark. Fails on serious/critical;
-      # ALLOW (false positives) and KNOWN (fix pending elsewhere) fail when stale.
-      - name: Accessibility — axe on every page, both themes, 1440 and 390
-        run: cd /tmp/nodecheck && node a11y.mjs "$GITHUB_WORKSPACE"
-
       # Every diagram: no label cut off by its viewBox, no two labels printed
       # over each other. Figures drawn with tools/figkit.py are also checked
       # against lines at build time (tools/figures/build.py --check).
@@ -125,6 +168,3 @@ jobs:
       # every declared edge drawn, the map starts fitted. Six maps × four widths.
       - name: Maps — boxes, arrows, labels and formulas in all six maps
         run: cd /tmp/nodecheck && node flowshot.mjs "$GITHUB_WORKSPACE"
-
-      - name: Figures — every figkit module renders clean and matches its topic
-        run: python3 tools/figures/build.py --verify
