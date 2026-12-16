@@ -236,16 +236,17 @@ export const PATHS = [
              'linlog', 'reg', 'svm', 'naivebayes', 'knn', 'dimred', 'clustering', 'kmeansflow',
              'dtree', 'rf', 'rfflow', 'boosting', 'xgb', 'xgbflow', 'ensemble',
              'featureeng', 'imbalanced', 'hyperparam', 'explain'] },
-  { id: 'deep', title: 'Deep learning to LLMs', blurb: 'From one neuron to transformers, then the language-model stack',
+  { id: 'deep', title: 'Deep learning to LLMs', blurb: 'From one neuron to transformers, the language-model stack, then graphs and recommendation',
     topics: ['nn_basics', 'activations', 'loss', 'backprop', 'nnflow', 'weightinit', 'optim', 'nnreg',
              'cnn', 'rnn', 'attention', 'transformers', 'transformerflow', 'transfer',
-             'tokenization', 'bert', 'llm', 'vectordb', 'rag', 'ragflow', 'agents', 'multimodal'] },
+             'tokenization', 'bert', 'llm', 'vectordb', 'rag', 'ragflow', 'agents', 'multimodal',
+             'gnns', 'bipartite'] },
   { id: 'maths', title: 'Maths refresher', blurb: 'Vectors and matrices, gradients, probability and inference: the maths the rest leans on',
     topics: ['linalg', 'calc', 'prob', 'stats'] },
   { id: 'stats', title: 'Statistics & experimentation', blurb: 'Probability to inference, honest validation, then experiments and causal effects',
     topics: ['prob', 'stats', 'crossval', 'calibration', 'abtest', 'causal'] },
-  { id: 'production', title: 'Production ML', blurb: 'Features and pipelines, deployment and design, then explaining and governing the model',
-    topics: ['featureeng', 'pipelines', 'mlops', 'systemdesign', 'explain', 'responsibleai', 'creditrisk'] },
+  { id: 'production', title: 'Production ML', blurb: 'Features, time series and pipelines, deployment and design, then explaining and governing the model',
+    topics: ['featureeng', 'timeseries', 'pipelines', 'mlops', 'systemdesign', 'explain', 'responsibleai', 'creditrisk'] },
 ];
 
 /* ---- Derived lookups: built once, never hand-maintained ---- */

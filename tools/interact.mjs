@@ -138,8 +138,8 @@ await page.keyboard.press('Enter'); await wait(200);
 const unf = await page.evaluate(() => ({ stored: localStorage.getItem('ml-guide-path'), active: document.querySelectorAll('.hpath-active').length, text: document.querySelector('#path-classical .hpath-follow').textContent.trim() }));
 ok('Following again stops following', unf.stored === null && unf.active === 0 && /^Follow this path/.test(unf.text), unf);
 await page.goto(BASE + '#home/paths/deep', { waitUntil: 'networkidle2' }); await page.reload({ waitUntil: 'networkidle2' }); await wait(900);
-const dl = await page.evaluate(() => { const c = document.querySelector('#path-deep'); return { open: c.classList.contains('hpath-open'), n: [...c.querySelectorAll('.hpath-item')].filter(a => a.getClientRects().length).length }; });
-ok('#home/paths/deep opens that card fully', dl.open && dl.n === 22, dl);
+const dl = await page.evaluate(() => { const c = document.querySelector('#path-deep'); const items = [...c.querySelectorAll('.hpath-item')]; return { open: c.classList.contains('hpath-open'), n: items.filter(a => a.getClientRects().length).length, all: items.length }; });
+ok('#home/paths/deep opens that card fully', dl.open && dl.all > 5 && dl.n === dl.all, dl);
 // Reset
 await page.evaluate(() => { localStorage.setItem('ml-guide-progress-v2', JSON.stringify({ linalg: 1, prob: 1, stats: 1 })); window.updateProgressUI(); });
 // the previous step scrolled to a path card, which leaves the strip under the sticky top bar

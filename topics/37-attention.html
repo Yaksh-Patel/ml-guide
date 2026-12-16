@@ -178,7 +178,7 @@ d_k &= \text{key/query dimension (scale factor prevents softmax saturation)}
 <div class="card-body" style="margin-top:8px">Without recurrence, attention cannot see word order, so a transformer adds position explicitly (sinusoids in 2017, rotations of Q and K now). Each layer wraps multi-head attention and a feed-forward network in residual connections; the block, positions, variants and what it costs to serve are in <a href="#transformers">Transformers</a>.</div></div>
 
 <div class="card"><div class="card-title">From RNN to transformer, one fix at a time</div>
-<table class="tbl">
+<table class="tbl tbl-fit">
 <tr><th>Architecture</th><th>Key innovation</th><th>Limitation it solved</th><th>New limitation</th></tr>
 <tr><td>Vanilla RNN<br><em>recurrent, 1986</em></td><td>Hidden state carries sequence context</td><td>Fixed-length I/O</td><td>Vanishing gradients, no parallelism</td></tr>
 <tr><td>LSTM / GRU<br><em>recurrent, 1997 / 2014</em></td><td>Cell state + gates for long memory</td><td>Vanishing gradients (eased, not solved)</td><td>Still sequential; bottleneck in seq2seq</td></tr>

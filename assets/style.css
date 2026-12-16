@@ -2686,6 +2686,9 @@ svg [stroke="#b97cf8"] { stroke: var(--purple) !important; }
      (--cols from enhance()) instead of squeezing every cell to its longest
      word: rows a few lines tall, not a screen. */
   .tbl-wrap > .tbl { min-width: calc(var(--cols, 0) * 15ch); }
+  /* .tbl-fit (markup): a table of short phrases fits a 390 px phone outright,
+     so it drops that floor and does not scroll (37, "one fix at a time"). */
+  .tbl-wrap > .tbl.tbl-fit { min-width: 0; }
   .sec-desc { font-size: 16px; margin-bottom: 32px; }
   #topic-container > .section:not(#sec-home) > .card { margin-top: 44px; }
   #topic-container > .section:not(#sec-home) > .card::before { margin-bottom: 36px; }
