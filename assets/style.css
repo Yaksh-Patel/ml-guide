@@ -160,6 +160,14 @@ body.palette-open { overflow: hidden; }
 
 a { color: var(--accent); text-decoration: none; }
 a:hover { color: var(--accent2); }
+/* A link inside running text is underlined, not told apart by colour alone (axe
+   link-in-text-block: the accent is 1.5:1 against body text in dark). Classed links
+   (chips, Related, cards) keep their own look. */
+#topic-container :is(p, li, td, dd, .card-body, .sec-desc, .qa-body, .bl) a:not([class]) {
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+#topic-container :is(p, li, td, dd, .card-body, .sec-desc, .qa-body, .bl) a:not([class]):hover { text-decoration-color: currentColor; }
 
 button { font-family: inherit; cursor: pointer; }
 
@@ -530,11 +538,16 @@ body.sb-is-collapsed #sb-expand-btn { display: grid; }
 /* Jumps from the rail or the dropdown land below the sticky top bar. */
 #topic-container .section [id^="x-"] { scroll-margin-top: 72px; }
 
+/* The rail is sticky inside .content-shell, which ends 96px (.main's bottom padding)
+   above the page's end. There a rail taller than the shell's last screenful was pushed
+   up under the top bar (layout_check A7, seen at 1440 × 700–900). The negative bottom
+   margin, the same 96px, lets it overhang into that padding, so it stays put. */
 .toc {
   grid-column: 2;
   position: sticky; top: 74px;
   width: var(--toc-w);
   max-height: calc(100vh - 100px); overflow-y: auto;
+  margin-bottom: -96px;
   padding-left: 18px; border-left: 1px solid var(--border);
   scrollbar-width: thin;
   background: var(--bg);
@@ -1067,6 +1080,9 @@ ul.bul li strong, ol.num li strong { color: var(--text); font-weight: 600; }
 .tbl-wrap { max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .tbl-wrap:focus-visible { outline-offset: 4px; }
 .tbl-wrap > .tbl { display: table; overflow: visible; margin: 0 !important; }
+/* Separate borders: with collapse, WebKit drew row lines at half weight under the
+   sticky first column. Every cell border is bottom-only, so nothing doubles up. */
+.tbl-wrap > .tbl { border-collapse: separate; border-spacing: 0; }
 .tbl-wrap .tbl :is(th, td) { min-width: 9ch; }
 .tbl-wrap .tbl :is(th, td).tbl-long { min-width: 26ch; }   /* cells over ~60 characters */
 .tbl-wrap .tbl :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--tbl-bg, var(--bg)); }
@@ -1311,6 +1327,11 @@ body.flow-open { overflow: hidden; }
   border: 1px dashed var(--border2); border-radius: 8px; padding: 8px 12px;
   font-size: var(--fs-meta); color: var(--text2); background: var(--surface);
 }
+/* A note in a stack is a callout beside the arrow, not a step on it: the stack's
+   arrows run down its centre line, so the note takes the right half. Full width, an
+   arrow ran behind it as if the note were a step (flowshot F5, rfflow's "Fresh draw
+   at every node", at every width). */
+.fl-stack > .fl-note { align-self: flex-end; width: calc(50% - 14px); }
 .fl-k {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 3px;
   font-family: var(--font-mono); font-size: var(--fs-label); letter-spacing: .04em; text-transform: uppercase; color: var(--t);
@@ -2644,6 +2665,18 @@ svg [stroke="#b97cf8"] { stroke: var(--purple) !important; }
 
 /* .g2 / .g3 are sized by their container now (§5), not by this breakpoint.
    The pager stays two-up at every width (§3; critique T7). */
+
+/* Tablets with the sidebar open (769–1023px): the top bar is under 500px wide and
+   the topic title was squeezed to "Att…" (layout_check A6, at 800). The reading
+   time steps aside and "On this page" and Mark read go icon-only, as on phones;
+   the labels stay for screen readers. With the sidebar collapsed there is room. */
+@media (min-width: 769px) and (max-width: 1023.98px) {
+  body:not(.sb-is-collapsed) .tb-time { display: none; }
+  body:not(.sb-is-collapsed) .topbar .tb-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  body:not(.sb-is-collapsed) :is(.tb-read-btn, .toc-dropdown > summary) { gap: 0; }   /* the theme toggle's size */
+  body:not(.sb-is-collapsed) .toc-dropdown > summary .tb-chev { display: none; }
+  body:not(.sb-is-collapsed) .toc-dropdown > summary .tb-ico { display: block; }
+}
 
 @media (max-width: 768px) {
   .sidebar { transform: translateX(-100%); box-shadow: 0 0 40px var(--shadow); }

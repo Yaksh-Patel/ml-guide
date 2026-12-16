@@ -32,6 +32,7 @@ const Z_MIN = 0.2, Z_MAX = 2.5, Z_STEP = 1.25;
 const TURN = 18;              // an elbow turns this far from the node it is nearest
 const HEAD = 8, HEAD_W = 7;   // arrowhead length and width
 const RADIUS = 7;             // rounded corners on elbows
+const FIT_MIN = 0.8;          // a display formula may be set down to this fraction of its size to fit its box
 
 const ICONS = {
   out:  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>',
@@ -63,13 +64,13 @@ class Flow {
 
   build() {
     const el = this.el;
-    const title = el.getAttribute('aria-label') || 'Flowchart';
+    const title = this.title = el.getAttribute('aria-label') || 'Flowchart';
     const body = [...el.children].filter(c => !c.classList.contains('fl-edges'));
     el.insertAdjacentHTML('afterbegin',
       `<div class="flow-bar">
         <span class="flow-hint">Scroll or drag to move · ⌘/Ctrl + scroll to zoom</span>
         <button type="button" class="flow-btn" data-z="out" aria-label="Zoom out" title="Zoom out">${ICONS.out}</button>
-        <button type="button" class="flow-btn flow-pct" data-z="reset" aria-label="Reset zoom to 100%" title="Reset to 100%">100%</button>
+        <button type="button" class="flow-btn flow-pct" data-z="reset" aria-label="100%, reset zoom to 100%" title="Reset to 100%">100%</button>
         <button type="button" class="flow-btn" data-z="in" aria-label="Zoom in" title="Zoom in">${ICONS.in}</button>
         <button type="button" class="flow-btn" data-z="fit" aria-label="Fit the whole chart on screen" title="Fit to screen">${ICONS.fit}</button>
         <button type="button" class="flow-btn flow-maxbtn" data-z="max" aria-label="Full screen" title="Full screen">${ICONS.max}</button>
@@ -172,6 +173,17 @@ class Flow {
     }
     this.el.classList.toggle('flow-max', on);
     document.body.classList.toggle('flow-open', on);
+    // Moved to <body>, the chart is outside every landmark: while full screen it is a
+    // modal dialog named after the map (it owns the keyboard, see onKey).
+    if (on) {
+      this.el.setAttribute('role', 'dialog');
+      this.el.setAttribute('aria-modal', 'true');
+      if (!this.el.hasAttribute('aria-label')) { this.el.setAttribute('aria-label', this.title); this.addedLabel = true; }
+    } else {
+      this.el.removeAttribute('role');
+      this.el.removeAttribute('aria-modal');
+      if (this.addedLabel) { this.el.removeAttribute('aria-label'); this.addedLabel = false; }
+    }
     const b = $('.flow-maxbtn', this.bar);
     b.innerHTML = on ? ICONS.min : ICONS.max;
     b.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
@@ -211,6 +223,7 @@ class Flow {
     if (!vw) return;                         // the topic is not on screen
     const W = Math.max(this.minW, Math.floor(vw));
     if (this.canvas.style.width !== W + 'px') this.canvas.style.width = W + 'px';
+    this.fitMaths();
     const H = this.canvas.offsetHeight;
 
     if (this.mode === 'fitw') this.k = Math.min(1, vw / W);
@@ -224,8 +237,29 @@ class Flow {
     this.sizer.style.width = W * k + 'px';
     this.sizer.style.height = H * k + 'px';
     this.view.classList.toggle('flow-wide', W * k > vw + 1);
-    $('.flow-pct', this.bar).textContent = Math.round(k * 100) + '%';
+    // The visible % is part of the button's name (WCAG 2.5.3, label in name)
+    const pct = $('.flow-pct', this.bar), p = Math.round(k * 100) + '%';
+    pct.textContent = p;
+    pct.setAttribute('aria-label', `${p}, reset zoom to 100%`);
     this.draw();
+  }
+
+  /* A display formula wider than its .fl-f box is set smaller (down to FIT_MIN), so
+     it is not clipped. Seen at 820px with the sidebar open, where the chart lays out
+     at its 600px minimum: XGBoost's gain formula lost "− γ" (tools/flowshot.mjs F3).
+     Past FIT_MIN the box scrolls, as before. Measured as drawn (the glyphs' extent):
+     KaTeX's own boxes are full width or carry struts. */
+  fitMaths() {
+    const s = this.canvas.getBoundingClientRect().width / this.canvas.offsetWidth || 1;   // the scale now applied
+    $$('.fl-f .katex-display > .katex', this.canvas).forEach(kx => {
+      kx.style.fontSize = '';
+      const f = kx.closest('.fl-f'), cs = getComputedStyle(f);
+      const room = f.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const range = document.createRange();
+      range.selectNodeContents($('.katex-html', kx) || kx);
+      const w = range.getBoundingClientRect().width / s;
+      if (w > room) kx.style.fontSize = parseFloat(getComputedStyle(kx).fontSize) * Math.max(FIT_MIN, room / w * 0.98) + 'px';
+    });
   }
 
   /* A box in canvas units, whatever the current scale. */
@@ -259,7 +293,8 @@ class Flow {
       else if (e.route === 'side') pts = this.sidePts(e, a, b);
       else pts = this.vPts(e, a, b, outs[e.from] > 1, ins[e.to] > 1);
       if (!pts) continue;
-      const g = el('g', { class: 'fe' + (e.dash ? ' fe-dash' : ''), 'data-tone': e.tone || null });
+      // data-e names the edge for tools/flowshot.mjs ("from to", as declared)
+      const g = el('g', { class: 'fe' + (e.dash ? ' fe-dash' : ''), 'data-tone': e.tone || null, 'data-e': `${e.from} ${e.to}` });
       g.appendChild(el('path', { class: 'fe-line', d: rounded(shorten(pts, HEAD - 1)) }));
       g.appendChild(el('path', { class: 'fe-head', d: head(pts) }));
       svg.appendChild(g);
