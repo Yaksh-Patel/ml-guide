@@ -47,14 +47,15 @@
 
 <div class="card ca"><div class="card-title">Why PEFT? The GPU memory problem</div>
 <div class="card-body">Full fine-tuning a 7B-parameter model requires storing: model weights (~14GB at FP16) + optimizer states (~56GB for Adam) + gradients (~14GB) + activations (~variable). Total: easily 100GB+ — requires many A100s and large budgets. PEFT methods reduce trainable parameters by 100–10,000× while retaining most of the quality.</div>
-<table class="tbl" style="margin-top:8px"><tr><th>Method</th><th>Trainable Params</th><th>Memory Savings</th><th>Quality</th></tr>
+<table class="tbl" style="margin-top:8px"><tr><th>Method</th><th>Trainable Params</th><th>Memory savings (rough)</th><th>Quality</th></tr>
 <tr><td>Full fine-tune</td><td>100%</td><td>1×</td><td>Highest</td></tr>
 <tr><td>LoRA (r=16)</td><td>~0.1–1%</td><td>~3–5×</td><td>Near-full on most tasks</td></tr>
 <tr><td>QLoRA (4-bit + LoRA)</td><td>~0.1–1%</td><td>~8–10×</td><td>Near-LoRA; minimal drop</td></tr>
 <tr><td>Adapters</td><td>~1–5%</td><td>~2–4×</td><td>Near-full</td></tr>
 <tr><td>Prompt tuning</td><td>&lt;0.01%</td><td>&gt;10×</td><td>Good for large models; poor for small</td></tr>
 <tr><td>BitFit</td><td>~0.1% (bias only)</td><td>&gt;10×</td><td>Surprisingly good; task-dependent</td></tr>
-</table></div>
+</table>
+<div class="card-body" style="margin-top:8px">The memory column is a rough order of magnitude against full fine-tuning, not a measurement: the real ratio depends on model size, sequence length, batch size and how much of the total the activations take.</div></div>
 
 <div class="card"><div class="card-title">LoRA — low-rank adaptation (deep dive)</div>
 <div class="card-body">The core idea: weight updates during fine-tuning are low-rank. Instead of updating the full weight matrix W ∈ ℝ^(d×k), decompose the update ΔW into two low-rank matrices.</div>
@@ -110,7 +111,7 @@ h &= W' x = Wx + ABx \quad \text{[only A, B are trained]} \\
 </table>
 <div class="box story" style="margin-top:6px"><div class="bl">Rule of thumb</div><p>Start with r=16, α=32, target q_proj + v_proj. If quality is lacking, add k_proj + o_proj + FFN layers. If overfitting, reduce r or add dropout.</p></div></div>
 <div class="card cc"><div class="card-title">QLoRA — quantised LoRA</div>
-<div class="card-body">Fine-tune a model quantised to 4-bit with LoRA adapters in full precision (BF16). Enables fine-tuning 65B+ models on a single 48GB GPU.</div>
+<div class="card-body">Fine-tune a model quantised to 4-bit with LoRA adapters in 16-bit (BF16). The QLoRA paper (Dettmers et al., 2023) used this 4-bit recipe to fine-tune a 65B model on a single 48GB GPU while matching 16-bit fine-tuning on its benchmarks.</div>
 <ul class="bul" style="margin-top:8px">
   <li><strong>NF4 quantisation:</strong> Normal Float 4 — optimal for normally distributed weights (most LLMs); lower error than INT4</li>
   <li><strong>Double quantisation:</strong> quantise the quantisation constants too — saves ~0.37 bits/param</li>
@@ -232,13 +233,13 @@ p_T(y|x,\tau) &= \text{softmax}(z_T/\tau) \quad [\tau > 1 \text{ smooths distrib
 <table class="tbl"><tr><th>Teacher → Student</th><th>Compression</th><th>Performance Retained</th></tr>
 <tr><td>BERT-base → DistilBERT</td><td>40% smaller (110M → 66M), 60% faster</td><td>97% of BERT-base on GLUE</td></tr>
 <tr><td>BERT-base → TinyBERT</td><td>7.5× smaller, 9.4× faster</td><td>96.8% on GLUE</td></tr>
-<tr><td>GPT-4 → SLM (7B)</td><td>Undisclosed (far larger) → 7B</td><td>Task-specific: often 90%+</td></tr>
+<tr><td>GPT-4 → SLM (7B)</td><td>Undisclosed (far larger) → 7B</td><td>Task-dependent, no general figure: measure on your own eval set</td></tr>
 <tr><td>Ensemble → single model</td><td>N models → 1 model</td><td>Close to ensemble performance</td></tr>
 </table></div>
 
 <div class="card"><div class="card-title">Domain adaptation examples</div>
 <table class="tbl"><tr><th>Base Model</th><th>Fine-Tuned For</th><th>Method</th></tr>
-<tr><td>BERT (general English)</td><td>Clinical NLP (BioBERT)</td><td>Domain-adaptive pre-training on PubMed + PMC text, then full fine-tune per task (today often LoRA)</td></tr>
+<tr><td>BERT (general English)</td><td>Biomedical NLP (BioBERT)</td><td>Domain-adaptive pre-training on PubMed + PMC text, then full fine-tune per task (today often LoRA)</td></tr>
 <tr><td>ResNet-50 (ImageNet)</td><td>Pathology slide classification</td><td>Full fine-tune with low LR (1e-5) + heavy augmentation</td></tr>
 <tr><td>Llama-3 8B</td><td>Customer support chatbot</td><td>QLoRA fine-tune on company Q&amp;A data (fits on 1× A100)</td></tr>
 <tr><td>Llama-2 7B</td><td>Code generation</td><td>Continued pre-training on ~500B tokens of public code (Code Llama)</td></tr>
@@ -248,18 +249,18 @@ p_T(y|x,\tau) &= \text{softmax}(z_T/\tau) \quad [\tau > 1 \text{ smooths distrib
 <ul class="bul">
   <li><strong>Setting LoRA rank r too high</strong> — r=16 or r=32 is almost always sufficient; r=256 wastes memory with marginal gain. If r approaches min(d,k), you're approaching full fine-tuning</li>
   <li><strong>Fine-tuning to inject factual knowledge</strong> — fine-tuning changes how the model behaves (style, format, task patterns), not reliably what it knows, so fine-tune for behaviour and retrieve facts; the full decision is in <a href="#rag">RAG &amp; Retrieval</a></li>
-  <li><strong>Applying LoRA only to attention layers</strong> — the default Hugging Face PEFT config targets Q and V projections. Adding LoRA to K, V, Q, and the FFN up/down projections consistently improves quality, especially for instruction following. Use target_modules=["q_proj","v_proj","k_proj","up_proj","down_proj"]</li>
+  <li><strong>Applying LoRA only to attention layers</strong> — the default Hugging Face PEFT config targets Q and V projections. Adding LoRA to Q, K, V, the output projection and the FFN projections consistently improves quality, especially for instruction following. Use target_modules=["q_proj","k_proj","v_proj","o_proj","gate_proj","up_proj","down_proj"] (every linear layer of a Llama-style block, as the QLoRA paper did)</li>
   <li><strong>Catastrophic forgetting when full fine-tuning</strong> — full fine-tuning on a small task-specific dataset overwrites general capabilities. Mitigations: LoRA (only adapters updated), replay (mix original pretraining data), or EWC</li>
-  <li><strong>Using a teacher model that's too large for distillation</strong> — knowledge distillation works best when the student has enough capacity to learn the teacher's soft distributions. A 1B student from a 70B teacher often underperforms a well-tuned 3B model trained directly</li>
+  <li><strong>Assuming a bigger teacher makes a better student</strong> — past some capacity gap it does not: Mirzadeh et al. (2020) found a small student distilled from a larger, more accurate teacher can end up worse than the same student distilled from a smaller teacher. Their fix is to distil in steps through an intermediate-size "teacher assistant" (shown on CIFAR and ImageNet CNNs)</li>
 </ul></div>
 
 <div class="card" style="border-left:3px solid var(--amber,#f5a623)"><div class="card-title">How it's used at top companies</div>
 <ul class="bul">
-  <li><strong>Microsoft (Azure OpenAI fine-tuning):</strong> offers GPT-3.5 and GPT-4o fine-tuning, which Microsoft's documentation describes as LoRA-based (OpenAI's own fine-tuning API does not document its method); customers use it for domain adaptation (legal, medical, code style) with &lt;1000 examples — the go-to enterprise fine-tuning product</li>
-  <li><strong>Hugging Face (DistilBERT):</strong> distillation reduced BERT-Base (110M params) to DistilBERT (66M params) at 97% BERT benchmark performance and 60% faster inference — production-deployed in latency-sensitive applications where full BERT is too slow</li>
+  <li><strong>Microsoft (Azure OpenAI fine-tuning):</strong> offers fine-tuning of OpenAI models such as GPT-4o, which Microsoft's documentation describes as LoRA-based (OpenAI's own fine-tuning API does not document its method); customers use it for domain adaptation (legal, medical, code style), typically on modest example sets rather than pretraining-scale data</li>
+  <li><strong>Hugging Face (DistilBERT):</strong> distillation reduced BERT-Base (110M params) to DistilBERT (66M params): 40% smaller, 60% faster, keeping 97% of BERT's language-understanding performance on GLUE (Sanh et al., 2019) — production-deployed in latency-sensitive applications where full BERT is too slow</li>
   <li><strong>Meta (LLaMA fine-tuning ecosystem):</strong> LoRA and QLoRA fine-tuning of open-weight models like LLaMA is the standard open-source recipe. The early variants were full fine-tunes of LLaMA (Alpaca, Vicuna); Alpaca was soon reproduced with LoRA on a single consumer GPU (Alpaca-LoRA). Mistral 7B is not one of them: it is its own model, trained from scratch with its own weights, architecturally similar to LLaMA (decoder-only, RoPE, SwiGLU) plus grouped-query and sliding-window attention</li>
   <li><strong>Hugging Face (PEFT library):</strong> standardised LoRA, QLoRA, IA³, prefix tuning into a unified API; the de facto production library for PEFT — target_modules, r, lora_alpha, lora_dropout are the four core config parameters every DS should know</li>
-  <li><strong>Anthropic / OpenAI (Constitutional AI / RLHF):</strong> fine-tuning pipeline: supervised fine-tuning (SFT) → reward model training → RLHF/DPO alignment. Each stage is a targeted fine-tuning step with different objectives and data types</li>
+  <li><strong>OpenAI and Anthropic (alignment as fine-tuning):</strong> OpenAI's published recipe is RLHF (InstructGPT, Ouyang et al., 2022): supervised fine-tuning (SFT) → reward model → reinforcement learning (PPO) against it. Anthropic's is RLHF plus Constitutional AI (Bai et al., 2022), where AI feedback judged against written principles replaces much of the human harmlessness labelling (RLAIF). Neither lab has said it aligns its models with DPO (Rafailov et al., 2023), which drops the separate reward model and RL loop; DPO is a widely used open alternative (Zephyr, Llama 3's post-training). Each stage is a targeted fine-tuning step with its own objective and data</li>
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
@@ -292,9 +293,12 @@ opt = torch.optim.AdamW([
     {&#x27;params&#x27;: net.layer4.parameters(), &#x27;lr&#x27;: 3e-4},
     {&#x27;params&#x27;: net.fc.parameters(),     &#x27;lr&#x27;: 1e-3},
 ])
+# The stem (conv1, bn1) is in no group, so its weights never update.
 
 # DISTILLATION — the student matches the teacher&#x27;s full distribution, which
 # carries more information per example than the one-hot label.
+# Here alpha weights the SOFT term; the formula above puts its α on the hard
+# term, so alpha=0.7 here is the same 0.3 / 0.7 split as α = 0.3 there.
 def distill_loss(student_logits, teacher_logits, y, T=4.0, alpha=0.7):
     soft = F.kl_div(F.log_softmax(student_logits / T, -1),
                     F.softmax(teacher_logits / T, -1),

@@ -141,9 +141,9 @@
 <div class="card cg"><div class="card-title">BERT Variants</div>
 <table class="tbl"><tr><th>Model</th><th>Key Difference</th><th>Best For</th></tr>
 <tr><td>RoBERTa</td><td>No NSP, larger batches, more data</td><td>Generally better than BERT</td></tr>
-<tr><td>DistilBERT</td><td>60% smaller, 97% of BERT performance</td><td>Production latency constraints</td></tr>
+<tr><td>DistilBERT</td><td>40% smaller, 60% faster, 97% of BERT on GLUE</td><td>Production latency constraints</td></tr>
 <tr><td>ALBERT</td><td>Cross-layer parameter sharing, factorized embeddings</td><td>Smaller memory footprint</td></tr>
-<tr><td>DeBERTa</td><td>Disentangled attention, enhanced mask decoder</td><td>SOTA on NLU benchmarks</td></tr>
+<tr><td>DeBERTa</td><td>Disentangled attention, enhanced mask decoder</td><td>Strong NLU; topped SuperGLUE, above the human baseline, in January 2021</td></tr>
 <tr><td>SciBERT</td><td>Pre-trained on scientific text</td><td>Scientific NLP tasks</td></tr>
 <tr><td>FinBERT</td><td>Pre-trained on financial text</td><td>Financial sentiment, NLU</td></tr></table></div>
 
@@ -183,20 +183,20 @@
 
 <div class="card" style="border-left:3px solid var(--amber,#f5a623)"><div class="card-title">How It's Used at Top Companies</div>
 <ul class="bul">
-  <li><strong>Google (Search, 2019):</strong> BERT deployed in Google Search for query understanding — the most impactful change to Google Search in 5 years at announcement; used to understand long-tail, conversational, and preposition-heavy queries where word order matters</li>
-  <li><strong>LinkedIn (content relevance):</strong> RoBERTa fine-tuned for feed post relevance scoring; used to rank which posts appear in each user's feed based on semantic relevance to their professional interests</li>
-  <li><strong>Amazon (product search):</strong> bi-encoder with BERT backbone for product retrieval; query and product title encoded separately, similarity at serving time — BERT's contextual representations outperform TF-IDF for long-tail product queries</li>
-  <li><strong>Healthcare NLP (ClinicalBERT):</strong> BERT fine-tuned on clinical notes for entity extraction (medications, diagnoses, procedures) and de-identification — contextual embeddings handle medical abbreviations and domain jargon far better than rule-based NER</li>
+  <li><strong>Google (Search, 2019):</strong> BERT deployed in Google Search for query understanding — which Google called the biggest leap forward for Search in the past five years; used to understand long-tail, conversational, and preposition-heavy queries where word order matters</li>
+  <li><strong>Microsoft (Bing, 2019):</strong> BERT-based models used in Bing ranking since April 2019; to serve them on every query, Microsoft ran a distilled three-layer BERT on Azure GPUs (Azure blog, November 2019)</li>
+  <li><strong>Product and site search (common pattern):</strong> a BERT-family bi-encoder embeds queries and product titles separately, so the catalogue is indexed offline and matched by similarity at serving time, with a cross-encoder reranking the shortlist</li>
+  <li><strong>Healthcare NLP (ClinicalBERT):</strong> BERT fine-tuned on clinical notes for entity extraction (medications, diagnoses, procedures) and de-identification — pretraining on clinical text (Alsentzer et al., 2019) helped on clinical NLI and concept extraction, though not on de-identification</li>
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
 <p><strong>State the trade, both directions.</strong> Masking buys bidirectional context; the price is that only the masked positions produce a training signal, which is a large part of why decoder-only models scaled and encoder-only models did not. Very few candidates give the cost side, and it is the more interesting half.</p>
-<p><strong>Expect:</strong> "BERT versus RoBERTa?" — RoBERTa is BERT trained properly: much more data, no NSP, dynamic masking rather than one fixed mask per example, larger batches, longer training. Same architecture, better recipe, which is itself the useful observation: the original result was compute-limited rather than design-limited.</p>
+<p><strong>Expect:</strong> "BERT versus RoBERTa?" — RoBERTa is BERT trained properly: much more data, no NSP, dynamic masking (a fresh mask each time a sequence is seen) rather than masks fixed once in preprocessing, larger batches, longer training. Same architecture, better recipe, which is itself the useful observation: the original result was compute-limited rather than design-limited.</p>
 <p><strong>Also expect</strong> "why 80/10/10?", "why not take <code>[CLS]</code> as the sentence vector?", "how would you build semantic search?" and "why is 512 a hard limit?" — all in Check yourself below. <strong>Do not say</strong> BERT "generates poorly": it cannot generate at all.</p>
 </div>
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">Masked language modelling set up by hand — the 80/10/10 corruption rule is the part people misremember — plus the pooling choice that decides sentence-embedding quality.</div>
+<div class="card-body">Masked language modelling set up by hand — the 80/10/10 corruption rule is the part people misremember, so it runs on two sentences and then on 32,768 tokens to show the rates — plus the pooling choice that decides sentence-embedding quality.</div>
 <pre class="language-python"><code class="language-python">import torch
 from transformers import AutoTokenizer, AutoModel
 
@@ -206,20 +206,41 @@ model = AutoModel.from_pretrained(&#x27;bert-base-uncased&#x27;)
 # MLM corruption: of the 15% chosen positions, 80% become [MASK],
 # 10% become a random token, 10% are left alone. The last two exist so the
 # model cannot assume &quot;a token I must predict is always [MASK]&quot; -- fine-tuning
-# never shows it a [MASK] at all.
-def corrupt(ids, mask_id, vocab_size, p=0.15, gen=None):
-    labels = ids.clone()
-    sel = torch.rand(ids.shape, generator=gen) &lt; p
+# never shows it a [MASK] at all. Special tokens are never chosen.
+def corrupt(ids, special_ids, mask_id, vocab_size, p=0.15, gen=None):
+    ids, labels = ids.clone(), ids.clone()                # caller&#x27;s batch untouched
+    special = torch.isin(ids, torch.tensor(special_ids))  # [CLS] [SEP] [PAD] ...
+    sel = (torch.rand(ids.shape, generator=gen) &lt; p) &amp; ~special
     labels[~sel] = -100                                   # ignored by the loss
     r = torch.rand(ids.shape, generator=gen)
     ids[sel &amp; (r &lt; 0.8)] = mask_id
     rnd = sel &amp; (r &gt;= 0.8) &amp; (r &lt; 0.9)
-    ids[rnd] = torch.randint(vocab_size, (int(rnd.sum()),))
+    ids[rnd] = torch.randint(vocab_size, (int(rnd.sum()),), generator=gen)
     return ids, labels
 
 batch = tok([&quot;the model learns from context&quot;, &quot;encoders see both directions&quot;],
             return_tensors=&#x27;pt&#x27;, padding=True)
-out = model(**batch).last_hidden_state
+gen = torch.Generator().manual_seed(3)
+args = (tok.all_special_ids, tok.mask_token_id, tok.vocab_size)
+ids, labels = corrupt(batch[&#x27;input_ids&#x27;], *args, gen=gen)
+for row in ids:
+    print(&#x27; &#x27;.join(tok.convert_ids_to_tokens(row)))
+# [CLS] the model congestion from [MASK] [SEP] [PAD]
+# [CLS] en ##code ##rs [MASK] both [MASK] [SEP]
+print(&quot;targets:&quot;, tok.convert_ids_to_tokens(batch[&#x27;input_ids&#x27;][labels != -100]))
+# [&#x27;the&#x27;, &#x27;learns&#x27;, &#x27;context&#x27;, &#x27;see&#x27;, &#x27;directions&#x27;]: three became [MASK],
+# &quot;learns&quot; became the random &quot;congestion&quot;, &quot;the&quot; was kept as it was.
+# 5 of 12 real tokens is small-sample luck; the rate is 15% on average:
+
+big = torch.randint(1000, tok.vocab_size, (64, 512), generator=gen)  # ordinary ids
+c, lab = corrupt(big, *args, gen=gen)
+s = lab != -100
+masked = (c[s] == tok.mask_token_id).float().mean()
+kept = (c[s] == big[s]).float().mean()
+print(f&quot;chosen {s.float().mean():.3f} | [MASK] {masked:.3f}  random {1 - masked - kept:.3f}  kept {kept:.3f}&quot;)
+# chosen 0.154 | [MASK] 0.805  random 0.102  kept 0.093   (32,768 tokens)
+
+out = model(**batch).last_hidden_state                     # the clean batch
 print(&quot;hidden&quot;, out.shape)   # [2, 8, 768]: &quot;encoders&quot; is 3 WordPieces, row 0 is padded
 
 # Sentence embedding: MEAN POOLING over real tokens beats [CLS] unless the
