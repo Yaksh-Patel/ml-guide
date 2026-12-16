@@ -406,7 +406,12 @@ invariants, the tooling, and the traps that cost real time to find.
 
 ### CI
 
-`.github/workflows/validate.yml` runs every check below on push and on pull request.
+`.github/workflows/validate.yml` runs every check below on push and on pull request, as five
+parallel jobs (static Python checks, layout with the sidebar open, layout collapsed, a11y, and
+the other browser checks), so the slowest job (layout, ~5 min) bounds the run. The node jobs
+share their setup steps by YAML anchor (`*node`, `*nodecheck`). Each job's log is visible only
+to a signed-in user; a check that fails in CI but passes locally is usually runner load (v2.1:
+a 60 s page-load timeout in a11y).
 **Each tool exits non-zero on failure**, and that was verified the only way it can be —
 by deliberately introducing each class of break and confirming the build goes red:
 an unclosed `<div>`, a malformed `.bl` label, a deleted diagram, a `→` inside
@@ -439,7 +444,7 @@ go red is worse than no check.
 | `tools/interact.mjs` | real-browser home check (`node interact.mjs <repo> [width]`, CI runs 1440 and 390): tabs and URL state, Back / Forward, path windows and Follow, the breadcrumb, two-step Reset, deep links that must not scroll, once-per-visit tab motion |
 | `tools/deepcheck.mjs` | real-browser fold check (`--pages calc,backprop,xgb`): folds start closed, label swaps, nothing overflows once open, the close-at-end button (≤ 3 px drift, focus back on the summary), search hits open the right fold, print opens them all |
 | `tools/flowshot.mjs` | real-browser Algorithm Map check, six maps × 1440 / 1024 / 820 / 390: F1 boxes overlap, F2 content overflows its box, F3 a display formula wider than its box (from drawn glyphs; flow.js shrinks to 80% first), F4 an edge label on a box, F5 an edge through a box that is not its end, F6 every declared edge drawn, F7 the map starts fitted |
-| `tools/a11y.mjs` | axe-core (WCAG 2.0–2.2 A/AA + best practice) over home's four tabs, all 64 pages and four states (palette, Reset armed, drawer, full-screen map) at 1440 / 390, light and dark; fails on serious / critical. `ALLOW` holds commented false positives, `KNOWN` real problems pending in another file; both fail when an entry goes stale. ~2 min |
+| `tools/a11y.mjs` | axe-core (WCAG 2.0–2.2 A/AA + best practice) over home's four tabs, all 64 pages and four states (palette, Reset armed, drawer, full-screen map) at 1440 / 390, light and dark; fails on serious / critical. `ALLOW` holds commented false positives, `KNOWN` real problems pending in another file; both fail when an entry goes stale. A page whose load or tab setup throws gets one retry in a fresh context (printed as `retried`); a second failure fails. ~3 min |
 | `tools/layout_check.mjs` | real-browser layout check (puppeteer-core + installed Chrome; serves the repo itself). 22 pages (home's four tabs, one topic per group plus Explainability, the six maps) × 8 widths (390–2560, incl. 768 / 820 / 1024) × 2 themes, folds opened: no sideways scroll, nothing under the "on this page" rail, prose width, rail/dropdown by breakpoint, and A5: the home tab and panel match the route, the tab strip is on the first screen from 1280, no panel over 1.5 screens from 1440; A6 the topic top bar is one row and the title keeps ≥ 120 px. A rail pass (`--heights 700,800,900`, `--rail-pages`) on the longest rails: A7 rail on screen, A8 its contents reachable, A9 the highlighted entry in view. `--expect-fail` marks known gaps, and an entry that starts passing everywhere fails the run. `--shots DIR` saves screenshots |
 
 The `.mjs` tools need jsdom, katex and puppeteer-core, which are not vendored:

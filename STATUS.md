@@ -5,37 +5,40 @@ Read this first each session, update it last. v2 is finished; its plan
 are the record.
 
 ## Now
-- 2026-12-16: **v2.1 finished.** One wave of five worktree agents (P paths/naming/37 table, C1
-  39+41 content, C2 47+50+51 content, L1 layout checks + flowshot, L2 axe a11y + WebKit) plus a
-  lead pass; every v2.1 open item from wave 4 is closed. Owner kept all 19 wave 4 defaults.
+- 2026-12-16: **v2.2 finished** (CI only, no content). Owner reported "the jobs failed on
+  github, so the site is not updated": only validate's a11y step failed for d5ede88 (one page,
+  xgbflow@390, hit the 60 s navigation timeout on the runner; every axe scan was clean). The
+  Pages deploy is a separate workflow and **succeeded**, so v2.1 was live all along.
 - Owner's standing rule: as many parallel agents as possible, nested agents, one push per wave.
-- Policy applied in v2.1 (owner approved for 39, extended to every page touched): an unsourced
-  company or performance claim is cited or softened, never left as fact.
+- Policy (v2.1): an unsourced company or performance claim is cited or softened, never left as fact.
 
 ## Next session prompt
-> ML Atlas v2.2. Repo: ml-guide-main. Read STATUS.md ("Open items"). First ask me what I saw on
-> the live site after v2.1 and which open items I want done; then plan them as one wave of
+> ML Atlas v2.3. Repo: ml-guide-main. Read STATUS.md ("Open items"). First check the CI run for
+> the v2.2 push (five parallel jobs, first use of YAML anchors and actions v7; the public API
+> `api.github.com/repos/Yaksh-Patel/ml-guide/actions/runs` shows job and step results without
+> gh, but step logs need me signed in, so ask me to paste a failing step's tail). Then ask me
+> what I saw on the live site and which open items I want done; plan them as one wave of
 > parallel agents (one owner per file, worktrees, nested agents; the content ones run every card
 > they touch and cite or soften unsourced claims). Merge, run the full CLAUDE.md verify list,
 > commit one commit per batch, push once, update STATUS and give me the next prompt.
 
 ## Local, not pushed
-- nothing (v2.1 pushed)
+- nothing (v2.2 pushed)
 
-## Open items (from v2.1; none blocks anything)
-- **Unsourced claims not yet swept:** 51's Airbnb, Meta and Walmart/Target bullets. Pages not
-  touched in v2.1 were never checked against the cite-or-soften policy (a whole-site sweep is a
-  wave of its own: one content agent per group).
+## Open items (none blocks anything)
+- **First run of the split CI is unverified:** it is the first push with five jobs, YAML
+  anchors (`*node`, `*nodecheck`) and checkout / setup-node / setup-python v7. If GitHub rejects
+  the anchors, write the two shared steps out in each node job (mechanical).
+- **Unsourced claims not yet swept** (owner skipped content in v2.2): 51's Airbnb, Meta and
+  Walmart/Target bullets; pages not touched in v2.1 were never checked against cite-or-soften (a
+  whole-site sweep is a wave of its own: one content agent per group).
 - **Accessibility leftovers (warn-only in a11y.mjs):** 48 empty corner `<th>` cells (metrics,
   reg, knn, naivebayes, bipartite…) could be `<td>`. The code editor's name/hint is set by a
   MutationObserver in app.js; the cleaner fix is `EditorView.contentAttributes` in
   `assets/codemirror-init.js`.
 - **37 table** fits at 390 but still scrolls 14 px at 360 (longest words + the 9ch cell floor).
-- **Home top bar** says "Paths" on the Paths tab (it copies the tab name, like "Home › Map");
-  everywhere else says "Reading paths". One line in `homeBarTitle` if you want it changed.
-- **interact.mjs @390 flaked once** (2026-12-16): `page.click('#tab-progress')` at line ~191, right
-  after `nav('home')`, threw; the re-run passed 36/36. Wait for the tab to be clickable there if it recurs.
-- **CI is slower:** layout_check ~5 min + collapsed ~3 min, a11y ~3 min, flowshot 15 s.
+- **Home top bar** says "Paths" on the Paths tab; everywhere else says "Reading paths". One line
+  in `homeBarTitle` if you want it changed.
 - **Still only proxies:** WebKit (Playwright, iPhone 13 profile, local only: scripts in
   `/tmp/domtest-l2/pw/`) for iOS Safari, axe for screen readers. Real devices are the owner's.
 
@@ -74,6 +77,18 @@ are the record.
   default `hist`; the prose gives the `exact` caveat.
 
 ## Log
+- 2026-12-16 — **v2.2 (CI).** Cause of the red d5ede88 run found from the owner's pasted log
+  (only a11y failed: `ERROR xgbflow@390: scan failed: Navigation timeout of 60000 ms exceeded`,
+  0 serious/critical). **Lead** (aca8679): a11y.mjs gives a unit whose load or tab setup throws
+  one retry in a fresh context (printed `retried`); a second failure still fails; both paths
+  proven with simulated timeouts. **CI** (6ebf3b1): validate.yml split into five parallel jobs
+  (static, layout, layout-collapsed, a11y, browser), every old `run:` byte-identical, actions on
+  v7 (node24, verified against the releases API), tools on Node 22. **T** (62b92fd):
+  interact.mjs `clickTab()` waits until a tab is visible, uncovered and steady before clicking
+  (all 8 tab clicks; 390 passed 6/6 runs). README CI section + a11y row updated. Verify: all green: structure, markup, CSS hooks 77, assets no drops,
+  runners 22, build --verify, smoke 57, kxstrict 192, kxinline 371, layout_check 352 + 24 rail /
+  176 + 24 rail, interact 37 / 36, deepcheck 36, figure_lint 70 clean, flowshot 24, a11y 0
+  serious/critical (0 page errors, 46 allowlisted).
 - 2026-12-16 — **v2.1 (one wave).** Owner kept all wave 4 defaults and the A–K resolutions.
   **P** (59630e4): Production ML gains timeseries, Deep learning to LLMs ends with gnns +
   bipartite; 37's table gets `tbl-fit` (468 → 358 px at 390); naming already consistent.
