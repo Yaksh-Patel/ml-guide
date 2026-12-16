@@ -5,53 +5,39 @@ Read this first each session, update it last. v2 is finished; its plan
 are the record.
 
 ## Now
-- 2026-12-15: **v2 finished.** Wave 4 (chunk 13) pushed: two Fable 5.2 critiques (home: H1–H19;
-  topic pages: T1–T19) in docs/ui-critique-v2.md, a content agent for the wave 3 notes, eight
-  Opus fixers in worktrees, one commit per batch. 58 topics + 6 maps, six reading paths.
+- 2026-12-16: **v2.1 finished.** One wave of five worktree agents (P paths/naming/37 table, C1
+  39+41 content, C2 47+50+51 content, L1 layout checks + flowshot, L2 axe a11y + WebKit) plus a
+  lead pass; every v2.1 open item from wave 4 is closed. Owner kept all 19 wave 4 defaults.
 - Owner's standing rule: as many parallel agents as possible, nested agents, one push per wave.
-- **Owner decisions taken at the critics' recommended defaults (all revertable, say which to undo):**
-  home — paths are a real reading mode (Follow this path; Continue tile and end-of-topic button
-  follow it, pager and j/k keep book order); path cards show a 5-stop window with Show all;
-  Reading paths tile hidden on phones; tab motion once per panel per visit, then 160 ms; Progress
-  tab kept, with time read / left and next-unread links; Keys sheet in the footer; Map on touch is
-  tap to select, tap again to open; home top bar shows the tab; new *Maths refresher* path and the
-  maps placed after their topics in paths; all-read points onward to SQL Atlas.
-  topic pages — every description cut to one sentence (≤ 30 words); Related capped at four, map
-  first; a "See it as a map" chip in Read first (13 topics); the fold rule (deep.js) applied:
-  attention 3 → 0 folds, calc 9 → 7, xgb 1 unfolded; map pages fold "how to read this map";
-  one-row scrolling chips on phones; Related listed in the rail and phone menu.
-  lead — Reset is a two-step in place (no dialog) and keeps the active path.
+- Policy applied in v2.1 (owner approved for 39, extended to every page touched): an unsourced
+  company or performance claim is cited or softened, never left as fact.
 
 ## Next session prompt
-> ML Atlas v2.1 follow-ups. Repo: ml-guide-main. Read STATUS.md ("Open items"). First ask me
-> which of the wave 4 defaults (STATUS "Owner decisions") I want undone and what I saw on the live
-> site; then plan the fixes plus the open items as one wave of parallel agents (one owner per
-> file, worktrees, nested agents; the content ones run every card they touch). Merge, run the
-> full CLAUDE.md verify list, commit one commit per batch, push once, update STATUS and give me
-> the next prompt.
+> ML Atlas v2.2. Repo: ml-guide-main. Read STATUS.md ("Open items"). First ask me what I saw on
+> the live site after v2.1 and which open items I want done; then plan them as one wave of
+> parallel agents (one owner per file, worktrees, nested agents; the content ones run every card
+> they touch and cite or soften unsourced claims). Merge, run the full CLAUDE.md verify list,
+> commit one commit per batch, push once, update STATUS and give me the next prompt.
 
 ## Local, not pushed
-- nothing (wave 4 pushed)
+- nothing (v2.1 pushed)
 
-## Open items (from wave 4; none blocks anything)
-- **Content judgement calls the content agent left alone:** 39 "65B+ models on a single 48GB
-  GPU", the bullet implying Anthropic and OpenAI both use RLHF/DPO, "the go-to enterprise
-  fine-tuning product", the unsourced "often 90%+" distillation figure; 47 calls `shift(7)`
-  seasonal naive on a series whose season is yearly; 41's `corrupt()` would mask special tokens
-  and is not fully seeded (never called); 51's collider example (r = −0.001 / −0.688) has no card
-  behind it.
-- **37 "From RNN to transformer" table** still scrolls at 390 after the cut to four columns:
-  468 px is the CSS floor `.tbl-wrap > .tbl { min-width: calc(var(--cols)*15ch) }` (style.css
-  block 9), not the content. The sticky first column keeps the row label in view.
-- **Pages on no reading path:** timeseries, gnns, bipartite, the three Reference pages.
-- **Naming:** the tab says "Paths", the tile and heading "Reading paths" (critique H13, left).
-- **Not captured by the critics:** real devices / iOS Safari, screen readers, widths between 390
-  and 1440 for topic pages, the rail at heights under 900.
-- 50's Related: linalg was dropped before coding by the trim rule, though coding's reason is the
-  weaker one; swap if the SVD link matters more.
-- 58-python-sql-dsa timings (~60 / 1,240 / 6,700 ms) were measured under load; re-time idle.
-- `/tmp/domtest/flowshot.mjs` (map pages: node overlaps, edges through nodes, KaTeX overflow)
-  was not adopted into tools/; interact.mjs and deepcheck.mjs were (both in CI).
+## Open items (from v2.1; none blocks anything)
+- **Unsourced claims not yet swept:** 51's Airbnb, Meta and Walmart/Target bullets. Pages not
+  touched in v2.1 were never checked against the cite-or-soften policy (a whole-site sweep is a
+  wave of its own: one content agent per group).
+- **Accessibility leftovers (warn-only in a11y.mjs):** 48 empty corner `<th>` cells (metrics,
+  reg, knn, naivebayes, bipartite…) could be `<td>`. The code editor's name/hint is set by a
+  MutationObserver in app.js; the cleaner fix is `EditorView.contentAttributes` in
+  `assets/codemirror-init.js`.
+- **37 table** fits at 390 but still scrolls 14 px at 360 (longest words + the 9ch cell floor).
+- **Home top bar** says "Paths" on the Paths tab (it copies the tab name, like "Home › Map");
+  everywhere else says "Reading paths". One line in `homeBarTitle` if you want it changed.
+- **interact.mjs @390 flaked once** (2026-12-16): `page.click('#tab-progress')` at line ~191, right
+  after `nav('home')`, threw; the re-run passed 36/36. Wait for the tab to be clickable there if it recurs.
+- **CI is slower:** layout_check ~5 min + collapsed ~3 min, a11y ~3 min, flowshot 15 s.
+- **Still only proxies:** WebKit (Playwright, iPhone 13 profile, local only: scripts in
+  `/tmp/domtest-l2/pw/`) for iOS Safari, axe for screen readers. Real devices are the owner's.
 
 ## Notes (how this repo is worked)
 - **Merge recipe:** in each agent worktree `git add -A && git diff --cached --binary <base> >
@@ -73,6 +59,14 @@ are the record.
   with `pip install numpy scipy scikit-learn xgboost pandas pydantic mlflow-skinny` + CPU torch).
   statsmodels, hnswlib, faiss-cpu, rank_bm25, transformers, imblearn, econml, dowhy, sklift were
   side-installed with `pip --target`. Extract a card with `html.unescape` on its `<pre><code>`.
+- v2.1: that venv (still there 2026-12-16) now also has statsmodels, dowhy, econml,
+  transformers, torchvision; scikit-uplift was put in
+  `/private/tmp/claude-501/s/123962952271/scratchpad/pylib` (`--target`). `/tmp/domtest` now has
+  axe-core (a11y.mjs).
+- smoke.mjs runs app.js under jsdom: a bare `getComputedStyle` throws there and enhance()
+  swallows it, so frame checks fail silently. New app.js code calls `window.getComputedStyle`.
+- An agent blocked by the permission check from a file it doesn't own reports a patch; the lead
+  applies it only with the owner's OK (v2.1: the A9 rail fix).
 - New topics: add the entry to topics.js at its place, then `python3 tools/renumber.py --apply`.
   Figure modules (`f_<id>_<n>.py`) and assets.py work by id. content-audit.md uses the **old**
   numbers (PLAN-v2 → *Old → new numbers*).
@@ -80,6 +74,27 @@ are the record.
   default `hist`; the prose gives the `exact` caveat.
 
 ## Log
+- 2026-12-16 — **v2.1 (one wave).** Owner kept all wave 4 defaults and the A–K resolutions.
+  **P** (59630e4): Production ML gains timeseries, Deep learning to LLMs ends with gnns +
+  bipartite; 37's table gets `tbl-fit` (468 → 358 px at 390); naming already consistent.
+  **C1** (f537e07): 39 QLoRA claim cited, lab alignment methods as published, DistilBERT from
+  Sanh et al., teacher-size mistake per Mirzadeh et al.; 41 `corrupt()` skips special tokens,
+  seeded, called (80/10/10 printed), company bullets sourced or generic. **C2** (21a22dc): 47
+  series weekly-seasonal so `shift(7)` is seasonal naive, MASE per Hyndman & Koehler (0.972),
+  M-competition/N-BEATS/IFRS 9 vs Basel fixed; 50 Related linalg, cold start matches the
+  bias-free objective; 51 collider is a live runner (−0.003 / −0.703, runners 22). **L2**
+  (6d80349): `tools/a11y.mjs` (axe, 64 pages + home tabs + 4 states, 1440/390, both themes)
+  and fixes (contrast tokens, labels, figure names, scrollers as tab stops, editor hint);
+  WebKit clean. **L1** (dfc3644): layout_check widths 390–2560 incl. 768/820/1024, A6 top bar,
+  rail pass A7–A9 at heights 700/800/900; `tools/flowshot.mjs` F1–F7 adopted; top bar
+  icon-only at 769–1023 open, rail never under the top bar, rfflow note as callout, formulas
+  shrink to fit, text links underlined, tables `border-collapse: separate`. The A9 fix (rail
+  scrolls to keep the active entry in view) is in app.js, which L1 did not own: applied by the
+  lead with the owner's OK. **Lead** (32c1f67): CI steps for a11y + flowshot, collapsed layout
+  at 820/1024/1200/1280, figkit emits `role="group"` for figures with controls, reading times
+  910 → 916 min, 58 re-timed idle (0.07 / 57 / 1,230 ms: ~800× and ~16,000×; list 6,719 ms vs
+  set 0.07 ms). Verify: all green incl. layout_check 352 + 24 rail / 176 + 24 rail, a11y 0
+  serious/critical, flowshot 24, smoke 57, interact 37/36, runners 22, kxstrict 192, kxinline 371.
 - 2026-12-15 — **Wave 4 (chunk 13), v2 finished.** Groundwork 9b29047: `assets/js/paths.js`
   (active-path contract, `ml-guide-path`) and the sidebar % regression (H3, lost in 23f1c29).
   Content agent (e2d5b3f): the wave 3 notes fixed (19, 23, 39, 43, 44, 50 Hall example, 51 uplift
