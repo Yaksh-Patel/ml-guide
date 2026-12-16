@@ -94,7 +94,28 @@ print(f"p-value: {result.pvalues['post:treated']:.4f}")</pre>
 <div class="card cr"><div class="card-title">Colliders — the bias you create by controlling for something</div>
 <div class="card-body">"Control for more covariates" is the most common piece of bad causal advice. Confounders must be controlled; <strong>colliders must not be</strong>, and conditioning on one manufactures an association where none exists.</div>
 <div class="card-body" style="margin-top:8px">A collider is a variable caused by both of the things you are relating. Condition on it — by controlling for it, stratifying on it, or simply by collecting a sample selected on it — and you open a path between two independent causes.</div>
-<div class="box warn" style="margin-top:10px"><div class="bl">worked — a correlation conjured from nothing</div><p>Draw 200,000 people with independent <strong>talent</strong> and <strong>luck</strong>, then admit anyone whose sum exceeds a bar. In the full population the two are uncorrelated: <strong>r = −0.001</strong>. Among the admitted, <strong>r = −0.688</strong>. Nobody manipulated anything and no confounder exists — the negative relationship is entirely an artefact of looking only at people who got in, because among them a shortfall in one must be made up by the other. This is why "among our customers, feature use is negatively related to satisfaction" is usually a statement about who becomes a customer.</p></div>
+<div class="box warn" style="margin-top:10px"><div class="bl">worked — a correlation conjured from nothing</div><p>Draw 200,000 people with independent <strong>talent</strong> and <strong>luck</strong>, then admit the top 10% by their sum (run it below). In the full population the two are uncorrelated: <strong>r = −0.003</strong>. Among the admitted, <strong>r = −0.703</strong>. Nobody manipulated anything and no confounder exists — the negative relationship is entirely an artefact of looking only at people who got in, because among them a shortfall in one must be made up by the other. This is why "among our customers, feature use is negatively related to satisfaction" is usually a statement about who becomes a customer.</p></div>
+<div class="code-runner" id="runner-causal" data-packages="numpy">
+    <div class="code-runner-header">
+      <span>Python · numpy</span>
+      <div class="runner-btns">
+        <button class="reset-btn" onclick="resetCode('runner-causal')">↺ Reset</button>
+        <button class="run-btn" onclick="runCode('runner-causal')">▶ Run</button>
+      </div>
+    </div>
+    <textarea class="code-input">import numpy as np
+
+rng = np.random.default_rng(0)
+talent = rng.normal(size=200_000)              # independent by construction
+luck   = rng.normal(size=200_000)
+score  = talent + luck                         # the collider: caused by both
+admitted = score &gt; np.quantile(score, 0.9)     # select on it: admit the top 10%
+
+r = lambda a, b: np.corrcoef(a, b)[0, 1]
+print(f&quot;everyone      r = {r(talent, luck):+.3f}&quot;)                       # -0.003
+print(f&quot;admitted only r = {r(talent[admitted], luck[admitted]):+.3f}&quot;)   # -0.703</textarea>
+    <pre class="code-output">Click ▶ Run to execute…</pre>
+  </div>
 <div class="card-body" style="margin-top:10px">Two consequences that matter in practice. <strong>Selection is conditioning.</strong> Restricting to converted users, surviving accounts, or people who answered the survey is controlling for a collider whether or not a regression is involved — so the bias arrives through the sampling frame, silently, with no variable in the model to point at. And <strong>the direction is not predictable</strong>: collider bias can invent, reverse, or mask an effect, which is why "we added controls and the estimate got smaller, so the effect is real" is not valid reasoning. Draw the DAG first, decide what to condition on from the backdoor criterion, and treat any variable that could plausibly be caused by both treatment and outcome as radioactive — including anything measured after treatment.</div>
 </div>
 
@@ -120,8 +141,8 @@ print(f"p-value: {result.pvalues['post:treated']:.4f}")</pre>
 <ul class="bul" style="margin-top:6px">
   <li><strong>Two-model (T-learner):</strong> train separate models for treatment and control; uplift = model_T(x) - model_C(x). Simple but high variance</li>
   <li><strong>S-learner:</strong> single model with treatment indicator as feature; uplift = model(x, T=1) - model(x, T=0)</li>
-  <li><strong>X-learner:</strong> cross-fitting that handles unequal treatment/control sizes; lower variance than T-learner</li>
-  <li><strong>Causal forests (Wager &amp; Athey):</strong> random forest variant that directly targets HTE estimation; gold standard in industry</li>
+  <li><strong>X-learner:</strong> imputes each arm&rsquo;s effects with the other arm&rsquo;s model, then blends them by propensity; handles unequal treatment/control sizes, lower variance than T-learner</li>
+  <li><strong>Causal forests (Wager &amp; Athey):</strong> random forest variant that directly targets HTE estimation, with honest splitting that gives valid confidence intervals; widely used</li>
   <li><strong>Meta-learners (econML):</strong> plug-in estimation; works with any base learner</li>
 </ul>
 <div class="card-body" style="margin-top:8px">The reason T-learner is noisy is worth knowing: you are <strong>differencing two independently-fitted models</strong>, so the errors add while the signal — an uplift of a few percentage points — is far smaller than either model's own error. S-learner has the opposite failure: with a strong feature set, a single model can shrink the treatment indicator toward irrelevance and report almost no uplift anywhere. X-learner and causal forests exist because they target the <em>difference</em> directly instead of subtracting two things fitted for another purpose.</div>
@@ -238,7 +259,7 @@ print(refute)</pre>
 <tr><td>Random common cause</td><td>Add random confounder — estimate should barely change</td></tr>
 <tr><td>Placebo treatment</td><td>Replace treatment with random variable — effect should be ~0</td></tr>
 <tr><td>Data subset</td><td>Estimate on random subsample — effect should be stable</td></tr>
-<tr><td>Sensitivity (Rosenbaum bounds)</td><td>How strong would unmeasured confounder need to be to explain away the effect?</td></tr>
+<tr><td>Unobserved common cause (sensitivity)</td><td>How strong would unmeasured confounder need to be to explain away the effect?</td></tr>
 </table>
 <div class="card-body" style="margin-top:8px">These are <strong>falsification tests, not validation</strong>. Passing them does not make an estimate causal — it fails to disprove it. The genuinely informative one is the last: reporting "an unmeasured confounder would need to be more strongly associated with both treatment and outcome than any variable we measured" is a claim a reviewer can argue with, which is exactly what makes it worth stating.</div>
 </div>
@@ -257,7 +278,7 @@ print(refute)</pre>
 <!-- Used at top companies -->
 <div class="card" style="border-left:3px solid var(--amber)"><div class="card-title">How it's used at top companies</div>
 <ul class="bul">
-  <li><strong>Netflix:</strong> causal forests for personalised recommendation treatment effects</li>
+  <li><strong>Netflix:</strong> quasi-experiments and machine-learning causal estimators alongside its A/B tests, for questions a test cannot answer cleanly</li>
   <li><strong>Airbnb:</strong> DiD for evaluating policy changes (e.g. host cancellation policy) where randomisation is infeasible</li>
   <li><strong>Meta:</strong> uplift modelling for ad targeting — targeting persuadable users rather than "sure things" to reduce wasteful ad spend</li>
   <li><strong>Retail (Walmart, Target):</strong> synthetic control for evaluating store-level interventions (remodels, new product placement) where no randomisation is possible</li>
@@ -306,7 +327,7 @@ print(refute)</pre>
 </svg></div>
 
 <div class="card cc"><div class="card-title">In code</div>
-<div class="card-body">Correlation, the confounded estimate, and the adjusted estimate on data where the true effect is known. Simpson&rsquo;s paradox in eight lines.</div>
+<div class="card-body">The naive (confounded) comparison and the adjusted estimate, on data where the true effect is known to be +2.0: the sign flips back once severity is in the model.</div>
 <pre class="language-python"><code class="language-python">import numpy as np, pandas as pd
 import statsmodels.formula.api as smf
 
@@ -333,7 +354,7 @@ print(&quot;adjusted (regression)&quot;, round(smf.ols(&#x27;y ~ t + sev&#x27;, 
 <div class="qa-body">Confounding by severity: sicker patients are more likely to be treated, and severity also worsens the outcome, so the naive comparison mostly measures who got treated. Adjusting for severity recovers about +2.0, the true effect. Confounding does not just weaken an effect; here it reverses its sign.</div></details></li>
 <li><div class="qa-q">An analyst finds that among your customers, heavy feature use goes with lower satisfaction, and proposes adding more controls to firm it up. What would you check first?</div>
 <details class="qa-a"><summary>Show answer</summary>
-<div class="qa-body">Whether being a customer is a collider. If both feature use and satisfaction affect who becomes or stays a customer, looking only at customers conditions on it and can manufacture the correlation: in the admissions example, independent talent and luck go from r = −0.001 to r = −0.688 among those admitted. More controls can make this worse; draw the DAG and choose controls by the backdoor criterion, never post-treatment variables.</div></details></li>
+<div class="qa-body">Whether being a customer is a collider. If both feature use and satisfaction affect who becomes or stays a customer, looking only at customers conditions on it and can manufacture the correlation: in the admissions example, independent talent and luck go from r = −0.003 to r = −0.703 among those admitted. More controls can make this worse; draw the DAG and choose controls by the backdoor criterion, never post-treatment variables.</div></details></li>
 <li><div class="qa-q">With a budget to contact 30% of 100,000 customers, why does targeting the top 30% by propensity lose money while the top 30% by uplift makes it, and how can contacting 30% give more incremental conversions than contacting everyone?</div>
 <details class="qa-a"><summary>Show answer</summary>
 <div class="qa-body">Propensity ranks who will convert, so it fills the slots with sure things who would have converted anyway: in the worked example that is −£110,000, against +£60,000 by uplift. Treating everyone also reaches the do-not-disturb segment, whose conversion drops when contacted, destroying about 1,250 conversions; that is why the right third (5,250 incremental) beats everyone (4,000). The treatment effect changes sign across people, and an average hides it.</div></details></li>

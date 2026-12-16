@@ -5,22 +5,22 @@
 <div class="tldr"><div class="tldr-h">In 30 seconds</div>
 <ul>
 <li>Forecasting on rows ordered in time, where the real work is keeping every split, feature and scaler blind to the future.</li>
-<li>Score against seasonal naive: MASE = MAE(model) / MAE(naive), and anything above 1 is worse than doing nothing.</li>
+<li>Score against seasonal naive: MASE divides your test MAE by seasonal naive&rsquo;s in-sample MAE on the training data, so above 1 is worse than that naive yardstick.</li>
 <li>Validate by forward-chaining; gradient boosting on lag, rolling and calendar features is the strong default after the naive baseline.</li>
 <li>The trap is leakage: shuffled splits, unshifted rolling windows, lags shorter than the horizon, and revised data. Ask what each value was as at prediction time.</li>
 </ul></div>
 
 <div class="card cb"><div class="card-title">The baseline you have to beat, and the metric that tells you</div>
 <div class="card-body">Forecasting has an unusually strong trivial baseline, and skipping it is how teams ship models that are worse than nothing. <strong>Seasonal naive</strong> predicts that this period equals the same period one season ago — this Tuesday looks like last Tuesday, this December like last December. It has no parameters and it is genuinely hard to beat.</div>
-<div class="card-body" style="margin-top:8px">So the honest scoreboard is a <em>ratio</em> against it. MASE — mean absolute scaled error — divides your error by the naive forecast's error on the same data:</div>
-<div class="formula math-formula">$$\text{MASE} = \frac{\text{MAE}(\text{model})}{\text{MAE}(\text{seasonal naive})}$$</div>
+<div class="card-body" style="margin-top:8px">So the honest scoreboard is a <em>ratio</em> against it. MASE — mean absolute scaled error, as Hyndman and Koehler (2006) define it — divides your MAE over the $h$ test periods by the <em>in-sample</em> MAE of seasonal naive on the training data ($t = 1 \ldots T$, season length $m$, so $m = 7$ for daily data with a weekly cycle):</div>
+<div class="formula math-formula">$$\text{MASE} = \frac{\dfrac{1}{h}\displaystyle\sum_{t=T+1}^{T+h} |y_t - \hat{y}_t|}{\dfrac{1}{T-m}\displaystyle\sum_{t=m+1}^{T} |y_t - y_{t-m}|}$$</div>
 <table class="tbl" style="margin-top:10px">
 <tr><th>MASE</th><th>Meaning</th></tr>
-<tr><td>0.8</td><td>20% better than naive — a real result</td></tr>
-<tr><td>1.0</td><td>you have reproduced the baseline with more machinery</td></tr>
-<tr><td>1.2</td><td><strong>worse than doing nothing</strong>, and you cannot tell from MAE alone</td></tr>
+<tr><td>0.8</td><td>errors 20% smaller than seasonal naive&rsquo;s in-sample errors — a real result</td></tr>
+<tr><td>1.0</td><td>no better than the naive yardstick: the baseline reproduced with more machinery</td></tr>
+<tr><td>1.2</td><td><strong>worse than the naive yardstick</strong>, and you cannot tell from MAE alone</td></tr>
 </table>
-<div class="card-body" style="margin-top:10px"><strong>Report MASE, or report MAE alongside the naive MAE.</strong> A bare MAE of 8 is uninterpretable — it is excellent if naive scores 20 and embarrassing if naive scores 6. This is the single cheapest safeguard in forecasting and it is routinely skipped, which is why the M-competitions kept finding that simple methods beat elaborate ones.</div>
+<div class="card-body" style="margin-top:10px"><strong>Report MASE, or report MAE alongside seasonal naive&rsquo;s MAE on the same test period.</strong> A bare MAE of 8 is uninterpretable — it is excellent if naive scores 20 and embarrassing if naive scores 6. The two differ slightly: the MASE yardstick is fixed in-sample before the test starts, so it compares across series and horizons, while the same-period naive MAE says directly whether you beat the baseline at your horizon. This is the single cheapest safeguard in forecasting and it is routinely skipped. The M-competitions show why it matters: in M1–M3, simple methods and combinations of them matched or beat elaborate ones, and the complex winners that came later (an exponential-smoothing / RNN hybrid in M4, LightGBM-based models in M5) were still scored by errors relative to naive forecasts.</div>
 <div class="box warn"><div class="bl">MAPE is the most-used and most-broken forecast metric</div>
 <p>It has two failures that change decisions. <strong>It explodes near zero:</strong> actual 1, forecast 2 scores 100%, while actual 100, forecast 101 scores 1% — the same absolute error, a hundredfold difference in penalty. So any series with small or zero values is dominated by its quietest periods, and MAPE is undefined outright at zero.</p>
 <p style="margin-top:8px"><strong>And it is asymmetric in a specific direction.</strong> Under-forecasting is bounded: forecast 0 against an actual of 100 scores 100% and you cannot do worse. Over-forecasting is unbounded: forecast 300 against 100 scores 200%. <strong>So minimising MAPE systematically biases you toward under-forecasting</strong> — which for inventory means stockouts, for staffing means understaffing, and for capacity means outages. If you optimise MAPE you have chosen that bias without deciding to. Use MAE, MASE, or a quantile loss where the asymmetry is set deliberately.</p></div></div>
@@ -122,7 +122,7 @@
 <tr><td>XGBoost on lag features</td><td>Engineer lags, rolling stats, date features → tabular ML</td><td>Tabular TS with many series; strong baseline</td></tr>
 <tr><td>LSTM / GRU</td><td>Sequence model with memory; handles non-linear patterns</td><td>Complex multivariate; single or few series</td></tr>
 <tr><td>Temporal Fusion Transformer</td><td>Attention + gate mechanisms for TS; interprets variable importance</td><td>Multi-horizon, multi-variate forecasting</td></tr>
-<tr><td>N-BEATS / N-HiTS</td><td>Deep residual networks specifically designed for TS</td><td>Univariate, M4/M5 competition-level</td></tr>
+<tr><td>N-BEATS / N-HiTS</td><td>Deep residual networks specifically designed for TS</td><td>Univariate; N-BEATS was benchmarked on M3, M4 and tourism</td></tr>
 <tr><td>TimesFM / MOIRAI</td><td>Foundation models for zero-shot time series forecasting</td><td>No training data available; cold start</td></tr></table></div>
 
 <div class="card cp"><div class="card-title">Features, and the horizon you forgot to check</div>
@@ -153,10 +153,11 @@
 
 <div class="card" style="border-left:3px solid var(--amber,#f5a623)"><div class="card-title">How It's Used at Top Companies</div>
 <ul class="bul">
-  <li><strong>Uber (demand forecasting):</strong> TFT (Temporal Fusion Transformer) for city-level ride demand — combines LSTM-based temporal processing with attention over static metadata (city type, day-of-week) and multi-horizon outputs; deployed globally for dynamic pricing and driver positioning</li>
+  <li><strong>Uber (demand forecasting):</strong> published LSTM-based models for forecasting trips around extreme events such as holidays, when demand departs sharply from its usual pattern (Laptev et al., 2017)</li>
   <li><strong>Amazon (inventory management):</strong> DeepAR (autoregressive RNN) trained jointly over thousands of related time series; learns cross-series patterns (correlated demand across product categories) that univariate ARIMA cannot capture</li>
   <li><strong>Meta (Prophet):</strong> open-sourced their internal Prophet model — additive decomposition (trend + seasonality + holidays) with automatic changepoint detection; non-technical teams can use it without time series expertise; widely used for business KPI forecasting</li>
-  <li><strong>Credit risk / banking:</strong> ARIMA + macro overlays for IFRS 9 lifetime PD forecasting; regulatory requirement that models be interpretable and auditable prevents use of black-box ML for regulatory capital calculations</li>
+  <li><strong>Banks, IFRS 9 provisions:</strong> expected credit loss must use forward-looking information, so lifetime PDs are projected under several macroeconomic scenarios, typically with time-series models of the macro variables (GDP, unemployment) and satellite models linking them to default rates</li>
+  <li><strong>Banks, Basel regulatory capital:</strong> a separate regime; internal-ratings PD models need supervisory approval and ongoing validation, which in practice keeps them interpretable (scorecards, logistic regression) rather than black-box ML</li>
 </ul></div>
 
 <div class="box ideal"><div class="bl">In an interview</div>
@@ -173,12 +174,13 @@ from sklearn.model_selection import TimeSeriesSplit
 rng = np.random.default_rng(0)
 n = 730
 t = pd.date_range(&#x27;2024-01-01&#x27;, periods=n, freq=&#x27;D&#x27;)
+weekly = np.array([0, 1, 1, 2, 4, 9, 6])[t.dayofweek]     # Mon..Sun: weekend peak
 y = pd.Series(50 + 0.05*np.arange(n) + 8*np.sin(2*np.pi*np.arange(n)/365)
-              + rng.normal(0, 2, n), index=t)
+              + weekly + rng.normal(0, 2, n), index=t)
 
 # 1. STATIONARITY -- ARIMA and friends assume it. Test, then difference.
-print(&quot;level  ADF p =&quot;, round(adfuller(y)[1], 4))          # 0.894: cannot reject a unit root (not proof of one)
-print(&quot;diff   ADF p =&quot;, round(adfuller(y.diff().dropna())[1], 6))  # 1.9e-05: stationary
+print(&quot;level  ADF p =&quot;, round(adfuller(y)[1], 4))          # 0.9201: cannot reject a unit root (not proof of one)
+print(&quot;diff   ADF p =&quot;, round(adfuller(y.diff().dropna())[1], 6))  # 1e-06: stationary
 
 # 2. FEATURES must only look backwards. shift() before rolling, every time.
 df = pd.DataFrame({&#x27;y&#x27;: y})
@@ -193,15 +195,24 @@ for i, (tr, va) in enumerate(TimeSeriesSplit(4).split(df)):
     print(f&quot;  fold {i}: train {len(tr):4d} -&gt; validate {len(va)}  &quot;
           f&quot;({df.index[tr[-1]].date()} | {df.index[va[0]].date()})&quot;)
 
-# 4. BASELINE: seasonal naive. Publishing a model that loses to this is common.
-print(f&quot;seasonal naive MAE = {(df.y - df.y.shift(7)).abs().mean():.3f}&quot;
-      &quot;  -- beat this before claiming anything&quot;)   # 2.319</code></pre></div>
+# 4. BASELINE: seasonal naive, lag = the season. Daily data, weekly season: 7.
+#    MASE (Hyndman) scales by its in-sample MAE on the TRAINING window only.
+train = df.y.iloc[:tr[-1] + 1]                    # the last fold&#x27;s training window
+naive = (train - train.shift(1)).abs().mean()     # yesterday:          3.521
+scale = (train - train.shift(7)).abs().mean()     # same weekday, t-7:  2.332
+# (shift(365) matches the yearly cycle too, but carries a year of trend: 0.05*365 ~ 18)
+print(f&quot;in-sample MAE: naive {naive:.3f}, seasonal naive {scale:.3f}&quot;)
+
+# MASE = a model&#x27;s MAE on the validation slice / scale. Score seasonal naive
+# itself (y[t-7], known up to 7 days ahead): it lands near 1, as it should.
+pred = df.y.shift(7).iloc[va]
+print(f&quot;MASE = {(df.y.iloc[va] - pred).abs().mean() / scale:.3f}&quot;)   # 0.972</code></pre></div>
 
 <div class="card check"><div class="card-title">Check yourself</div>
 <ol class="qa">
-<li><div class="qa-q">A team announces their new demand model has an MAE of 8 and calls it a success. On the same data, seasonal naive scores an MAE of 6. What do you tell them?</div>
+<li><div class="qa-q">A team announces their new demand model has a test MAE of 8 and calls it a success. Seasonal naive&rsquo;s in-sample MAE on the training data is 6. What do you tell them?</div>
 <details class="qa-a"><summary>Show answer</summary>
-<div class="qa-body">MASE is 8 / 6 ≈ 1.33, so the model is about a third worse than predicting that this period equals the same period last season. A bare MAE cannot show that: 8 would be excellent against a naive score of 20. Always report MASE, or the naive MAE beside your own.</div></details></li>
+<div class="qa-body">MASE is 8 / 6 ≈ 1.33: the model&rsquo;s test errors are about a third larger than seasonal naive&rsquo;s in-sample errors on the training data, so it has not cleared even that yardstick. A bare MAE cannot show that: 8 would be excellent against a naive score of 20. Always report MASE, or the naive MAE beside your own.</div></details></li>
 <li><div class="qa-q">An inventory team tunes its forecasts to minimise MAPE. What will it do to their stock levels, and why?</div>
 <details class="qa-a"><summary>Show answer</summary>
 <div class="qa-body">It pushes them toward stockouts. Under-forecasting is capped at 100% (forecast 0 against 100), while over-forecasting is unbounded (forecast 300 against 100 scores 200%), so the minimiser learns to forecast low. MAPE also explodes on small or zero actuals. Use MAE or MASE, or a quantile loss where the asymmetry is chosen on purpose.</div></details></li>
