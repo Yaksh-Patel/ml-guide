@@ -77,22 +77,22 @@ n = sample_size_per_group(0.10, 0.02, 0.05, 0.80)
 <div class="anim-title">Interactive — Power Explorer: move a lever, watch the curves</div>
 <div style="display:grid;grid-template-columns:repeat(2,minmax(190px,1fr));gap:8px 18px;margin:10px 0 14px">
   <div style="display:flex;align-items:center;gap:10px">
-    <label style="font-size:12px;color:var(--text2);min-width:96px">Users per group</label>
+    <label for="pw-n" style="font-size:12px;color:var(--text2);min-width:96px">Users per group</label>
     <input type="range" id="pw-n" min="1000" max="20000" step="500" value="5000" style="flex:1;min-width:80px">
     <span id="pw-n-val" style="font-size:12px;font-weight:700;color:var(--accent);min-width:46px;text-align:right">5,000</span>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
-    <label style="font-size:12px;color:var(--text2);min-width:96px">True effect</label>
+    <label for="pw-d" style="font-size:12px;color:var(--text2);min-width:96px">True effect</label>
     <input type="range" id="pw-d" min="2" max="30" step="1" value="10" style="flex:1;min-width:80px">
     <span id="pw-d-val" style="font-size:12px;font-weight:700;color:var(--accent);min-width:46px;text-align:right">+1.0 pp</span>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
-    <label style="font-size:12px;color:var(--text2);min-width:96px">α</label>
+    <label for="pw-a" style="font-size:12px;color:var(--text2);min-width:96px">α</label>
     <input type="range" id="pw-a" min="0" max="3" step="1" value="1" style="flex:1;min-width:80px">
     <span id="pw-a-val" style="font-size:12px;font-weight:700;color:var(--accent);min-width:46px;text-align:right">0.05</span>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
-    <label style="font-size:12px;color:var(--text2);min-width:96px">Metric noise</label>
+    <label for="pw-s" style="font-size:12px;color:var(--text2);min-width:96px">Metric noise</label>
     <input type="range" id="pw-s" min="50" max="250" step="5" value="100" style="flex:1;min-width:80px">
     <span id="pw-s-val" style="font-size:12px;font-weight:700;color:var(--accent);min-width:46px;text-align:right">σ × 1.0</span>
   </div>
@@ -115,9 +115,9 @@ n = sample_size_per_group(0.10, 0.02, 0.05, 0.80)
   <div><div style="font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--text3)">SE</div>
     <div id="pw-se" style="font-size:15px;font-weight:700;color:var(--text);font-family:'JetBrains Mono',monospace"></div></div>
   <div><div style="font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--text3)">Decision line</div>
-    <div id="pw-crit" style="font-size:15px;font-weight:700;color:#f5a623;font-family:'JetBrains Mono',monospace"></div></div>
+    <div id="pw-crit" style="font-size:15px;font-weight:700;color:var(--amber);font-family:'JetBrains Mono',monospace"></div></div>
   <div><div style="font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--text3)">Power</div>
-    <div id="pw-power" style="font-size:15px;font-weight:700;color:#22d3a0;font-family:'JetBrains Mono',monospace"></div></div>
+    <div id="pw-power" style="font-size:15px;font-weight:700;color:var(--green);font-family:'JetBrains Mono',monospace"></div></div>
   <div><div style="font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--text3)">n for 80%</div>
     <div id="pw-n80" style="font-size:15px;font-weight:700;color:var(--text2);font-family:'JetBrains Mono',monospace"></div></div>
 </div>

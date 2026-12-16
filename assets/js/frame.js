@@ -63,10 +63,15 @@ import { BY_ID } from './topics.js';
 
 const TICK = '<svg class="ico rf-tick" aria-hidden="true"><use href="#i-check"/></svg>';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const label = (t, read) => `${t.num} ${t.title}${t.group === 'maps' ? ' (Algorithm Map)' : ''}${read ? ', read' : ''}`;
+/* Names start with the visible text, word for word (WCAG 2.5.3 label in name; the
+   spans are joined by a space, which flex layout does not draw): a Related link to
+   a map shows a "map" pill, so its name says "map"; a chip names the short title it shows. */
+const label = (t, read, chip = false) => `${t.num} ${chip ? t.short || t.title : t.title}` +
+  `${t.group === 'maps' ? (chip ? ' (Algorithm Map)' : ' map') : ''}${read ? ', read' : ''}`;
 const hrefId = a => (a.getAttribute('href') || '').replace(/^#/, '');
 const MAP_T = 'See it as a map';
-const chipLabel = (a, t, read) => a.classList.contains('rf-map') ? `${MAP_T}: ${label(t, read)}` : label(t, read);
+const chipLabel = (a, t, read) => a.classList.contains('rf-map') ? `${MAP_T}: ${label(t, read)}`
+  : a.classList.contains('rf-chip') ? label(t, read, true) : label(t, read);
 
 /* topic: the BY_ID entry. isRead: id -> bool (app.js owns progress). */
 export function initFrame(section, topic, { isRead } = {}) {
@@ -111,8 +116,8 @@ function readFirst(section, topic) {
   nav.className = 'read-first';
   nav.setAttribute('aria-label', pre.length ? 'Read first' : 'Algorithm Map');
   nav.innerHTML = (pre.length ? '<span class="rf-label" aria-hidden="true">Read first</span>' : '') + pre.map(t =>
-    `<a class="rf-chip" data-filled="1" data-group="${t.group}" href="#${t.id}" aria-label="${esc(label(t, false))}">` +
-    `<span class="rf-num">${t.num}</span><span class="rf-t">${esc(t.short || t.title)}</span>${TICK}</a>`).join('') +
+    `<a class="rf-chip" data-filled="1" data-group="${t.group}" href="#${t.id}" aria-label="${esc(label(t, false, true))}">` +
+    `<span class="rf-num">${t.num}</span> <span class="rf-t">${esc(t.short || t.title)}</span>${TICK}</a>`).join('') +
     (map ? `<a class="rf-chip rf-map" data-filled="1" data-group="maps" href="#${map.id}" aria-label="${esc(`${MAP_T}: ${label(map, false)}`)}">` +
       `<svg class="ico" aria-hidden="true"><use href="#i-g-maps"/></svg><span class="rf-t">${MAP_T}</span>${TICK}</a>` : '');
   anchor.after(nav);
@@ -140,8 +145,8 @@ function related(section, topic) {
     if (a.textContent.trim()) return;   // authored text wins
     a.dataset.filled = '1';
     a.setAttribute('aria-label', label(t, false));
-    a.innerHTML = `<span class="rel-num">${t.num}</span><span class="rel-t">${esc(t.title)}</span>` +
-      (t.group === 'maps' ? '<span class="rel-kind">map</span>' : '') +
+    a.innerHTML = `<span class="rel-num">${t.num}</span> <span class="rel-t">${esc(t.title)}</span>` +
+      (t.group === 'maps' ? ' <span class="rel-kind">map</span>' : '') +
       TICK.replace('rf-tick', 'rel-tick');
   });
 }

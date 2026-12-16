@@ -332,6 +332,12 @@ function heroNetwork() {
 
 const CHECK = '<svg aria-hidden="true"><use href="#i-check"/></svg>';
 const fmtMins = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+/* "20 topics + 5 maps": a path's size, maps counted apart (Algorithm Map pages are
+   not topics). One wording for the path card and the Reading paths tile. */
+const pathSize = ts => {
+  const nMaps = ts.filter(t => t.group === 'maps').length;
+  return `${ts.length - nMaps} topics${nMaps ? ` + ${nMaps} map${nMaps > 1 ? 's' : ''}` : ''}`;
+};
 const pathTopics = pa => pa.topics.map(id => BY_ID[id]).filter(Boolean);
 /* n read, of, and the first unread topic (null when the path is done). */
 function pathStats(pa, p) {
@@ -401,8 +407,7 @@ function buildHome() {
   if (paths) paths.innerHTML = PATHS.map((pa, k) => {
     const ts = pathTopics(pa);
     const mins = ts.reduce((s, t) => s + (t.time || 0), 0);
-    const nMaps = ts.filter(t => t.group === 'maps').length;
-    const size = `${ts.length - nMaps} topics${nMaps ? ` + ${nMaps} map${nMaps > 1 ? 's' : ''}` : ''} · ${fmtMins(mins)}`;
+    const size = `${pathSize(ts)} · ${fmtMins(mins)}`;
     return `
     <article class="hpath${ts.length <= PATH_WINDOW ? ' hpath-short' : ''}" id="path-${pa.id}" data-path="${pa.id}" style="--i:${k}" aria-labelledby="path-${pa.id}-h">
       <div class="hpath-head">
@@ -870,9 +875,10 @@ function paintHome(p, done) {
       tile.classList.toggle('tpath-active', pa.id === active);
       if (pa.id === active) tile.setAttribute('aria-current', 'true'); else tile.removeAttribute('aria-current');
       // fresh: what the path is (size and time), not "0 / 20"
-      const mins = pathTopics(pa).reduce((m, t) => m + (t.time || 0), 0);
+      const ts = pathTopics(pa);
+      const mins = ts.reduce((m, t) => m + (t.time || 0), 0);
       $('.tpath-n', tile).innerHTML = done === 0
-        ? `${s.of} topics · ${mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')}`}`
+        ? `${pathSize(ts)} · ${mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')}`}`
         : `${pa.id === active ? '<span class="tpath-tag">Following</span>' : ''}${s.n} / ${s.of}<span class="sr-only"> read</span>`;
       $('.tpath-fill', tile).style.width = pct + '%';
     }
@@ -1669,6 +1675,7 @@ const NUM_ONE = String.raw`[~≈<>≤≥±+\-−$€£]*\d[\d.,]*(?:e[+\-−]?\d
 const NUM_CELL = new RegExp(String.raw`^\(?` + NUM_ONE + String.raw`(?:[\/()–\-−±,·]+` + NUM_ONE + String.raw`)*\)?$`);
 const EMPTY_CELL = /^(?:|[-−–—]|n\/a)$/i;
 function wrapTables(section) {
+  const names = new Set($$('.tbl-wrap[aria-label]', section).map(w => w.getAttribute('aria-label')));
   $$('table.tbl', section).forEach((tbl, n) => {
     if (tbl.parentElement?.classList.contains('tbl-wrap')) return;
     // Four tables already sit in a bare <div style="overflow-x:auto">: that
@@ -1680,9 +1687,11 @@ function wrapTables(section) {
     wrap.tabIndex = 0;
     wrap.setAttribute('role', 'region');
     const head = [...(tbl.rows[0]?.cells || [])].map(c => c.textContent.trim()).filter(Boolean);
-    wrap.setAttribute('aria-label', head.length
-      ? 'Table: ' + head.slice(0, 3).join(', ') + (head.length > 3 ? '…' : '')
-      : 'Table ' + (n + 1));
+    let name = head.length ? 'Table: ' + head.slice(0, 3).join(', ') + (head.length > 3 ? '…' : '') : 'Table ' + (n + 1);
+    // two tables with the same headers: regions need distinct names (axe landmark-unique)
+    if (names.has(name)) name += ` (${n + 1})`;
+    names.add(name);
+    wrap.setAttribute('aria-label', name);
     if (!legacy) { tbl.before(wrap); wrap.appendChild(tbl); }
 
     const rows = [...tbl.rows];
@@ -1746,6 +1755,20 @@ function playFigure(svg) {
   if (!svg.dataset.started) { svg.dataset.started = '1'; svg.setCurrentTime(0); }
   if (!svg.dataset.userPaused) svg.unpauseAnimations();
 }
+/* 5. Names (v2.1, tools/a11y.mjs): a drawing with role="img" (tools/figkit.py writes it)
+      is named by its figure's title (.anim-title) via aria-labelledby, so a screen
+      reader says what the image shows. A drawing with its own focusable controls
+      (clickable tokens in a role="button") is a group, not an image: an image's
+      content is presentational, which would hide those controls. */
+const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
+function nameFigure(svg, wrap, id) {
+  if (svg.getAttribute('role') !== 'img') return;
+  if (svg.querySelector(FOCUSABLE)) svg.setAttribute('role', 'group');
+  if (svg.hasAttribute('aria-label') || svg.hasAttribute('aria-labelledby') || $(':scope > title', svg)) return;
+  const title = wrap && $(':scope > .anim-title', wrap);
+  if (title) { title.id ||= id; svg.setAttribute('aria-labelledby', title.id); }
+  else svg.setAttribute('aria-label', 'Figure');
+}
 function normaliseFigures(section) {
   if (!section || section.dataset.figs) return;
   section.dataset.figs = '1';
@@ -1753,6 +1776,7 @@ function normaliseFigures(section) {
     const vb = svg.viewBox?.baseVal;
     const wrap = svg.parentElement?.classList.contains('anim-wrap') ? svg.parentElement : null;
     if (vb?.width && wrap) svg.style.maxWidth = (vb.width * FIG_SCALE) + 'px';
+    nameFigure(svg, wrap, `${section.id}-fig${n}`);
     if (svg.querySelector('animate, animateMotion, animateTransform') && svg.pauseAnimations) {
       if (!MOTION && svg.dataset.still) { svg.pauseAnimations(); svg.setCurrentTime(+svg.dataset.still); }
       else {
@@ -1946,7 +1970,42 @@ function scrollHints(root) {
     paint();
     if (!el.dataset.xs) { el.dataset.xs = '1'; el.addEventListener('scroll', paint, { passive: true }); }
   });
+  keyScrollers(root);
 }
+
+/* A block that scrolls sideways must be reachable by keyboard (WCAG 2.1.1; axe
+   scrollable-region-focusable), or its hidden end can only be seen with a mouse.
+   While it overflows and holds nothing focusable, it is a tab stop: a named group
+   ("Formula, scrolls sideways") that the arrow keys scroll. When it fits again the
+   stop goes. Tables have their own (wrapTables: always a labelled region).
+   Measured when the block gets a box (a ResizeObserver: the topic is shown, a fold
+   or an answer opens, the window resizes) and again when web fonts land (KaTeX and
+   the mono font change the width of what is inside). */
+const SCROLL_KINDS = [['.katex-display, .formula, .math-formula, .formula-block', 'Formula'], ['.fig-scroll', 'Figure'], ['pre', 'Code']];
+function keyScroll(el) {
+  const ox = window.getComputedStyle(el).overflowX;   // window.: smoke.mjs runs this module in Node
+  const over = (ox === 'auto' || ox === 'scroll') && el.scrollWidth > el.clientWidth + 1;
+  if (over && !el.hasAttribute('tabindex') && !el.querySelector(FOCUSABLE)) {
+    const add = { tabindex: '0', role: 'group', 'aria-label': `${el.dataset.kbdKind}, scrolls sideways` };
+    const mine = Object.keys(add).filter(a => !el.hasAttribute(a));
+    mine.forEach(a => el.setAttribute(a, add[a]));
+    el.dataset.kbd = mine.join(' ');   // only what this added goes again
+  } else if (!over && el.dataset.kbd) {
+    el.dataset.kbd.split(' ').forEach(a => el.removeAttribute(a));
+    delete el.dataset.kbd;
+  }
+}
+let kbdRO = null;
+function keyScrollers(root) {
+  if (!root) return;
+  kbdRO ??= 'ResizeObserver' in window ? new ResizeObserver(es => es.forEach(e => keyScroll(e.target))) : null;
+  SCROLL_KINDS.forEach(([sel, kind]) => $$(sel, root).forEach(el => {
+    if (el.closest('.tbl-wrap, .code-runner')) return;
+    if (!el.dataset.kbdKind) { el.dataset.kbdKind = kind; kbdRO?.observe(el); }
+    keyScroll(el);
+  }));
+}
+document.fonts?.addEventListener?.('loadingdone', () => keyScrollers($('.section.active')));
 let xsTimer = 0;
 window.addEventListener('resize', () => {
   clearTimeout(xsTimer);
@@ -2213,10 +2272,36 @@ function updateReadButton(id) {
 
 /* ═══════════════ CODE RUNNERS ═══════════════ */
 
+/* The editor needs a name (axe aria-input-field-name): the textarea, and CodeMirror's
+   contenteditable once it mounts. assets/codemirror-init.js mounts after its own
+   top-level await, later than its script's load event, so watch for the editors.
+   In the editor Tab indents; Esc then Tab leaves it (CodeMirror's escape hatch,
+   WCAG 2.1.2). Nothing on screen says so, so the editor's description does. */
+const EDITOR_NAME = 'Python code, editable';
+const EDITOR_HINT = 'Tab indents. To leave the editor, press Escape, then Tab.';
 function initRunners(section) {
   $$('.code-input', section).forEach(ta => {
     if (!ta.hasAttribute('data-original')) ta.setAttribute('data-original', ta.value);
+    if (!ta.hasAttribute('aria-label')) ta.setAttribute('aria-label', EDITOR_NAME);
   });
+  const name = () => {
+    $$('.code-runner .cm-content:not([aria-label])', section).forEach(c => {
+      const runner = c.closest('.code-runner');
+      const hint = document.createElement('span');
+      hint.className = 'sr-only';
+      hint.id = `${runner.id || section.id + '-runner'}-hint`;
+      hint.textContent = EDITOR_HINT;
+      runner.appendChild(hint);
+      c.setAttribute('aria-label', EDITOR_NAME);
+      c.setAttribute('aria-describedby', hint.id);
+    });
+    return $$('.code-runner', section).every(r => $('.cm-content', r));
+  };
+  if (!name()) {
+    const mo = new MutationObserver(() => { if (name()) mo.disconnect(); });
+    mo.observe(section, { childList: true, subtree: true });
+    setTimeout(() => mo.disconnect(), 60000);   // no CodeMirror (offline): the textarea stays, named
+  }
   loadCodeMirror().catch(() => {});
 }
 
