@@ -5,30 +5,32 @@ Read this first each session, update it last. v2 is finished; its plan
 are the record.
 
 ## Now
-- 2026-12-16: **v2.2 finished** (CI only, no content). Owner reported "the jobs failed on
-  github, so the site is not updated": only validate's a11y step failed for d5ede88 (one page,
-  xgbflow@390, hit the 60 s navigation timeout on the runner; every axe scan was clean). The
-  Pages deploy is a separate workflow and **succeeded**, so v2.1 was live all along.
+- 2026-12-16: **v2.3 finished** (one bug + its guard, no content; owner asked to skip the open
+  items and only fix the failing job). The v2.2 split CI worked first time (YAML anchors, v7
+  actions); only a11y failed again, xgbflow@390 timing out on **both** attempts. Not runner
+  load: flow.js was in a layout loop under reduced motion (see Log). Pages deploys had
+  succeeded throughout, so the live site was current.
 - Owner's standing rule: as many parallel agents as possible, nested agents, one push per wave.
 - Policy (v2.1): an unsourced company or performance claim is cited or softened, never left as fact.
 
 ## Next session prompt
-> ML Atlas v2.3. Repo: ml-guide-main. Read STATUS.md ("Open items"). First check the CI run for
-> the v2.2 push (five parallel jobs, first use of YAML anchors and actions v7; the public API
-> `api.github.com/repos/Yaksh-Patel/ml-guide/actions/runs` shows job and step results without
-> gh, but step logs need me signed in, so ask me to paste a failing step's tail). Then ask me
-> what I saw on the live site and which open items I want done; plan them as one wave of
-> parallel agents (one owner per file, worktrees, nested agents; the content ones run every card
-> they touch and cite or soften unsourced claims). Merge, run the full CLAUDE.md verify list,
-> commit one commit per batch, push once, update STATUS and give me the next prompt.
+> ML Atlas v2.4. Repo: ml-guide-main. Read STATUS.md ("Open items"). First check the CI run for
+> the v2.3 push (the a11y job should now pass; the browser job has a new Idle step); the public
+> API `api.github.com/repos/Yaksh-Patel/ml-guide/actions/runs` (+ `/runs/<id>/jobs`) shows job
+> and step results without gh, but step logs need me signed in, so ask me to paste a failing
+> step's tail. If a page load times out, reproduce it locally with reduced motion before calling
+> it runner load. Then ask me what I saw on the live site and which open items I want done;
+> plan them as one wave of parallel agents (one owner per file, worktrees, nested agents; the
+> content ones run every card they touch and cite or soften unsourced claims). Merge, run the
+> full CLAUDE.md verify list, commit one commit per batch, push once, update STATUS and give me
+> the next prompt.
 
 ## Local, not pushed
-- nothing (v2.2 pushed)
+- nothing (v2.3 pushed)
 
 ## Open items (none blocks anything)
-- **First run of the split CI is unverified:** it is the first push with five jobs, YAML
-  anchors (`*node`, `*nodecheck`) and checkout / setup-node / setup-python v7. If GitHub rejects
-  the anchors, write the two shared steps out in each node job (mechanical).
+- Owner set these aside in v2.3 ("the site is in good condition for reading"); offer them
+  again, don't start them unasked.
 - **Unsourced claims not yet swept** (owner skipped content in v2.2): 51's Airbnb, Meta and
   Walmart/Target bullets; pages not touched in v2.1 were never checked against cite-or-soften (a
   whole-site sweep is a wave of its own: one content agent per group).
@@ -77,6 +79,23 @@ are the record.
   default `hist`; the prose gives the `exact` caveat.
 
 ## Log
+- 2026-12-16 — **v2.3 (one bug).** Owner's pasted log for 05af7fb: every axe scan clean,
+  `ERROR xgbflow@390: scan failed twice: Navigation timeout`. Reproduced locally: with
+  `prefers-reduced-motion: reduce` xgbflow at 360–600 and nnflow at 600 / 820 never went idle
+  (100% main thread; nnflow@820 1,333 layouts in 2 s), so `networkidle2` never came. Cause
+  (CPU profile + ResizeObserver / MutationObserver traces): flow.js `fitMaths()` reset and
+  refitted every formula on every `layout()`; KaTeX's width at the natural size is not steady
+  (the gain formula read 330 then 335 px, same font size), so each pass picked a different
+  size, the node resized, the ResizeObserver ran `layout()` again. A first fix (fit by
+  `scrollWidth`, the test keyScroll uses) alone did not stop it. **Fix:** each formula is fitted
+  once per box width (+ font-load state), and the fit test is now scrollWidth (agrees with
+  keyScroll's tab stop). New `tools/idle.mjs` (six maps × 360–1440 × motion on/off, fails on
+  > 5% busy or > 2 layouts in a 2 s window) in CI's browser job: fails 5/72 on the old flow.js,
+  0/72 on the fix. xgbflow@390 reduced motion now reaches network idle in 4.7 s. README CI
+  note and a11y.mjs comment no longer blame runner load. Verify: all green: structure, markup, CSS hooks 77,
+  assets no drops, runners 22, build --verify, smoke 57, kxstrict 192, kxinline 371,
+  layout_check 352 + 24 rail / 176 + 24 rail, interact 37 / 36, deepcheck ok, figure_lint 70
+  clean, flowshot 24, idle 72, a11y 0 serious/critical and 0 page errors (46 allowlisted).
 - 2026-12-16 — **v2.2 (CI).** Cause of the red d5ede88 run found from the owner's pasted log
   (only a11y failed: `ERROR xgbflow@390: scan failed: Navigation timeout of 60000 ms exceeded`,
   0 serious/critical). **Lead** (aca8679): a11y.mjs gives a unit whose load or tab setup throws
