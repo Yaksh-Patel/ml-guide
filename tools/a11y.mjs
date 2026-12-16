@@ -18,7 +18,7 @@
 // Rules: WCAG 2.0 / 2.1 / 2.2 A + AA plus axe best practices (landmarks, heading
 // order, region). Every violation is printed, grouped by rule, with its pages and
 // selectors. Exit 1 if any violation of impact serious or critical is left after
-// ALLOW and KNOWN below, if a page throws, or (full runs) if an ALLOW / KNOWN entry
+// ALLOW and KNOWN below, if a page fails to load twice (one retry), or (full runs) if an ALLOW / KNOWN entry
 // matched nothing (stale: delete it). Moderate / minor are reported, not failed.
 // Exit 2: setup problem (no Chrome, no axe-core, not the repo).
 //
@@ -170,13 +170,26 @@ let next = 0;
 await Promise.all(Array.from({ length: Math.min(JOBS, units.length) }, async () => {
   while (next < units.length) {
     const u = units[next++];
-    const ctx = await browser.createBrowserContext();   // a fresh visitor: no storage carried over
-    const tab = await ctx.newPage();
-    await tab.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-    tab.on('dialog', d => d.dismiss());
-    try { results.push(await scan(tab, u)); }
-    catch (e) { results.push({ id: u.id, width: u.width, results: [], errors: [`scan failed: ${e.message.split('\n')[0]}`] }); }
-    await ctx.close();
+    // A load that times out says nothing about accessibility: on a busy CI runner one page
+    // (xgbflow@390, 2026-12-16) missed the 60 s navigation limit and failed the build with
+    // every scan clean. So a unit whose load or tab setup throws gets one retry in a fresh
+    // context; a second failure is still an error. Violations are never retried.
+    let res, first;
+    for (let attempt = 1; attempt <= 2 && !res; attempt++) {
+      const ctx = await browser.createBrowserContext();   // a fresh visitor: no storage carried over
+      try {
+        const tab = await ctx.newPage();
+        await tab.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+        tab.on('dialog', d => d.dismiss());
+        res = await scan(tab, u);
+        if (first) res.retried = first;
+      } catch (e) {
+        const msg = e.message.split('\n')[0];
+        if (attempt === 2) res = { id: u.id, width: u.width, results: [], errors: [`scan failed twice: ${first} | ${msg}`] };
+        else first = msg;
+      } finally { await ctx.close().catch(() => {}); }
+    }
+    results.push(res);
   }
 }));
 await browser.close();
@@ -221,6 +234,7 @@ for (const [rule, g] of rules) {
   if (g.nodes.size > 25) console.log(`  … ${g.nodes.size - 25} more selectors`);
 }
 for (const [k, c] of known) console.log(`\nknown: ${KNOWN[k].rule} ${KNOWN[k].target || KNOWN[k].html || ''} (${c} occurrences): ${KNOWN[k].why}`);
+for (const r of results.filter(r => r.retried)) console.log(`\nretried ${r.id}@${r.width} (first load failed: ${r.retried}); second load scanned`);
 const pageErrors = results.filter(r => r.errors.length);
 for (const r of pageErrors) console.log(`\nERROR ${r.id}@${r.width}: ${r.errors.join(' | ')}`);
 const stale = PARTIAL ? [] : [['ALLOW', ALLOW], ['KNOWN', KNOWN]].flatMap(([name, list]) =>
