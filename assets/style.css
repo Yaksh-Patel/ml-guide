@@ -2767,7 +2767,13 @@ svg [stroke="#b97cf8"] { stroke: var(--purple) !important; }
   html { scroll-behavior: auto; }
   /* the loading sweep would flicker: show a steady half-strength line instead */
   #read-progress.rp-loading::after { animation: none !important; width: 100%; opacity: .45; }
-  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+  /* Transitions off, not shortened: a duration on every element turns the default
+     transition-property (all) into a .01ms transition on elements that never had one.
+     The Algorithm Maps then animated their own redraws (sizer height, arrow layer,
+     label x / y), each step resized a node, flow.js's ResizeObserver redrew again, and
+     on a slow CPU the page never went idle (v2.3.1; tools/idle.mjs --cpu 8). No script
+     waits for transitionend. Keyframe animations keep .01ms: app.js waits for animationend. */
+  *, *::before, *::after { transition: none !important; animation-duration: .01ms !important; }
   /* Infinite loops would flicker at .01ms: stop them and show a still frame. */
   .hn-sig { animation: none !important; display: none; }
   .hn-glow { animation: none !important; opacity: .35; }

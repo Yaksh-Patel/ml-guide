@@ -120,11 +120,7 @@ class Flow {
     ro.observe(this.view);
     ro.observe(this.canvas);
     $$('.fl-node, .fl-gate, .fl-note, .fl-loop, .fl-zone, .fl-lane', this.canvas).forEach(n => ro.observe(n));
-    // A font batch that lands changes every formula's width: fit them again (fitMaths).
-    this.fontGen = 0;
-    const refont = () => { this.fontGen++; this.schedule(); };
-    document.fonts?.ready.then(refont);
-    document.fonts?.addEventListener?.('loadingdone', refont);
+    document.fonts?.ready.then(() => this.schedule());
     this.schedule();
   }
 
@@ -251,35 +247,18 @@ class Flow {
   /* A display formula wider than its .fl-f box is set smaller (down to FIT_MIN), so
      it is not clipped. Seen at 820px with the sidebar open, where the chart lays out
      at its 600px minimum: XGBoost's gain formula lost "− γ" (tools/flowshot.mjs F3).
-     Past FIT_MIN the box scrolls, as before.
-     "Fits" is the .katex-display's own test, scrollWidth ≤ clientWidth + 1: the one
-     app.js keyScroll() uses to make a scrolling formula a tab stop. Layout pixels, so
-     the zoom transform does not enter.
-     Each formula is fitted once per frame: the view's width, full screen or not, and
-     the fonts loaded so far. Not on every layout(), and not keyed by anything inside
-     the map: KaTeX's overflow at the natural size is not steady (one formula read 330
-     then 335 px, same size, same font), so refitting on every pass gave a different
-     answer each time, the new size resized a node, the ResizeObserver ran layout()
-     again, and the page never went idle (xgbflow at 360–600 and nnflow at 600 / 820
-     under reduced motion: a redraw every frame or every second; a11y.mjs's xgbflow@390
-     load never settled). Keyed first by the formula box's own width, the loop came back
-     on the CI runner's Linux fonts (xgbflow@600), so the key is now only what the map
-     itself cannot change. tools/idle.mjs checks it. */
+     Past FIT_MIN the box scrolls, as before. Measured as drawn (the glyphs' extent):
+     KaTeX's own boxes are full width or carry struts. */
   fitMaths() {
-    const frame = `${this.view.clientWidth} ${this.el.classList.contains('flow-max')} ${this.fontGen}`;
-    this.fitted ??= new WeakMap();
+    const s = this.canvas.getBoundingClientRect().width / this.canvas.offsetWidth || 1;   // the scale now applied
     $$('.fl-f .katex-display > .katex', this.canvas).forEach(kx => {
-      const kd = kx.parentElement;
-      if (!kd.clientWidth || this.fitted.get(kx) === frame) return;
-      this.fitted.set(kx, frame);
       kx.style.fontSize = '';
-      if (kd.scrollWidth <= kd.clientWidth + 1) return;
-      const base = parseFloat(getComputedStyle(kx).fontSize);
-      // A few steps: part of the overflow (padding, struts) does not scale exactly.
-      for (let f = 1, i = 0; i < 4 && f > FIT_MIN && kd.scrollWidth > kd.clientWidth + 1; i++) {
-        f = Math.max(FIT_MIN, f * (kd.clientWidth / kd.scrollWidth) * 0.99);
-        kx.style.fontSize = base * f + 'px';
-      }
+      const f = kx.closest('.fl-f'), cs = getComputedStyle(f);
+      const room = f.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const range = document.createRange();
+      range.selectNodeContents($('.katex-html', kx) || kx);
+      const w = range.getBoundingClientRect().width / s;
+      if (w > room) kx.style.fontSize = parseFloat(getComputedStyle(kx).fontSize) * Math.max(FIT_MIN, room / w * 0.98) + 'px';
     });
   }
 

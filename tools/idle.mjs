@@ -2,26 +2,30 @@
 //
 // After load and a settling pause, the page's main-thread task time and layout count
 // are sampled over a window; a page still working there is in a loop. Found in v2.3:
-// flow.js refitted a map's formulas on every layout(), KaTeX's width at the natural
-// size was not steady, so each pass resized a node, the ResizeObserver ran layout()
-// again, and xgbflow (360–600) and nnflow (600 / 820) never went idle under reduced
-// motion: a phone kept a core busy, and a11y.mjs's xgbflow@390 load (which waits for
-// the network to go idle) timed out on every CI run.
+// style.css's reduced-motion rule set transition-duration: .01ms on every element, which
+// turns the default transition-property (all) into a transition on elements that never
+// had one. A map redraw (flow.js: sizer height, arrow layer, label x / y, formula font
+// size) then animated, each step resized a node, the ResizeObserver redrew again, and
+// the maps never went idle under reduced motion: a phone kept a core busy, and
+// a11y.mjs's xgbflow@390 load (which waits for network idle) timed out on every CI run.
+// Two flow.js fixes aimed at the symptom passed here and failed on the slower runner;
+// --cpu 8 --settle 15000 reproduced the runner, and the CSS was the cause.
 //
 //   node idle.mjs <repo> [--pages id,id] [--widths 360,390,600,820,1024,1440]
-//                        [--settle 3000] [--window 2000] [--jobs 4]
+//                        [--settle 3000] [--window 2000] [--jobs 4] [--cpu 1]
 //
 // Pages (default): the six Algorithm Maps, the pages with a ResizeObserver redraw
 // loop. Each page × width is loaded twice in a fresh context, with and without
 // prefers-reduced-motion (the loop above showed only with it). Phone widths (< 800)
-// load with isMobile + touch, like a11y.mjs.
+// load with isMobile + touch, like a11y.mjs. --cpu N throttles Chrome's CPU N× to
+// imitate the CI runner; pair it with a longer --settle, since a slow page also takes
+// longer to finish its first draw (a slow settle is not a loop).
 // Fails (exit 1) when, inside the window, tasks take more than MAX_BUSY of it or
 // layout runs more than MAX_LAYOUTS times; exit 2: setup problem.
 // A failing page is watched for one more second and the report names what keeps
 // changing: the elements every ResizeObserver on the page is told resized (with their
 // last sizes), the attributes being rewritten, and document.fonts events. CI step logs
-// need a sign-in, so the log has to explain the loop without a second run (v2.3: the
-// runner's Linux fonts looped at a width the Mac never did).
+// need a sign-in, so the log has to explain the loop without a second run.
 //
 // Install outside the repo, like the other .mjs tools:
 //   cd /tmp/domtest && npm i puppeteer-core && cp <repo>/tools/idle.mjs .
@@ -36,12 +40,13 @@ const MAX_LAYOUTS = 2;   // a caret blink or a late font may lay out once or twi
 
 // ---- args -----------------------------------------------------------------------------
 const argv = process.argv.slice(2);
-const VALUED = new Set(['--pages', '--widths', '--settle', '--window', '--jobs']);
+const VALUED = new Set(['--pages', '--widths', '--settle', '--window', '--jobs', '--cpu']);
 const ROOT = path.resolve(argv.find((a, i) => !a.startsWith('--') && !VALUED.has(argv[i - 1])) || '.');
 const opt = (name, dflt) => { const i = argv.indexOf('--' + name); return i >= 0 ? argv[i + 1] : dflt; };
 const PAGES = opt('pages', 'kmeansflow,rfflow,xgbflow,nnflow,transformerflow,ragflow').split(',');
 const WIDTHS = opt('widths', '360,390,600,820,1024,1440').split(',').map(Number);
 const SETTLE = +opt('settle', 3000), WINDOW = +opt('window', 2000), JOBS = +opt('jobs', 4);
+const CPU = +opt('cpu', 1);   // Chrome CPU throttling: >1 imitates a slower machine (the CI runner) on a fast one
 if (!fs.existsSync(path.join(ROOT, 'index.html'))) { console.error(`not the repo root (no index.html): ${ROOT}`); process.exit(2); }
 
 // ---- static server over the repo ------------------------------------------------------
@@ -112,6 +117,7 @@ async function one({ page, width, reduce }) {
     const errors = [];
     tab.on('pageerror', e => errors.push(e.message));
     await tab.evaluateOnNewDocument(TRACE);
+    if (CPU > 1) await (await tab.createCDPSession()).send('Emulation.setCPUThrottlingRate', { rate: CPU });
     if (reduce) await tab.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
     await tab.setViewport({ width, height: 900, isMobile: width < 800, hasTouch: width < 800 });
     // 'load', not networkidle: a page in a loop may never reach network idle, and
