@@ -5,18 +5,22 @@ Read this first each session, update it last. v2 is finished; its plan
 are the record.
 
 ## Now
-- 2026-12-17: **v2.3.1** (one bug, second try). The v2.3 run (eecc339): a11y **passed**, but the
-  new Idle step failed on the runner: `xgbflow@600 reduced-motion: busy 101%, 48 layouts`, a
-  width the Mac never looped at (Linux fonts). The refit key is now the map's frame (view
-  width, full screen, font loads), nothing the map's own layout can change; idle.mjs now prints
-  what keeps resizing when a page fails, so a CI log explains the loop on its own.
+- 2026-12-17: **v2.3.2: root cause found.** The a11y timeout and both red Idle runs had one
+  cause: style.css's reduced-motion rule (`transition-duration: .01ms !important` on `*`) gave
+  every element a transition (the default transition-property is `all`), so each map redraw
+  animated its own geometry, resized a node and triggered the next redraw. On the Mac it
+  settled within a frame; on the slower runner it never did. Now `transition: none !important`
+  under reduced motion. flow.js is back to its pre-v2.3 version: both v2.3 / v2.3.1 flow.js
+  fixes were aimed at the symptom (the "unsteady KaTeX width" was a font-size transition in
+  flight). `idle.mjs --cpu 8 --settle 15000` reproduces the runner locally.
 - Owner's standing rule: as many parallel agents as possible, nested agents, one push per wave.
 - Policy (v2.1): an unsourced company or performance claim is cited or softened, never left as fact.
 
 ## Next session prompt
 > ML Atlas v2.4. Repo: ml-guide-main. Read STATUS.md ("Open items"). First check the CI run for
-> the v2.3.1 push (Idle and a11y should both pass; if Idle fails, its log now names the elements
-> that keep resizing, so ask me to paste that step's tail); the public API
+> the v2.3.2 push (Idle and a11y should both pass; if Idle fails, its log names what keeps
+> resizing, so ask me to paste that step's tail, and reproduce locally with
+> `idle.mjs --cpu 8 --settle 15000` before changing code); the public API
 > `api.github.com/repos/Yaksh-Patel/ml-guide/actions/runs` (+ `/runs/<id>/jobs`) shows job and
 > step results without gh. Then ask me what I saw on the live site and which open items I want
 > done; plan them as one wave of parallel agents (one owner per file, worktrees, nested agents;
@@ -25,7 +29,7 @@ are the record.
 > me the next prompt.
 
 ## Local, not pushed
-- nothing (v2.3.1 pushed)
+- nothing (v2.3.2 pushed)
 
 ## Open items (none blocks anything)
 - Owner set these aside in v2.3 ("the site is in good condition for reading"); offer them
@@ -80,7 +84,22 @@ are the record.
   default `hist`; the prose gives the `exact` caveat.
 
 ## Log
-- 2026-12-17 — **v2.3.1.** eecc339's CI: a11y green (the flow.js loop was its cause), the new
+- 2026-12-17 — **v2.3.2 (root cause).** b25d493's CI: a11y green again, Idle red on
+  `rfflow@390`, `xgbflow@360`, `xgbflow@600` (all reduced motion); rfflow's trace showed no
+  resizes and no attribute changes. `idle.mjs --cpu 8 --settle 15000` reproduced exactly that
+  set locally. A CPU profile showed xgbflow still in flow.js draw() and rfflow in no JS at all;
+  Chrome's Animation domain showed CSS transitions on `.flow-sizer` / `.flow-edges` height and
+  the edge labels' x / y / transform, none of which have a transition in style.css: the
+  reduced-motion rule's `transition-duration: .01ms` on `*` created them. Fix: `transition:
+  none !important` under reduced motion (no script waits for transitionend; keyframe
+  animations keep .01ms for app.js's animationend). Proof: the **pre-v2.3 flow.js** with only
+  the CSS fix is idle on xgbflow / nnflow / rfflow × 360–820 at 1× and at 8× CPU; flow.js
+  reverted to 05af7fb's. idle.mjs gained `--cpu N`. Verify: all green: structure, markup, CSS hooks 77, assets
+  no drops, runners 22, build --verify, smoke 57, kxstrict 192, kxinline 371, layout_check
+  352 + 24 rail / 176 + 24 rail, interact 37 / 36, deepcheck ok, figure_lint 70 clean,
+  flowshot 24, idle 72 at 1× and 72 at `--cpu 8 --settle 15000`, a11y 0 serious/critical,
+  0 page errors, no retries.
+- 2026-12-17 — **v2.3.1** (its flow.js change and v2.3's were reverted in v2.3.2: symptom fixes). eecc339's CI: a11y green (the flow.js loop was its cause), the new
   Idle step red on `xgbflow@600 reduced-motion: busy 101% of 2000 ms; 48 layouts`; not
   reproducible on the Mac at any width 360–1000. v2.3 keyed each formula's fit by its own box
   width, which the map's layout feeds back into on other font metrics. Now keyed by the frame:
@@ -96,7 +115,7 @@ are the record.
   errors. The first local a11y run crashed without its error captured (run straight after both
   layout checks); the rerun was clean. Likely the same local Chrome hang as idle's 6-job sweep
   (`Target.createBrowserContext timed out`); a11y.mjs creates its context outside the try too.
-- 2026-12-16 — **v2.3 (one bug).** Owner's pasted log for 05af7fb: every axe scan clean,
+- 2026-12-16 — **v2.3 (one bug; diagnosis superseded by v2.3.2).** Owner's pasted log for 05af7fb: every axe scan clean,
   `ERROR xgbflow@390: scan failed twice: Navigation timeout`. Reproduced locally: with
   `prefers-reduced-motion: reduce` xgbflow at 360–600 and nnflow at 600 / 820 never went idle
   (100% main thread; nnflow@820 1,333 layouts in 2 s), so `networkidle2` never came. Cause
