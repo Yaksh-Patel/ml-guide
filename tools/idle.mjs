@@ -17,6 +17,11 @@
 // load with isMobile + touch, like a11y.mjs.
 // Fails (exit 1) when, inside the window, tasks take more than MAX_BUSY of it or
 // layout runs more than MAX_LAYOUTS times; exit 2: setup problem.
+// A failing page is watched for one more second and the report names what keeps
+// changing: the elements every ResizeObserver on the page is told resized (with their
+// last sizes), the attributes being rewritten, and document.fonts events. CI step logs
+// need a sign-in, so the log has to explain the loop without a second run (v2.3: the
+// runner's Linux fonts looped at a width the Mac never did).
 //
 // Install outside the repo, like the other .mjs tools:
 //   cd /tmp/domtest && npm i puppeteer-core && cp <repo>/tools/idle.mjs .
@@ -65,14 +70,48 @@ const browser = await puppeteer.launch({ executablePath: CHROME, headless: true,
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const t0 = Date.now();
 
+// ---- the trace: installed before the page's own scripts, records only once switched on -
+const TRACE = () => {
+  const desc = el => {
+    if (!(el instanceof Element)) return String(el);
+    const id = el.closest('[id]')?.id, cls = (el.getAttribute('class') || '').split(' ')[0];
+    return `${el.tagName.toLowerCase()}${cls ? '.' + cls : ''}${el.id ? '#' + el.id : id ? ' in #' + id : ''}`;
+  };
+  const ro = new Map(), attrs = new Map(), fonts = [];
+  const bump = (m, k, v) => { const e = m.get(k) || { n: 0, v: new Set() }; e.n++; if (e.v.size < 4) e.v.add(v); m.set(k, e); };
+  const T = window.__idle = { on: false,
+    report: () => ({
+      ro: [...ro].sort((a, b) => b[1].n - a[1].n).slice(0, 8).map(([k, e]) => `${k} ×${e.n} (${[...e.v].join(', ')})`),
+      attrs: [...attrs].sort((a, b) => b[1].n - a[1].n).slice(0, 8).map(([k, e]) => `${k} ×${e.n} (${[...e.v].join(' | ')})`),
+      fonts: fonts.slice(0, 6), status: document.fonts?.status,
+    }) };
+  const RO = window.ResizeObserver;
+  window.ResizeObserver = class extends RO {
+    constructor(cb) {
+      super((entries, o) => {
+        if (T.on) for (const e of entries) bump(ro, desc(e.target), `${e.contentRect.width.toFixed(1)}×${e.contentRect.height.toFixed(1)}`);
+        return cb(entries, o);
+      });
+    }
+  };
+  new MutationObserver(ms => {
+    if (!T.on) return;
+    for (const m of ms) if (m.type === 'attributes' && !m.target.closest?.('svg')) bump(attrs, `${desc(m.target)} [${m.attributeName}]`, String(m.target.getAttribute(m.attributeName)).slice(0, 40));
+  }).observe(document, { attributes: true, subtree: true });
+  document.fonts?.addEventListener?.('loadingdone', e => { if (T.on) fonts.push(`loadingdone ${e.fontfaces.map(f => f.family).join('/')}`); });
+  document.fonts?.addEventListener?.('loading', e => { if (T.on) fonts.push(`loading ${e.fontfaces.map(f => f.family).join('/')}`); });
+};
+
 // ---- one load -------------------------------------------------------------------------
 async function one({ page, width, reduce }) {
   const name = `${page}@${width}${reduce ? ' reduced-motion' : ''}`;
-  const ctx = await browser.createBrowserContext();
+  let ctx = null;
   try {
+    ctx = await browser.createBrowserContext();
     const tab = await ctx.newPage();
     const errors = [];
     tab.on('pageerror', e => errors.push(e.message));
+    await tab.evaluateOnNewDocument(TRACE);
     if (reduce) await tab.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
     await tab.setViewport({ width, height: 900, isMobile: width < 800, hasTouch: width < 800 });
     // 'load', not networkidle: a page in a loop may never reach network idle, and
@@ -88,10 +127,16 @@ async function one({ page, width, reduce }) {
     if (busy > MAX_BUSY) fail.push(`busy ${(busy * 100).toFixed(0)}% of ${WINDOW} ms`);
     if (layouts > MAX_LAYOUTS) fail.push(`${layouts} layouts`);
     if (errors.length) fail.push(`page error: ${errors[0]}`);
-    return { name, fail };
+    let trace = null;
+    if (fail.length) {
+      await tab.evaluate(() => { window.__idle.on = true; });
+      await wait(1000);
+      trace = await tab.evaluate(() => window.__idle.report());
+    }
+    return { name, fail, trace };
   } catch (e) {
     return { name, fail: [`load failed: ${e.message.split('\n')[0]}`] };
-  } finally { await ctx.close().catch(() => {}); }
+  } finally { await ctx?.close().catch(() => {}); }
 }
 
 const units = PAGES.flatMap(page => WIDTHS.flatMap(width => [false, true].map(reduce => ({ page, width, reduce }))));
@@ -104,6 +149,14 @@ await browser.close();
 server.close();
 
 const bad = results.filter(r => r.fail.length);
-for (const r of bad) console.log(`FAIL ${r.name}: ${r.fail.join('; ')}`);
+for (const r of bad) {
+  console.log(`FAIL ${r.name}: ${r.fail.join('; ')}`);
+  const t = r.trace;
+  if (!t) continue;
+  console.log(`  over 1 s more, fonts ${t.status}${t.fonts.length ? ': ' + t.fonts.join('; ') : ''}`);
+  for (const l of t.ro) console.log(`  resized   ${l}`);
+  for (const l of t.attrs) console.log(`  attribute ${l}`);
+  if (!t.ro.length && !t.attrs.length) console.log('  no ResizeObserver entries or attribute changes: the work is elsewhere (a timer or rAF loop)');
+}
 console.log(`idle: ${results.length} loads (${PAGES.length} pages × ${WIDTHS.length} widths × motion on/off), ${bad.length} not idle, ${Math.round((Date.now() - t0) / 1000)} s`);
 process.exit(bad.length ? 1 : 0);

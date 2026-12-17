@@ -120,7 +120,11 @@ class Flow {
     ro.observe(this.view);
     ro.observe(this.canvas);
     $$('.fl-node, .fl-gate, .fl-note, .fl-loop, .fl-zone, .fl-lane', this.canvas).forEach(n => ro.observe(n));
-    document.fonts?.ready.then(() => this.schedule());
+    // A font batch that lands changes every formula's width: fit them again (fitMaths).
+    this.fontGen = 0;
+    const refont = () => { this.fontGen++; this.schedule(); };
+    document.fonts?.ready.then(refont);
+    document.fonts?.addEventListener?.('loadingdone', refont);
     this.schedule();
   }
 
@@ -251,20 +255,23 @@ class Flow {
      "Fits" is the .katex-display's own test, scrollWidth ≤ clientWidth + 1: the one
      app.js keyScroll() uses to make a scrolling formula a tab stop. Layout pixels, so
      the zoom transform does not enter.
-     Each formula is fitted once per box width (and again when web fonts land), not on
-     every layout(): KaTeX's overflow at the natural size is not steady (one formula
-     read 330 then 335 px wide, same size, same font), so refitting on every pass gave
-     a different answer each time, the new size resized a node, the ResizeObserver ran
-     layout() again, and the page never went idle (xgbflow at 360–600 and nnflow at
-     600 / 820 under reduced motion: a redraw every frame or every second, which kept
-     a11y.mjs's xgbflow@390 load from ever settling, v2.3). tools/idle.mjs checks it. */
+     Each formula is fitted once per frame: the view's width, full screen or not, and
+     the fonts loaded so far. Not on every layout(), and not keyed by anything inside
+     the map: KaTeX's overflow at the natural size is not steady (one formula read 330
+     then 335 px, same size, same font), so refitting on every pass gave a different
+     answer each time, the new size resized a node, the ResizeObserver ran layout()
+     again, and the page never went idle (xgbflow at 360–600 and nnflow at 600 / 820
+     under reduced motion: a redraw every frame or every second; a11y.mjs's xgbflow@390
+     load never settled). Keyed first by the formula box's own width, the loop came back
+     on the CI runner's Linux fonts (xgbflow@600), so the key is now only what the map
+     itself cannot change. tools/idle.mjs checks it. */
   fitMaths() {
-    const fonts = document.fonts?.status || '';
+    const frame = `${this.view.clientWidth} ${this.el.classList.contains('flow-max')} ${this.fontGen}`;
     this.fitted ??= new WeakMap();
     $$('.fl-f .katex-display > .katex', this.canvas).forEach(kx => {
-      const kd = kx.parentElement, key = kd.clientWidth + ' ' + fonts;
-      if (!kd.clientWidth || this.fitted.get(kx) === key) return;
-      this.fitted.set(kx, key);
+      const kd = kx.parentElement;
+      if (!kd.clientWidth || this.fitted.get(kx) === frame) return;
+      this.fitted.set(kx, frame);
       kx.style.fontSize = '';
       if (kd.scrollWidth <= kd.clientWidth + 1) return;
       const base = parseFloat(getComputedStyle(kx).fontSize);
