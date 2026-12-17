@@ -5,28 +5,27 @@ Read this first each session, update it last. v2 is finished; its plan
 are the record.
 
 ## Now
-- 2026-12-16: **v2.3 finished** (one bug + its guard, no content; owner asked to skip the open
-  items and only fix the failing job). The v2.2 split CI worked first time (YAML anchors, v7
-  actions); only a11y failed again, xgbflow@390 timing out on **both** attempts. Not runner
-  load: flow.js was in a layout loop under reduced motion (see Log). Pages deploys had
-  succeeded throughout, so the live site was current.
+- 2026-12-17: **v2.3.1** (one bug, second try). The v2.3 run (eecc339): a11y **passed**, but the
+  new Idle step failed on the runner: `xgbflow@600 reduced-motion: busy 101%, 48 layouts`, a
+  width the Mac never looped at (Linux fonts). The refit key is now the map's frame (view
+  width, full screen, font loads), nothing the map's own layout can change; idle.mjs now prints
+  what keeps resizing when a page fails, so a CI log explains the loop on its own.
 - Owner's standing rule: as many parallel agents as possible, nested agents, one push per wave.
 - Policy (v2.1): an unsourced company or performance claim is cited or softened, never left as fact.
 
 ## Next session prompt
 > ML Atlas v2.4. Repo: ml-guide-main. Read STATUS.md ("Open items"). First check the CI run for
-> the v2.3 push (the a11y job should now pass; the browser job has a new Idle step); the public
-> API `api.github.com/repos/Yaksh-Patel/ml-guide/actions/runs` (+ `/runs/<id>/jobs`) shows job
-> and step results without gh, but step logs need me signed in, so ask me to paste a failing
-> step's tail. If a page load times out, reproduce it locally with reduced motion before calling
-> it runner load. Then ask me what I saw on the live site and which open items I want done;
-> plan them as one wave of parallel agents (one owner per file, worktrees, nested agents; the
-> content ones run every card they touch and cite or soften unsourced claims). Merge, run the
-> full CLAUDE.md verify list, commit one commit per batch, push once, update STATUS and give me
-> the next prompt.
+> the v2.3.1 push (Idle and a11y should both pass; if Idle fails, its log now names the elements
+> that keep resizing, so ask me to paste that step's tail); the public API
+> `api.github.com/repos/Yaksh-Patel/ml-guide/actions/runs` (+ `/runs/<id>/jobs`) shows job and
+> step results without gh. Then ask me what I saw on the live site and which open items I want
+> done; plan them as one wave of parallel agents (one owner per file, worktrees, nested agents;
+> the content ones run every card they touch and cite or soften unsourced claims). Merge, run
+> the full CLAUDE.md verify list, commit one commit per batch, push once, update STATUS and give
+> me the next prompt.
 
 ## Local, not pushed
-- nothing (v2.3 pushed)
+- nothing (v2.3.1 pushed)
 
 ## Open items (none blocks anything)
 - Owner set these aside in v2.3 ("the site is in good condition for reading"); offer them
@@ -38,6 +37,8 @@ are the record.
   reg, knn, naivebayes, bipartite…) could be `<td>`. The code editor's name/hint is set by a
   MutationObserver in app.js; the cleaner fix is `EditorView.contentAttributes` in
   `assets/codemirror-init.js`.
+- **a11y.mjs `createBrowserContext` outside its try** (seen locally only, v2.3.1): a Chrome
+  that stops answering crashes the run instead of failing one unit; idle.mjs got this fix.
 - **37 table** fits at 390 but still scrolls 14 px at 360 (longest words + the 9ch cell floor).
 - **Home top bar** says "Paths" on the Paths tab; everywhere else says "Reading paths". One line
   in `homeBarTitle` if you want it changed.
@@ -79,6 +80,22 @@ are the record.
   default `hist`; the prose gives the `exact` caveat.
 
 ## Log
+- 2026-12-17 — **v2.3.1.** eecc339's CI: a11y green (the flow.js loop was its cause), the new
+  Idle step red on `xgbflow@600 reduced-motion: busy 101% of 2000 ms; 48 layouts`; not
+  reproducible on the Mac at any width 360–1000. v2.3 keyed each formula's fit by its own box
+  width, which the map's layout feeds back into on other font metrics. Now keyed by the frame:
+  view width, full screen, and a font generation bumped on `document.fonts` loadingdone / ready.
+  idle.mjs: failing pages are traced 1 s more (ResizeObserver targets with sizes, rewritten
+  attributes, font events), proven on the old flow.js (names the `#nn-step` / `#xg-search`
+  formula font-size churn); a context that cannot be created is a failure, not a crash.
+  /tmp/domtest's puppeteer-core lost its package.json to the /tmp cleanup: tools now run from
+  /tmp/domtest-v23 with its own node_modules. Verify: all green: structure, markup, CSS hooks 77,
+  assets no drops, runners 22, build --verify, smoke 57, kxstrict 192, kxinline 371,
+  layout_check 352 + 24 rail / 176 + 24 rail, interact 37 / 36, deepcheck ok, figure_lint 70
+  clean, flowshot 24, idle 72 (+ 132 in a 360–1000 sweep), a11y 0 serious/critical, 0 page
+  errors. The first local a11y run crashed without its error captured (run straight after both
+  layout checks); the rerun was clean. Likely the same local Chrome hang as idle's 6-job sweep
+  (`Target.createBrowserContext timed out`); a11y.mjs creates its context outside the try too.
 - 2026-12-16 — **v2.3 (one bug).** Owner's pasted log for 05af7fb: every axe scan clean,
   `ERROR xgbflow@390: scan failed twice: Navigation timeout`. Reproduced locally: with
   `prefers-reduced-motion: reduce` xgbflow at 360–600 and nnflow at 600 / 820 never went idle
