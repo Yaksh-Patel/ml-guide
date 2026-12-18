@@ -111,7 +111,7 @@ d_k &= \text{key/query dimension (scale factor prevents softmax saturation)}
 <div class="card-body">Q and K have dₖ components. If those components are roughly independent with unit variance, their dot product is a sum of dₖ such products, so its <strong>variance is dₖ and its standard deviation is √dₖ</strong>. That is the whole reason for the divisor — it normalises the logits back to unit scale — and the consequence of skipping it is worth computing rather than asserting.</div>
 <div class="card-body" style="margin-top:8px">At dₖ = 64 the logits arrive with a standard deviation of <strong>8</strong>. Take two positions whose logits differ by that much and put them through the softmax:</div>
 <table class="tbl" style="margin-top:10px">
-<tr><th></th><th>Logit gap</th><th>Softmax weight on the winner</th><th>Gradient p(1−p)</th></tr>
+<tr><td class="tbl-corner"></td><th>Logit gap</th><th>Softmax weight on the winner</th><th>Gradient p(1−p)</th></tr>
 <tr><td><strong>Unscaled</strong></td><td>8</td><td><strong>0.9997</strong></td><td><strong>0.00034</strong></td></tr>
 <tr><td><strong>Divided by √64 = 8</strong></td><td>1</td><td>0.731</td><td><strong>0.197</strong></td></tr>
 </table>

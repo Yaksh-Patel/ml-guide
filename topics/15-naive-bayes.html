@@ -23,7 +23,7 @@
 <div class="card-body">Words in text are obviously not independent given the class — "space" and "shuttle" travel together, and the model counts each as fresh, unrelated evidence. So it double-counts, triple-counts, and its output probabilities are badly distorted. <strong>Classification does not need the probability to be right. It needs the argmax to be right.</strong></div>
 <div class="card-body" style="margin-top:8px">Watch what the distortion actually does. Say the honest posterior for a document is P(spam | x) = 0.60, which is log-odds log(0.60/0.40) = <strong>+0.41</strong>. Now suppose three correlated spam words each contribute their evidence in full, when jointly they should have contributed once — adding roughly +2.8 of spurious log-odds:</div>
 <table class="tbl" style="margin-top:10px">
-<tr><th></th><th>log-odds</th><th>implied P(spam)</th><th>decision at 0.5</th></tr>
+<tr><td class="tbl-corner"></td><th>log-odds</th><th>implied P(spam)</th><th>decision at 0.5</th></tr>
 <tr><td>honest posterior</td><td>+0.41</td><td>0.60</td><td><strong>spam</strong></td></tr>
 <tr><td>Naive Bayes, evidence triple-counted</td><td>+3.21</td><td><strong>0.96</strong></td><td><strong>spam</strong></td></tr>
 </table>

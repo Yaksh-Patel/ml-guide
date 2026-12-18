@@ -144,7 +144,7 @@ h_t = (1-z_t) \odot h_{t-1} + z_t \odot \tilde{h}_t
 <div class="card ca"><div class="card-title">Why transformers won, and why RNNs did not disappear</div>
 <div class="card-body">The reason is not accuracy in the abstract. It is that h<sub>t</sub> depends on h<sub>t−1</sub>, so <strong>training cannot be parallelised over time.</strong> A length-1,000 sequence means 1,000 strictly sequential steps, each too small to fill a GPU.</div>
 <table class="tbl" style="margin-top:10px">
-<tr><th></th><th>RNN / LSTM</th><th>Transformer</th></tr>
+<tr><td class="tbl-corner"></td><th>RNN / LSTM</th><th>Transformer</th></tr>
 <tr><td><strong>Training — sequential depth</strong></td><td><strong>O(T)</strong> — 1,000 steps at T = 1,000</td><td><strong>O(1)</strong> — all positions at once</td></tr>
 <tr><td><strong>Training — total work</strong></td><td>O(T·h²) — <em>cheaper</em> in raw FLOPs</td><td>O(T²·h) — 10⁶ pairs at T = 1,000</td></tr>
 <tr><td><strong>Path between two positions</strong></td><td>O(T) — must pass through every state between</td><td><strong>O(1)</strong> — one attention hop</td></tr>

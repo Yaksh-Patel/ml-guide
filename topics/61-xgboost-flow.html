@@ -172,7 +172,7 @@
 <div class="card cg"><div class="card-title">Two loops, two kinds of iteration</div>
 <div class="card-body">The two loops look alike on the map but do different jobs. Only the outer one is what makes boosting sequential: tree t + 1 cannot start until tree t has changed every row's probability, because its targets (g and h) are computed from those probabilities. The inner loop is ordinary greedy tree growing, the same shape as a CART tree with a different split score.</div>
 <table class="tbl">
-<tr><th></th><th>Outer loop (amber)</th><th>Inner loop (blue)</th></tr>
+<tr><td class="tbl-corner"></td><th>Outer loop (amber)</th><th>Inner loop (blue)</th></tr>
 <tr><td>Iterates over</td><td>Trees, t = 1 … T</td><td>Open nodes of the current tree</td></tr>
 <tr><td>One pass does</td><td>Fits a whole tree, then updates z and p for all N rows</td><td>Scores the splits of one node, then splits it or makes it a leaf</td></tr>
 <tr><td>Changes between passes</td><td>Every row's p, so every g and h</td><td>Which node is processed; g and h stay fixed for the whole tree</td></tr>

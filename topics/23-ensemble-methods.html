@@ -12,7 +12,7 @@
 <div class="card cb"><div class="card-title">One decomposition, three attacks</div>
 <div class="card-body">Expected error splits into bias², variance, and irreducible noise. Each ensemble family targets a different term, which is why they behave so differently in practice rather than being interchangeable ways of averaging.</div>
 <table class="tbl" style="margin-top:10px">
-<tr><th></th><th>Bagging</th><th>Boosting</th><th>Stacking</th></tr>
+<tr><td class="tbl-corner"></td><th>Bagging</th><th>Boosting</th><th>Stacking</th></tr>
 <tr><td><strong>Attacks</strong></td><td>variance</td><td>bias</td><td>model-selection error</td></tr>
 <tr><td><strong>Base learners</strong></td><td>deep, low-bias, high-variance</td><td>shallow, high-bias — depth 3–6</td><td>strong and <em>different</em> from each other</td></tr>
 <tr><td><strong>Fitted</strong></td><td>independently, in parallel</td><td>sequentially, on what remains — tree k needs tree k−1, so no parallelism across trees</td><td>independently, then a meta-model on their outputs</td></tr>

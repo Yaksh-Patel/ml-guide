@@ -112,7 +112,7 @@
 <div class="card cr"><div class="card-title">The hidden cost: 15% signal</div>
 <div class="card-body">Here is the trade that decided the architecture's future, and it is one division.</div>
 <table class="tbl" style="margin-top:10px">
-<tr><th></th><th>Training signal per sequence</th></tr>
+<tr><td class="tbl-corner"></td><th>Training signal per sequence</th></tr>
 <tr><td><strong>Autoregressive (GPT-style)</strong></td><td>every position predicts the next token — <strong>100% of tokens</strong> produce a loss term</td></tr>
 <tr><td><strong>Masked (BERT-style)</strong></td><td>only the masked positions are predicted — <strong>15% of tokens</strong></td></tr>
 </table>
@@ -125,7 +125,7 @@
 <div class="card cg"><div class="card-title">The architecture, and checking the parameter count</div>
 <div class="card-body">BERT is a transformer encoder stack with a learned positional table and two special tokens. Its sizes are worth being able to reconstruct rather than recall, using the 12d²-per-layer rule:</div>
 <table class="tbl" style="margin-top:10px">
-<tr><th></th><th>BERT-base</th><th>BERT-large</th></tr>
+<tr><td class="tbl-corner"></td><th>BERT-base</th><th>BERT-large</th></tr>
 <tr><td>Layers / heads / width</td><td>12 / 12 / 768</td><td>24 / 16 / 1024</td></tr>
 <tr><td>12d² per layer</td><td>7.08M</td><td>12.6M</td></tr>
 <tr><td>× layers</td><td>84.9M</td><td>302.0M</td></tr>

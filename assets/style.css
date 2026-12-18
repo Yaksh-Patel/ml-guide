@@ -1067,9 +1067,17 @@ ul.bul li strong, ol.num li strong { color: var(--text); font-weight: 600; }
   border-bottom: 1px solid var(--border2);
 }
 .tbl td { padding: 10px 14px; color: var(--text); border-bottom: 1px solid var(--border); vertical-align: top; line-height: 1.6; }
+/* The empty top-left cell of a header row is a <td class="tbl-corner"> (an empty <th>
+   names nothing: axe empty-table-header). It looks like the <th>s beside it (font, so
+   its 9ch floor is theirs too; padding; rule) and does not take the row hover. Same
+   specificity as .tbl td, so the phone and card padding rules below still apply. */
+.tbl td:where(.tbl-corner) {
+  font-family: var(--font-body); font-size: 12.5px; font-weight: 600; line-height: 1.4;
+  padding: 8px 14px; vertical-align: bottom; border-bottom-color: var(--border2);
+}
 .tbl :is(th, td):first-child { padding-left: 2px; }
 .tbl tr:last-child td { border-bottom: none; }
-.tbl tr:hover td { background: color-mix(in srgb, var(--bg3) 60%, transparent); }
+.tbl tr:hover td:not(.tbl-corner) { background: color-mix(in srgb, var(--bg3) 60%, transparent); }
 .tbl td strong { color: var(--text); font-weight: 600; }
 
 /* enhance() wraps every table in a .tbl-wrap scroller (role=region,
@@ -1086,7 +1094,7 @@ ul.bul li strong, ol.num li strong { color: var(--text); font-weight: 600; }
 .tbl-wrap .tbl :is(th, td) { min-width: 9ch; }
 .tbl-wrap .tbl :is(th, td).tbl-long { min-width: 26ch; }   /* cells over ~60 characters */
 .tbl-wrap .tbl :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--tbl-bg, var(--bg)); }
-.tbl-wrap .tbl tr:hover > td:first-child { background: linear-gradient(color-mix(in srgb, var(--bg3) 60%, transparent) 0 0) var(--tbl-bg, var(--bg)); }
+.tbl-wrap .tbl tr:hover > td:first-child:not(.tbl-corner) { background: linear-gradient(color-mix(in srgb, var(--bg3) 60%, transparent) 0 0) var(--tbl-bg, var(--bg)); }
 .tbl-wrap.xs-l .tbl :is(th, td):first-child { box-shadow: inset -1px 0 0 var(--border2); }
 /* The sticky column replaces the left fade; keep only the right one. */
 .tbl-wrap.xs-l { -webkit-mask-image: none; mask-image: none; }
@@ -2728,6 +2736,8 @@ svg [stroke="#b97cf8"] { stroke: var(--purple) !important; }
   /* .tbl-fit (markup): a table of short phrases fits a 390 px phone outright,
      so it drops that floor and does not scroll (37, "one fix at a time"). */
   .tbl-wrap > .tbl.tbl-fit { min-width: 0; }
+  /* At 360 its longest words still overran by 14 px: narrower gutters, not a lower floor. */
+  @media (max-width: 380px) { .tbl.tbl-fit :is(th, td) { padding-inline: 6px; } }
   .sec-desc { font-size: 16px; margin-bottom: 32px; }
   #topic-container > .section:not(#sec-home) > .card { margin-top: 44px; }
   #topic-container > .section:not(#sec-home) > .card::before { margin-bottom: 36px; }

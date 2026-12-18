@@ -32,7 +32,7 @@ F_1 &= 2 \cdot \frac{\text{precision} \cdot \text{recall}}{\text{precision} + \t
 <div class="card cg"><div class="card-title">Threshold-free: ROC-AUC vs PR-AUC</div>
 <div class="card-body">Both summarise a model across every threshold at once, which makes them useful for comparing models before you have chosen an operating point. They disagree sharply under imbalance, and knowing why is the whole skill.</div>
 <table class="tbl">
-<tr><th></th><th>ROC-AUC</th><th>PR-AUC (average precision)</th></tr>
+<tr><td class="tbl-corner"></td><th>ROC-AUC</th><th>PR-AUC (average precision)</th></tr>
 <tr><td>Axes</td><td>TPR vs FPR</td><td>precision vs recall</td></tr>
 <tr><td>Baseline</td><td>0.5 always</td><td>the positive rate — 0.03 at a 3% base rate</td></tr>
 <tr><td>Under imbalance</td><td>flatters: FPR has a huge denominator, so thousands of false positives barely move it</td><td>honest: precision collapses immediately</td></tr>
