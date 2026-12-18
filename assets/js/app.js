@@ -1679,7 +1679,10 @@ function enhance(section, html) {
    Cells over ~60 characters get .tbl-long (a wider minimum); a column whose
    body cells are all numbers gets .tbl-num (right-aligned, no wrap); a table
    whose first column is all short labels gets .tbl-k1 (first column on one
-   line). Tables with colspan/rowspan skip the column analysis. */
+   line). A header row is one in <thead> or whose cells are all <th>, the
+   empty corner cell above a row-label column counting as one: it is a
+   <td class="tbl-corner">, since an empty <th> fails axe empty-table-header.
+   Tables with colspan/rowspan skip the column analysis. */
 const NUM_UNIT = String.raw`(?:%|x|×|k|K|M|B|ms|s)?`;
 const NUM_ONE = String.raw`[~≈<>≤≥±+\-−$€£]*\d[\d.,]*(?:e[+\-−]?\d+)?` + NUM_UNIT;
 const NUM_CELL = new RegExp(String.raw`^\(?` + NUM_ONE + String.raw`(?:[\/()–\-−±,·]+` + NUM_ONE + String.raw`)*\)?$`);
@@ -1711,7 +1714,8 @@ function wrapTables(section) {
     // Many columns, or several with paragraphs in them: a wide block, like a figure.
     if (cols >= 5 || (cols >= 4 && tbl.querySelector('.tbl-long'))) wrap.classList.add('tbl-wide');
     if (tbl.querySelector('[colspan], [rowspan]')) return;
-    const body = rows.filter(r => !r.closest('thead') && ![...r.cells].every(c => c.tagName === 'TH'));
+    const headCell = c => c.tagName === 'TH' || c.classList.contains('tbl-corner');
+    const body = rows.filter(r => !r.closest('thead') && ![...r.cells].every(headCell));
     if (!body.length) return;
     const text = c => (c?.textContent || '').trim().replace(/\s+/g, '');
     for (let i = 1; i < cols; i++) {
@@ -2109,12 +2113,15 @@ async function go(id, { push = true, scroll = true, restore = false, at = null, 
    pager ends in a Home row. Home is also the logo and `h`.
    On home the bar names the open tab, "Home › Map" (owner decision 8), read
    from the URL (#home/<tab>[/<sub>]) with parseHomeRoute, and drops the
-   counts the sidebar and hero already show. `hash` defaults to the URL; go()
-   passes the route because it paints before the URL changes. */
-const HOME_TAB_LABEL = { paths: 'Paths', map: 'Map', all: 'All topics', progress: 'Progress' };
+   counts the sidebar and hero already show. The name is the tab panel's own
+   (sr-only) heading, not the tab's label: the strip says "Paths" for space,
+   the bar "Reading paths", like the tile and the heading. HOME_TAB_LABEL
+   stands in until home is built. `hash` defaults to the URL; go() passes the
+   route because it paints before the URL changes. */
+const HOME_TAB_LABEL = { paths: 'Reading paths', map: 'Map', all: 'All topics', progress: 'Progress' };
 function homeBarTitle(hash) {
   const r = parseHomeRoute(hash.startsWith('home/') ? hash.slice(5) : '');
-  const tab = $(`#sec-home [role="tab"][data-tab="${r.tab}"]`)?.textContent.trim() || HOME_TAB_LABEL[r.tab] || 'Paths';
+  const tab = $(`#sec-home .tab-panel[data-tab="${r.tab}"] > h2`)?.textContent.trim() || HOME_TAB_LABEL[r.tab] || HOME_TAB_LABEL.paths;
   const sub = r.tab === 'all' && r.sub ? GROUPS.find(g => g.id === r.sub)?.label
             : r.tab === 'paths' && r.sub ? PATHS.find(p => p.id === r.sub)?.title : null;
   return sub ? `${tab} · ${sub}` : tab;
@@ -2282,36 +2289,17 @@ function updateReadButton(id) {
 
 /* ═══════════════ CODE RUNNERS ═══════════════ */
 
-/* The editor needs a name (axe aria-input-field-name): the textarea, and CodeMirror's
-   contenteditable once it mounts. assets/codemirror-init.js mounts after its own
-   top-level await, later than its script's load event, so watch for the editors.
-   In the editor Tab indents; Esc then Tab leaves it (CodeMirror's escape hatch,
-   WCAG 2.1.2). Nothing on screen says so, so the editor's description does. */
+/* The editor needs a name (axe aria-input-field-name). It is set here, on the
+   textarea, before CodeMirror is asked for: with no CodeMirror (offline) the
+   textarea stays and keeps it, and assets/codemirror-init.js copies it onto its
+   contenteditable (EditorView.contentAttributes, so from the first paint) along
+   with the "Escape, then Tab" keyboard hint it owns. */
 const EDITOR_NAME = 'Python code, editable';
-const EDITOR_HINT = 'Tab indents. To leave the editor, press Escape, then Tab.';
 function initRunners(section) {
   $$('.code-input', section).forEach(ta => {
     if (!ta.hasAttribute('data-original')) ta.setAttribute('data-original', ta.value);
     if (!ta.hasAttribute('aria-label')) ta.setAttribute('aria-label', EDITOR_NAME);
   });
-  const name = () => {
-    $$('.code-runner .cm-content:not([aria-label])', section).forEach(c => {
-      const runner = c.closest('.code-runner');
-      const hint = document.createElement('span');
-      hint.className = 'sr-only';
-      hint.id = `${runner.id || section.id + '-runner'}-hint`;
-      hint.textContent = EDITOR_HINT;
-      runner.appendChild(hint);
-      c.setAttribute('aria-label', EDITOR_NAME);
-      c.setAttribute('aria-describedby', hint.id);
-    });
-    return $$('.code-runner', section).every(r => $('.cm-content', r));
-  };
-  if (!name()) {
-    const mo = new MutationObserver(() => { if (name()) mo.disconnect(); });
-    mo.observe(section, { childList: true, subtree: true });
-    setTimeout(() => mo.disconnect(), 60000);   // no CodeMirror (offline): the textarea stays, named
-  }
   loadCodeMirror().catch(() => {});
 }
 

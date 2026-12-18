@@ -1,7 +1,7 @@
 /* =============================================================
    codemirror-init.js  —  CodeMirror 6 IDE editor for ML Guide
-   Loaded on demand by assets/js/lazy.js — only the 2 topics with a
-   code runner ever pay for it.
+   Loaded on demand by assets/js/lazy.js — only a topic with a code
+   runner ever pays for it.
    No build step, no npm — pure CDN via esm.sh
    ============================================================= */
 
@@ -60,6 +60,28 @@ const atlasHighlight = HighlightStyle.define([
 // Map runnerId → EditorView instance so app.js can read/write them
 window.__cmEditors = {};
 
+/* The editor's accessible name and description (axe aria-input-field-name),
+   set through contentAttributes so .cm-content has them from its first paint.
+   The name is the textarea's: app.js initRunners() labels it before this module
+   loads (and before it sees a new runner), and the textarea keeps that name when
+   CodeMirror never arrives (offline). In the editor Tab indents; Esc then Tab
+   leaves it (CodeMirror's escape hatch, WCAG 2.1.2). Nothing on screen says so,
+   so the editor is described by an sr-only hint, one per runner (<runner id>-hint),
+   reused rather than added again if a runner is ever mounted twice. */
+const EDITOR_HINT = 'Tab indents. To leave the editor, press Escape, then Tab.';
+function editorHint(runner) {
+  const id = `${runner.id}-hint`;
+  let hint = document.getElementById(id);
+  if (!hint) {
+    hint = document.createElement('span');
+    hint.className = 'sr-only';
+    hint.id = id;
+    hint.textContent = EDITOR_HINT;
+    runner.appendChild(hint);
+  }
+  return hint;
+}
+
 function mountEditor(runner) {
   const textarea = runner.querySelector('.code-input');
   if (!textarea) return;
@@ -69,6 +91,10 @@ function mountEditor(runner) {
 
   // Store original for reset
   textarea.setAttribute('data-original', initialCode);
+
+  const a11y = { 'aria-describedby': editorHint(runner).id };
+  const name = textarea.getAttribute('aria-label');
+  if (name) a11y['aria-label'] = name;
 
   const view = new EditorView({
     state: EditorState.create({
@@ -88,6 +114,8 @@ function mountEditor(runner) {
           ...defaultKeymap,
           ...historyKeymap,
         ]),
+        // Name and keyboard hint on the contenteditable (see editorHint above)
+        EditorView.contentAttributes.of(a11y),
         // Gutter & line highlighting
         lineNumbers(),
         highlightActiveLine(),
@@ -134,11 +162,10 @@ function mountEditor(runner) {
 
 // Mount on all runners already in DOM, and watch for lazily-loaded runners
 function mountAll() {
-  document.querySelectorAll('.code-runner').forEach(runner => {
-    if (!window.__cmEditors[runner.id]) mountAll_one(runner);
-  });
+  document.querySelectorAll('.code-runner').forEach(mountAll_one);
 }
 
+// One editor per runner id: a runner already mounted (or with no id) is skipped
 function mountAll_one(runner) {
   if (!runner.id || window.__cmEditors[runner.id]) return;
   mountEditor(runner);
@@ -159,12 +186,8 @@ const observer = new MutationObserver(mutations => {
     m.addedNodes.forEach(node => {
       if (node.nodeType !== 1) return;
       // The added node might be a section containing runners, or a runner itself
-      node.querySelectorAll && node.querySelectorAll('.code-runner').forEach(r => {
-        if (!window.__cmEditors[r.id]) mountEditor(r);
-      });
-      if (node.classList && node.classList.contains('code-runner') && !window.__cmEditors[node.id]) {
-        mountEditor(node);
-      }
+      node.querySelectorAll && node.querySelectorAll('.code-runner').forEach(mountAll_one);
+      if (node.classList && node.classList.contains('code-runner')) mountAll_one(node);
     });
   });
 });
