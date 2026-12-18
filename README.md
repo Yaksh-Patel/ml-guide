@@ -160,7 +160,9 @@ history entry (tabs are views of one page, as in SQL Atlas), so Back leaves home
 another page pushes. An unknown tab falls back to Paths and the URL is corrected. The tab strip
 follows the WAI-ARIA tabs pattern (← → Home End, roving tabindex). A deep link or reload of a
 tab keeps the page at the top; `#home/all/<group>` from a topic and `#home/paths/<id>` scroll to
-what they name. On home the top bar reads "Home › <tab>". On a topic it reads
+what they name. On home the top bar reads "Home › <tab>", named by the tab panel's own heading,
+so the Paths tab shows "Reading paths" (and "Reading paths · <path>" with a path open) while
+the strip keeps the short label. On a topic it reads
 "ML Atlas › Group › Topic": ML Atlas links home, the group opens All topics filtered to it (the
 label ellipsises from 1024 to 1199px, icon only below; phones hide the crumbs and the pager
 gets a Home / All topics in <group> row).
@@ -221,6 +223,12 @@ spans the row, and a `.g2` holding a table goes one column under 900px.
 Tables are wrapped in a `.tbl-wrap` scroller by `enhance()` (a focusable, labelled region):
 cells keep a 9ch minimum (26ch for long cells, `.tbl-long`), the first column stays in view
 while scrolling, numeric columns (`.tbl-num`) are right-aligned with tabular figures.
+A header row's empty top-left cell is `<td class="tbl-corner"></td>`, never an empty `<th>`
+(axe empty-table-header): style.css makes it look like the header cells, and `wrapTables()`
+counts it as a header cell. A `<th>` whose only content is maths needs words for screen
+readers: `<span class="sr-only">…</span>` plus the KaTeX in `<span aria-hidden="true">`
+(axe reads no text from `<math>`; the region name skips the hidden part). `.tbl-fit` tables
+narrow their cell gutters to 6px at ≤ 380px so they fit at 360.
 
 A top-level `.card` is an **open section**: no box, a number from a CSS counter, a hairline
 above. A `.card-title` directly in the section (not in a card) is a **part heading** that
@@ -429,7 +437,7 @@ go red is worse than no check.
 | Path | Does |
 |---|---|
 | `tools/check_topics.py` | structural validation. `--all` or named topics |
-| `tools/assets.py` | asset accounting vs a baseline commit, matching each topic by its section id (not its file name); `blocks()`, `codecard()` |
+| `tools/assets.py` | asset accounting vs a baseline commit, matching each topic by its section id (not its file name); a table is a `class="tbl"` or `class="tbl …"` (cell classes like `tbl-corner` do not count); `blocks()`, `codecard()` |
 | `tools/check_css_hooks.py` | every class the JS adds must be matched by a CSS rule — catches dead class hooks, which no smoke test can see |
 | `tools/audit_markup.py` | full tag balance, `.bl` labels, depth-matched boxes, `$` in prose |
 | `tools/kxstrict.mjs` | renders every `$$` block under KaTeX `strict:'error'` |
@@ -447,7 +455,7 @@ go red is worse than no check.
 | `tools/deepcheck.mjs` | real-browser fold check (`--pages calc,backprop,xgb`): folds start closed, label swaps, nothing overflows once open, the close-at-end button (≤ 3 px drift, focus back on the summary), search hits open the right fold, print opens them all |
 | `tools/flowshot.mjs` | real-browser Algorithm Map check, six maps × 1440 / 1024 / 820 / 390: F1 boxes overlap, F2 content overflows its box, F3 a display formula wider than its box (from drawn glyphs; flow.js shrinks to 80% first), F4 an edge label on a box, F5 an edge through a box that is not its end, F6 every declared edge drawn, F7 the map starts fitted |
 | `tools/idle.mjs` | real-browser "goes quiet" check: the six maps × 360 / 390 / 600 / 820 / 1024 / 1440, each with and without reduced motion; after load + 3 s, main-thread tasks over a 2 s window must stay under 5% and layout run ≤ 2 times. Catches ResizeObserver redraw loops (v2.3.1: the reduced-motion rule turned every map redraw into transitions). `--cpu N` throttles Chrome to imitate the slower CI runner (use a longer `--settle` with it). A failing page is traced for 1 s more and the log names what keeps resizing and which attributes are rewritten, since CI logs need a sign-in. ~2 min |
-| `tools/a11y.mjs` | axe-core (WCAG 2.0–2.2 A/AA + best practice) over home's four tabs, all 64 pages and four states (palette, Reset armed, drawer, full-screen map) at 1440 / 390, light and dark; fails on serious / critical. `ALLOW` holds commented false positives, `KNOWN` real problems pending in another file; both fail when an entry goes stale. A page whose load or tab setup throws gets one retry in a fresh context (printed as `retried`); a second failure fails. ~3 min |
+| `tools/a11y.mjs` | axe-core (WCAG 2.0–2.2 A/AA + best practice) over home's four tabs, all 64 pages and four states (palette, Reset armed, drawer, full-screen map) at 1440 / 390, light and dark; fails on serious / critical. `ALLOW` holds commented false positives, `KNOWN` real problems pending in another file; both fail when an entry goes stale. A page whose load or tab setup throws (the browser context included) gets one retry in a fresh context (printed as `retried`); a second failure fails. ~3 min |
 | `tools/layout_check.mjs` | real-browser layout check (puppeteer-core + installed Chrome; serves the repo itself). 22 pages (home's four tabs, one topic per group plus Explainability, the six maps) × 8 widths (390–2560, incl. 768 / 820 / 1024) × 2 themes, folds opened: no sideways scroll, nothing under the "on this page" rail, prose width, rail/dropdown by breakpoint, and A5: the home tab and panel match the route, the tab strip is on the first screen from 1280, no panel over 1.5 screens from 1440; A6 the topic top bar is one row and the title keeps ≥ 120 px. A rail pass (`--heights 700,800,900`, `--rail-pages`) on the longest rails: A7 rail on screen, A8 its contents reachable, A9 the highlighted entry in view. `--expect-fail` marks known gaps, and an entry that starts passing everywhere fails the run. `--shots DIR` saves screenshots |
 
 The `.mjs` tools need jsdom, katex and puppeteer-core, which are not vendored:
@@ -477,6 +485,11 @@ different formula than its own code card.
 within numpy and the standard library. Adding more is a `data-packages` change — Pyodide
 ships scipy, pandas and scikit-learn as native wheels, so `data-packages="pandas"` on the
 runner is all a pandas example needs.
+
+The editor's accessible name is the textarea's ("Python code, editable", set by
+`initRunners()` in app.js, so it survives without CodeMirror); `codemirror-init.js` puts it
+and an sr-only "Escape, then Tab" hint (`<runner id>-hint`) on `.cm-content` through
+`EditorView.contentAttributes`, so the editor is named from its first paint.
 
 `tools/run_runners.py` executes all of them in CI. That check exists because a runner
 promises "press Run and it works" and nothing else in the toolchain ever opens one — which

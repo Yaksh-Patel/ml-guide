@@ -25,12 +25,14 @@ match would report every renamed topic as "new" and check nothing.
 """
 import re, subprocess, sys, pathlib
 
-TBL = 'class="tbl'
+# A table's class list starts with "tbl" ("tbl" or "tbl tbl-fit"); a bare prefix
+# would also count cell classes such as "tbl-corner" and hide a lost table.
+TBL = re.compile(r'class="tbl[ "]')
 
 def counts(src):
     return dict(anim=src.count('anim-wrap'), svg=src.count('<svg'),
                 script=src.count('<script'), runner=src.count('code-runner'),
-                tbl=src.count(TBL), pre=src.count('<pre'))
+                tbl=len(TBL.findall(src)), pre=src.count('<pre'))
 
 def fmt(c):
     return ' '.join('%s=%d' % (k, v) for k, v in c.items())

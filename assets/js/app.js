@@ -1699,7 +1699,9 @@ function wrapTables(section) {
     wrap.classList.add('tbl-wrap');
     wrap.tabIndex = 0;
     wrap.setAttribute('role', 'region');
-    const head = [...(tbl.rows[0]?.cells || [])].map(c => c.textContent.trim()).filter(Boolean);
+    // A header cell's spoken text: an aria-hidden part (maths shown, with an sr-only twin) is left out
+    const said = c => { const k = c.cloneNode(true); k.querySelectorAll('[aria-hidden="true"]').forEach(e => e.remove()); return k.textContent.trim(); };
+    const head = [...(tbl.rows[0]?.cells || [])].map(said).filter(Boolean);
     let name = head.length ? 'Table: ' + head.slice(0, 3).join(', ') + (head.length > 3 ? '…' : '') : 'Table ' + (n + 1);
     // two tables with the same headers: regions need distinct names (axe landmark-unique)
     if (names.has(name)) name += ` (${n + 1})`;
