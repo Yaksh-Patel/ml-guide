@@ -13,23 +13,23 @@ are the record.
   under reduced motion. flow.js is back to its pre-v2.3 version: both v2.3 / v2.3.1 flow.js
   fixes were aimed at the symptom (the "unsteady KaTeX width" was a font-size transition in
   flight). `idle.mjs --cpu 8 --settle 15000` reproduces the runner locally.
+- 2026-12-17: **CI green.** 75d87e6's validate run (50062923710) passed all five jobs, Idle and
+  a11y included: the first fully green run since the split. Pages deploy green too.
 - Owner's standing rule: as many parallel agents as possible, nested agents, one push per wave.
 - Policy (v2.1): an unsourced company or performance claim is cited or softened, never left as fact.
 
 ## Next session prompt
-> ML Atlas v2.4. Repo: ml-guide-main. Read STATUS.md ("Open items"). First check the CI run for
-> the v2.3.2 push (Idle and a11y should both pass; if Idle fails, its log names what keeps
-> resizing, so ask me to paste that step's tail, and reproduce locally with
-> `idle.mjs --cpu 8 --settle 15000` before changing code); the public API
-> `api.github.com/repos/Yaksh-Patel/ml-guide/actions/runs` (+ `/runs/<id>/jobs`) shows job and
-> step results without gh. Then ask me what I saw on the live site and which open items I want
-> done; plan them as one wave of parallel agents (one owner per file, worktrees, nested agents;
-> the content ones run every card they touch and cite or soften unsourced claims). Merge, run
-> the full CLAUDE.md verify list, commit one commit per batch, push once, update STATUS and give
-> me the next prompt.
+> ML Atlas v2.4. Repo: ml-guide-main. Read STATUS.md ("Open items"). CI was green at 75d87e6;
+> if a later run is red, the public API `api.github.com/repos/Yaksh-Patel/ml-guide/actions/runs`
+> (+ `/runs/<id>/jobs`) shows job and step results without gh, so ask me to paste the failing
+> step's tail (for Idle, reproduce with `idle.mjs --cpu 8 --settle 15000` before changing code).
+> Then ask me what I saw on the live site and which open items I want done; plan them as one
+> wave of parallel agents (one owner per file, worktrees, nested agents; the content ones run
+> every card they touch and cite or soften unsourced claims). Merge, run the full CLAUDE.md
+> verify list, commit one commit per batch, push once, update STATUS and give me the next prompt.
 
 ## Local, not pushed
-- nothing (v2.3.2 pushed)
+- this STATUS update (CI green at 75d87e6); docs only, rides with the next push
 
 ## Open items (none blocks anything)
 - Owner set these aside in v2.3 ("the site is in good condition for reading"); offer them
@@ -84,6 +84,8 @@ are the record.
   default `hist`; the prose gives the `exact` caveat.
 
 ## Log
+- 2026-12-18 — 75d87e6's CI checked: validate run 50062923710 all five jobs green (Idle and
+  a11y included), Pages deploy green. v2.3.2 fix confirmed on the runner. STATUS only.
 - 2026-12-17 — **v2.3.2 (root cause).** b25d493's CI: a11y green again, Idle red on
   `rfflow@390`, `xgbflow@360`, `xgbflow@600` (all reduced motion); rfflow's trace showed no
   resizes and no attribute changes. `idle.mjs --cpu 8 --settle 15000` reproduced exactly that
