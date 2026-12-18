@@ -5,49 +5,40 @@ Read this first each session, update it last. v2 is finished; its plan
 are the record.
 
 ## Now
-- 2026-12-17: **v2.3.2: root cause found.** The a11y timeout and both red Idle runs had one
-  cause: style.css's reduced-motion rule (`transition-duration: .01ms !important` on `*`) gave
-  every element a transition (the default transition-property is `all`), so each map redraw
-  animated its own geometry, resized a node and triggered the next redraw. On the Mac it
-  settled within a frame; on the slower runner it never did. Now `transition: none !important`
-  under reduced motion. flow.js is back to its pre-v2.3 version: both v2.3 / v2.3.1 flow.js
-  fixes were aimed at the symptom (the "unsteady KaTeX width" was a font-size transition in
-  flight). `idle.mjs --cpu 8 --settle 15000` reproduces the runner locally.
-- 2026-12-17: **CI green.** 75d87e6's validate run (50062923710) passed all five jobs, Idle and
-  a11y included: the first fully green run since the split. Pages deploy green too.
+- 2026-12-18: **v2.4 = Wave A (small fixes), local verify green.** The 11 empty header
+  corners are `<td class="tbl-corner">` (looks like a `<th>`, counted as one by wrapTables), 50's
+  maths header has sr-only words, so axe reports **no** rule with violations site-wide (was 48
+  empty-table-header warnings). The editor is named through `EditorView.contentAttributes`
+  (no MutationObserver). Home bar says "Reading paths" on the Paths tab. 37's `.tbl-fit` table
+  fits at 360. a11y.mjs makes its browser context inside the try. assets.py counts tables only.
+  Wave B (unsourced-claims sweep) is backlog, by the owner's choice.
+- 2026-12-17: v2.3.2 fixed the map redraw loop (reduced motion now turns transitions off, not
+  .01ms); CI at 75d87e6 was green in all five jobs.
 - Owner's standing rule: as many parallel agents as possible, nested agents, one push per wave.
 - Policy (v2.1): an unsourced company or performance claim is cited or softened, never left as fact.
 
 ## Next session prompt
-> ML Atlas v2.4. Repo: ml-guide-main. Read STATUS.md ("Open items"). CI was green at 75d87e6;
-> if a later run is red, the public API `api.github.com/repos/Yaksh-Patel/ml-guide/actions/runs`
-> (+ `/runs/<id>/jobs`) shows job and step results without gh, so ask me to paste the failing
-> step's tail (for Idle, reproduce with `idle.mjs --cpu 8 --settle 15000` before changing code).
-> Then ask me what I saw on the live site and which open items I want done; plan them as one
-> wave of parallel agents (one owner per file, worktrees, nested agents; the content ones run
-> every card they touch and cite or soften unsourced claims). Merge, run the full CLAUDE.md
-> verify list, commit one commit per batch, push once, update STATUS and give me the next prompt.
+> ML Atlas v2.5. Repo: ml-guide-main. Read STATUS.md ("Open items", "Backlog"). First check
+> the CI run for the v2.4 push with the public API `api.github.com/repos/Yaksh-Patel/ml-guide/actions/runs`
+> (+ `/runs/<id>/jobs`; no gh); if a step is red, ask me to paste its tail (for Idle, reproduce
+> with `idle.mjs --cpu 8 --settle 15000` before changing code). Then ask me what I saw on the
+> live site (home's Paths tab bar now says "Reading paths"; tables with a blank top-left cell)
+> and whether I want anything from the backlog; plan what I pick as one wave of parallel
+> agents (one owner per file, worktrees, nested agents; content agents run every card they
+> touch and cite or soften unsourced claims). Merge, run the full CLAUDE.md verify list,
+> commit one commit per batch, push once, update STATUS and give me the next prompt.
 
 ## Local, not pushed
-- this STATUS update (CI green at 75d87e6); docs only, rides with the next push
+- nothing (v2.4 pushed)
 
 ## Open items (none blocks anything)
-- Owner set these aside in v2.3 ("the site is in good condition for reading"); offer them
-  again, don't start them unasked.
-- **Unsourced claims not yet swept** (owner skipped content in v2.2): 51's Airbnb, Meta and
-  Walmart/Target bullets; pages not touched in v2.1 were never checked against cite-or-soften (a
-  whole-site sweep is a wave of its own: one content agent per group).
-- **Accessibility leftovers (warn-only in a11y.mjs):** 48 empty corner `<th>` cells (metrics,
-  reg, knn, naivebayes, bipartite…) could be `<td>`. The code editor's name/hint is set by a
-  MutationObserver in app.js; the cleaner fix is `EditorView.contentAttributes` in
-  `assets/codemirror-init.js`.
-- **a11y.mjs `createBrowserContext` outside its try** (seen locally only, v2.3.1): a Chrome
-  that stops answering crashes the run instead of failing one unit; idle.mjs got this fix.
-- **37 table** fits at 390 but still scrolls 14 px at 360 (longest words + the 9ch cell floor).
-- **Home top bar** says "Paths" on the Paths tab; everywhere else says "Reading paths". One line
-  in `homeBarTitle` if you want it changed.
 - **Still only proxies:** WebKit (Playwright, iPhone 13 profile, local only: scripts in
   `/tmp/domtest-l2/pw/`) for iOS Safari, axe for screen readers. Real devices are the owner's.
+
+## Backlog (owner's choice, v2.4: offer, don't start unasked)
+- **Wave B, unsourced-claims sweep:** 51's Airbnb, Meta and Walmart/Target bullets; pages not
+  touched in v2.1 were never checked against cite-or-soften. A wave of its own: one content
+  agent per group, each runs every card it touches, then `reading_times.py --apply`.
 
 ## Notes (how this repo is worked)
 - **Merge recipe:** in each agent worktree `git add -A && git diff --cached --binary <base> >
@@ -84,6 +75,23 @@ are the record.
   default `hist`; the prose gives the `exact` caveat.
 
 ## Log
+- 2026-12-18 — **v2.4 (Wave A).** Two worktree agents + lead. *Tables* (c171261): 11 corner
+  `<th></th>` → `<td class="tbl-corner">` (08, 13, 15, 16, 23, 35, 36, 37, 41 ×2, 61), style.css
+  gives it the `th` look and skips it in row hover (header rows pixel-identical, 1440/390,
+  light/dark, hovered); 50's `|U| × |V|` header gets sr-only "users × items" + aria-hidden KaTeX
+  (axe reads no text from `<math>`); 37's `.tbl-fit` table: 6px gutters at ≤ 380px, 342 → 318 px
+  min-content, fits at 360. *Editor + bar* (99c8a62): codemirror-init.js names `.cm-content` via
+  `EditorView.contentAttributes` (name copied from the textarea, one sr-only hint per runner,
+  reused on remount), app.js's MutationObserver gone, textarea still named without CodeMirror;
+  `homeBarTitle()` reads the tab panel's heading ("Reading paths", "Reading paths · <path>");
+  wrapTables counts `.tbl-corner` as a header cell (without it, 15/16/37/41 lost `.tbl-num`).
+  *Lead* (658f6eb, 746a0e8): a11y.mjs makes the browser context inside the try (simulated
+  timeout: retried, scanned); table region names skip aria-hidden text; assets.py counted the
+  substring `class="tbl` (so `tbl-corner` added tables), now `class="tbl"` / `class="tbl …"`;
+  README. Baseline a11y before: 48 empty-table-header warnings, 0 serious. Verify: structure,
+  markup, CSS hooks 77 / 0 dead, assets no drops, runners 22 / 0 failed, build --verify, smoke
+  57/57, kxstrict 192, kxinline 371, layout both modes, interact 37/37 + 36/36, deepcheck,
+  figure_lint 70 clean, flowshot, idle 72/72, a11y 0 rules with violations, 0 page errors.
 - 2026-12-18 — 75d87e6's CI checked: validate run 50062923710 all five jobs green (Idle and
   a11y included), Pages deploy green. v2.3.2 fix confirmed on the runner. STATUS only.
 - 2026-12-17 — **v2.3.2 (root cause).** b25d493's CI: a11y green again, Idle red on
