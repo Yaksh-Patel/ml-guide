@@ -177,10 +177,13 @@ await Promise.all(Array.from({ length: Math.min(JOBS, units.length) }, async () 
     // the maps redrew for ever (style.css gave every element a .01ms transition; fixed in
     // v2.3.1, guarded by idle.mjs). A timeout that repeats is a page bug: look before
     // raising the limit.
+    // The context is made inside the try: a Chrome that stops answering then fails this
+    // unit (retry, then an ERROR line) instead of crashing the whole run.
     let res, first;
     for (let attempt = 1; attempt <= 2 && !res; attempt++) {
-      const ctx = await browser.createBrowserContext();   // a fresh visitor: no storage carried over
+      let ctx = null;
       try {
+        ctx = await browser.createBrowserContext();   // a fresh visitor: no storage carried over
         const tab = await ctx.newPage();
         await tab.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
         tab.on('dialog', d => d.dismiss());
@@ -190,7 +193,7 @@ await Promise.all(Array.from({ length: Math.min(JOBS, units.length) }, async () 
         const msg = e.message.split('\n')[0];
         if (attempt === 2) res = { id: u.id, width: u.width, results: [], errors: [`scan failed twice: ${first} | ${msg}`] };
         else first = msg;
-      } finally { await ctx.close().catch(() => {}); }
+      } finally { await ctx?.close().catch(() => {}); }
     }
     results.push(res);
   }
