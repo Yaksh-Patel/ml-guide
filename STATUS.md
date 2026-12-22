@@ -8,7 +8,7 @@ are the record.
 - 2026-12-22: **v2.5 done, waiting on the owner's read:** seven content gaps closed. 02 two
   expected-value puzzles (stopping rule, value of information); 03 partial pooling; 11 test setup and
   segment effects; 12 interaction coefficients and uneven variance; 58 cleaning a messy table (pandas).
-  Seven new runners (26 topics have one). `smoke.mjs` caps Check-yourself at 5, so each topic lost one
+  Six new runners (26 topics have one). `smoke.mjs` caps Check-yourself at 5, so each topic lost one
   older question whose point is still on the page. Full verify list green, axe clean. Plan:
   [docs/PLAN-v2.5.md](docs/PLAN-v2.5.md). `/tmp/domtest` is wiped by reboots: copy `tools/*.mjs` to any
   temp folder with jsdom, katex, puppeteer-core and axe-core.
@@ -25,15 +25,10 @@ are the record.
 - Policy (v2.1): an unsourced company or performance claim is cited or softened, never left as fact.
 
 ## Next session prompt
-> ML Atlas v2.5. Repo: ml-guide-main. Read STATUS.md ("Open items", "Backlog"). First check
-> the CI run for the v2.4 push with the public API `api.github.com/repos/Yaksh-Patel/ml-guide/actions/runs`
-> (+ `/runs/<id>/jobs`; no gh); if a step is red, ask me to paste its tail (for Idle, reproduce
-> with `idle.mjs --cpu 8 --settle 15000` before changing code). Then ask me what I saw on the
-> live site (home's Paths tab bar now says "Reading paths"; tables with a blank top-left cell)
-> and whether I want anything from the backlog; plan what I pick as one wave of parallel
-> agents (one owner per file, worktrees, nested agents; content agents run every card they
-> touch and cite or soften unsourced claims). Merge, run the full CLAUDE.md verify list,
-> commit one commit per batch, push once, update STATUS and give me the next prompt.
+> ML Atlas v2.6. Repo: ml-guide-main. Read STATUS.md. v2.5 is live; apply any notes I have on the new
+> cards in topics 02, 03, 11, 12 and 58. Suggest nothing from the backlog unless I ask. If a CI step is
+> red, ask me to paste its tail. Run the CLAUDE.md verify list, commit per batch, push once, and give
+> me the next prompt.
 
 ## Local, not pushed
 - nothing (v2.4 pushed)
