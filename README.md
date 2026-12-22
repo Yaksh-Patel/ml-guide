@@ -464,8 +464,8 @@ The `.mjs` tools need jsdom, katex and puppeteer-core, which are not vendored:
 mkdir -p /tmp/domtest && cd /tmp/domtest && npm init -y >/dev/null && npm i jsdom katex puppeteer-core@24.10.0 axe-core --silent
 cp <repo>/tools/{smoke,kxstrict,kxinline,layout_check,interact,deepcheck,figure_lint,flowshot,idle,a11y}.mjs .
 node smoke.mjs <repo>      # expect: 57/57 checks passed
-node kxstrict.mjs <repo>   # 192 display formulas: 0 failures, 0 strict warnings
-node kxinline.mjs <repo>   # 371 inline formulas: 0 failures, 0 strict warnings
+node kxstrict.mjs <repo>   # 195 display formulas: 0 failures, 0 strict warnings
+node kxinline.mjs <repo>   # 377 inline formulas: 0 failures, 0 strict warnings
 node layout_check.mjs <repo>   # ~5 min; same flags as CI
 ```
 
@@ -481,7 +481,7 @@ different formula than its own code card.
 
 ### Interactive runners
 
-22 topics carry a live editor rather than a static block: every example whose imports stay
+26 topics carry a live editor rather than a static block: every example whose imports stay
 within numpy and the standard library. Adding more is a `data-packages` change — Pyodide
 ships scipy, pandas and scikit-learn as native wheels, so `data-packages="pandas"` on the
 runner is all a pandas example needs.

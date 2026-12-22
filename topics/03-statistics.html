@@ -136,6 +136,61 @@
 </ul>
 <div class="card-body" style="margin-top:8px">It works because the empirical distribution stands in for the population. It fails when the statistic depends on the extreme tail (a maximum), when the sample is tiny, and when observations are dependent — time series need a <em>block</em> bootstrap, not a plain one.</div></div>
 
+<div class="card cg"><div class="card-title">Partial pooling: what to believe about a group with little data</div>
+<div class="card-body">You want a late-delivery rate for every store, and some stores have ten orders. Trusting each store's own rate (<strong>no pooling</strong>) makes the smallest stores look best and worst by luck. Giving everyone the overall rate (<strong>complete pooling</strong>) hides real differences. <strong>Partial pooling</strong> sits between them: each group's estimate is pulled, or <em>shrunk</em>, toward the overall mean, and the less data it has the harder it is pulled.</div>
+<div class="formula math-formula">$$\begin{gathered} \hat{\theta}_j = \frac{n_j\,\bar{y}_j + m\,\bar{y}}{n_j + m} \\[8pt] m = \frac{\text{variance within a group}}{\text{variance between true means}} \end{gathered}$$</div>
+<div class="card-body" style="margin-top:8px">Here n<sub>j</sub> and ȳ<sub>j</sub> are the group's size and mean, and ȳ is the overall mean. Read <em>m</em> as rows of prior: a group with exactly m rows lands halfway. If groups barely differ, m is large and everyone moves to the middle; if they differ a lot, m is small and each keeps its own mean. With an overall late rate of 10% and m = 50:</div>
+<table class="tbl" style="margin-top:8px">
+<tr><th>Store</th><th>Late / orders</th><th>Raw rate</th><th>Weight on its own data</th><th>Pooled rate</th></tr>
+<tr><td>A</td><td>4 / 10</td><td>40.0%</td><td>17%</td><td>15.0%</td></tr>
+<tr><td>B</td><td>30 / 200</td><td>15.0%</td><td>80%</td><td>14.0%</td></tr>
+<tr><td>C</td><td>240 / 2,000</td><td>12.0%</td><td>98%</td><td>12.0%</td></tr>
+<tr><td>D</td><td>0 / 15</td><td>0.0%</td><td>23%</td><td>7.7%</td></tr>
+</table>
+<div class="card-body" style="margin-top:8px">Store A goes from four times the average to about level with B, and D is no longer perfect. This is the same formula as smoothed target encoding in <a href="#featureeng">Feature Engineering</a>, where the groups are categories and the result becomes a feature.</div>
+<div class="box info"><div class="bl">the Bayesian reading</div>
+<p>The overall mean and m act as a prior, here Beta(5, 45): 50 imaginary orders, 5 of them late. Store A's posterior is Beta(9, 51), with mean 15.0% and a 95% <strong>credible interval</strong> of 7.2% to 25.0%. Given that prior, you <em>may</em> say there is a 95% probability the true rate is in there. Estimating the prior from the groups themselves is called empirical Bayes; a hierarchical (mixed-effects) model does it all in one fit.</p></div>
+<div class="box warn"><div class="bl">the common mistakes</div>
+<p><strong>Ranking groups by raw rate.</strong> Both ends of the league table fill up with the smallest groups. Rank the pooled rates, and show n and an interval beside them.</p>
+<p style="margin-top:6px"><strong>Shrinking toward the wrong average.</strong> The method assumes that, before seeing the data, you had no reason to expect one group to differ from another. If island stores are always slower, pool them with each other, not with city stores.</p></div>
+<div class="card-body" style="margin-top:8px;margin-bottom:8px">In the simulation below, 400 stores have known true rates and m is estimated from the data (it comes out at 58; the true value is 50). With 10 orders per store, the typical error is 9.9 points for the raw rate, 4.1 for the overall rate and 3.6 for the pooled one; at 2,000 orders, raw and pooled are nearly the same. The 20 worst-looking stores average 30.3% late on raw rates, 13.9% after pooling, and 14.2% in truth.</div>
+<div class="code-runner" id="runner-stats-pool" data-packages="numpy">
+    <div class="code-runner-header">
+      <span>Python · numpy</span>
+      <div class="runner-btns">
+        <button class="reset-btn" onclick="resetCode('runner-stats-pool')">↺ Reset</button>
+        <button class="run-btn" onclick="runCode('runner-stats-pool')">▶ Run</button>
+      </div>
+    </div>
+    <textarea class="code-input">import numpy as np
+
+rng = np.random.default_rng(0)
+true = rng.beta(5, 45, 400)                      # 400 stores, rates around 10%
+n = rng.choice([10, 50, 200, 2000], 400)         # very unequal order counts
+late = rng.binomial(n, true)
+raw = late / n
+
+# Estimate the overall rate and m from the data, not by taste
+mu = late.sum() / n.sum()
+between = (n * (raw - mu)**2 - mu * (1 - mu)).sum() / (n - 1).sum()
+m = mu * (1 - mu) / between - 1
+pooled = (late + m * mu) / (n + m)
+print(f&quot;overall rate {mu:.3f}, m = {m:.0f}&quot;)
+
+def rmse(est, rows):
+    return 100 * np.sqrt(((est - true)[rows]**2).mean())
+
+print(&quot;orders   raw  overall  pooled   (typical error, points)&quot;)
+for size in [10, 50, 200, 2000]:
+    rows = n == size
+    print(f&quot;{size:6d} {rmse(raw, rows):5.1f} {rmse(mu, rows):8.1f} {rmse(pooled, rows):7.1f}&quot;)
+
+top = np.argsort(-raw)[:20]
+print(f&quot;worst 20 by raw rate: raw {raw[top].mean():.1%}, &quot;
+      f&quot;pooled {pooled[top].mean():.1%}, truth {true[top].mean():.1%}&quot;)</textarea>
+    <pre class="code-output">Click ▶ Run to execute…</pre>
+  </div></div>
+
 <div class="card"><div class="card-title">Which Statistical Test?</div>
 <table class="tbl"><tr><th>Situation</th><th>Test</th><th>Assumption</th></tr>
 <tr><td>Compare means, 2 groups, normal</td><td>t-test (Welch's)</td><td>Normality, independence</td></tr>
@@ -201,9 +256,9 @@ print(f&quot;Welch t={t:.2f}  p={p:.4f}&quot;)</code></pre></div>
 <li><div class="qa-q">A colleague reports a 95% interval from five load-test runs as mean ± 1.96 × s/√5. What is wrong, and how big is the error?</div>
 <details class="qa-a"><summary>Show answer</summary>
 <div class="qa-body">σ was estimated from the same five points, so the standardised mean follows a t with 4 degrees of freedom, not a normal. The right cut-off is 2.776, which makes the interval 42% wider; the 1.96 version, for normal data, covers the true mean only 87.8% of the time. By n ≈ 100 the difference is about 1%, which is why large tests get away with z.</div></details></li>
-<li><div class="qa-q">Group A has 10 users with SD 3, group B has 40 users with SD 1, and the true means are equal. Why would Student's pooled t-test be a bad choice here?</div>
+<li><div class="qa-q">One courier has 3 complaints in 12 deliveries, another has 90 in 900. The overall complaint rate is 5%, and m = 40. Who looks worse after partial pooling, and why?</div>
 <details class="qa-a"><summary>Show answer</summary>
-<div class="qa-body">The pooled test assumes one shared variance, and the pooled estimate is dominated by the large, quiet group, so it understates the noise in the small, noisy one. The statistic swings too far and the test rejects far too often: about 25% of the time in simulation, against the 5% you set. Welch's test estimates each variance separately, stays at 5%, and agrees with the pooled test when the variances really are equal, so use it by default.</div></details></li>
+<div class="qa-body">The second, narrowly. The first shrinks from 25% to (3 + 40 × 0.05)/(12 + 40) = 9.6%, because 12 deliveries carry only 23% of the weight. The second barely moves, from 10% to (90 + 2)/(900 + 40) = 9.8%, because its own data carry 96%. The estimates are close but the certainty is not: 900 deliveries make a strong case that the second courier is above average, while the first mostly needs more data.</div></details></li>
 <li><div class="qa-q">You need a 95% interval for median order value, and later for median latency from a week of per-minute readings. What do you use, and what changes between the two?</div>
 <details class="qa-a"><summary>Show answer</summary>
 <div class="qa-body">The bootstrap: resample with replacement a few thousand times, recompute the median each time, and take the 2.5th and 97.5th percentiles. There is no simple formula for a median's standard error, and the bootstrap does not need one. For the latency series the minutes are not independent, since neighbouring readings move together, so a plain bootstrap gives an interval that is too narrow; resample contiguous blocks instead (a block bootstrap).</div></details></li>

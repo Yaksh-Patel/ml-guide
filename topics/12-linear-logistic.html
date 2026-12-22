@@ -88,6 +88,26 @@
 <div class="box warn"><div class="bl">the sentence to say, and the one to avoid</div>
 <p><strong>Say:</strong> "a one-unit increase multiplies the odds of default by 3.3." <strong>Never say:</strong> "it raises the probability of default by 3.3×" or "by 1.2." The first is wrong about the quantity, the second quotes a log-odds as if it were a probability. If someone needs a probability answer, give the marginal effect at a stated operating point.</p></div></div>
 
+<div class="card cb"><div class="card-title">Reading an interaction coefficient</div>
+<div class="card-body">Add the product x·group to a regression and each group gets its own slope. The coefficient on that product is the <strong>difference between the two slopes</strong>. It is not the effect of x in the second group.</div>
+<div class="formula math-formula">$$\hat y = \beta_0 + \beta_1 x + \beta_2\, g + \beta_3\,(x \cdot g), \qquad g \in \{0, 1\}$$</div>
+<div class="card-body" style="margin-top:8px">Say a course models exam score on tutoring hours, with g = 1 for evening students, and the fit is score = 52 + 3.0·hours + 6·evening − 2.2·(hours × evening). Write out one line per group before you interpret anything:</div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>Group</th><th>Score at 0 hours</th><th>Slope per hour</th><th>At 5 hours</th><th>At 10 hours</th></tr>
+<tr><td>Day (g = 0)</td><td>β₀ = 52</td><td>β₁ = <strong>3.0</strong></td><td>67</td><td>82</td></tr>
+<tr><td>Evening (g = 1)</td><td>β₀ + β₂ = 58</td><td>β₁ + β₃ = 3.0 − 2.2 = <strong>0.8</strong></td><td>62</td><td>66</td></tr>
+<tr><td>Evening minus day</td><td>β₂ = +6</td><td>β₃ = <strong>−2.2</strong></td><td>−5</td><td>−16</td></tr>
+</table>
+<ul class="bul" style="margin-top:10px">
+<li><strong>β₃ = −2.2 does not mean tutoring hurts evening students.</strong> An hour still adds 0.8 points for them. It adds 2.2 fewer than it does for day students</li>
+<li><strong>β₁ is no longer "the effect of hours".</strong> It is the slope for the reference group only, so recoding which group is 0 changes it</li>
+<li><strong>β₂ = 6 is the gap at zero hours, not the average gap.</strong> By 5 hours the gap is −5. Centre hours at 5 and refit: β₂ becomes −5 while both slopes stay the same. Keep both main effects in the model, and centre x where a comparison is useful</li>
+<li><strong>The p-value on β₃ tests whether the slopes differ.</strong> It does not test whether the evening slope is zero. That slope is β₁ + β₃, and its standard error needs the covariance too: √(Var β₁ + Var β₃ + 2 Cov(β₁, β₃))</li>
+</ul>
+<div class="box warn"><div class="bl">in a logistic model</div>
+<p>β₃ is a difference in <em>log-odds</em> slopes, so e<sup>β₃</sup> is a ratio of two odds ratios. It says nothing direct about probabilities. Even with β₃ = 0, a shared coefficient of 0.7 (odds ratio 2.01) moves a group starting at p = 0.50 by +0.168 and one starting at p = 0.05 by only +0.046. If the question is about probabilities, compare predicted probabilities for each group.</p></div>
+<div class="card-body" style="margin-top:10px">The same coefficient is the whole estimate in difference-in-differences, where the two variables are group and period; see <a href="#causal">Causal Inference</a>.</div></div>
+
 <div class="card ca"><div class="card-title">Why one has a closed form and the other does not</div>
 <div class="card-body">Both losses are convex, so both have a single global optimum with no local minima to get stuck in. The difference is whether you can <em>solve</em> for it algebraically.</div>
 <div class="formula math-formula">$$\nabla_w \mathcal{L} = X^{T}\big(\underbrace{\sigma(Xw) - y}_{\text{prediction error}}\big)$$</div>
@@ -102,11 +122,74 @@
 <tr><td><strong>Linearity</strong> (in y, or in the log-odds)</td><td>systematic bias — the model is wrong in a pattern, not at random</td><td>residuals vs fitted shows a curve or a U, not a shapeless band</td></tr>
 <tr><td><strong>Independent observations</strong></td><td>standard errors are too small, so everything looks significant</td><td>autocorrelated residuals; a p-value of 0.001 that will not replicate. Time series and repeated measures always violate this</td></tr>
 <tr><td><strong>No multicollinearity</strong></td><td>coefficients become unstable and uninterpretable — the <em>fit</em> is fine</td><td>VIF &gt; 10; signs that flip when you add a row or drop a feature; huge standard errors on features you know matter</td></tr>
-<tr><td><strong>Homoscedasticity</strong> (linear only)</td><td>OLS is still unbiased but no longer efficient; CIs are wrong</td><td>a fan or cone shape in residuals vs fitted — spread grows with the prediction</td></tr>
+<tr><td><strong>Homoscedasticity</strong> (linear only)</td><td>OLS is still unbiased but no longer efficient; CIs are wrong</td><td>a fan or cone shape in residuals vs fitted — spread grows with the prediction. Fixes are in the next section</td></tr>
 <tr><td><strong>Normal residuals</strong> (linear only)</td><td>only the inference breaks, not the point predictions</td><td>a bent Q-Q plot. Matters least of the five; large n rescues you via the CLT</td></tr>
 <tr><td><strong>No high-leverage outliers</strong></td><td>squared loss means one extreme point can set the slope by itself</td><td>Cook's distance flags a handful of rows; refitting without them moves β materially</td></tr>
 </table>
 <div class="card-body" style="margin-top:10px"><strong>Multicollinearity deserves a number.</strong> VIF<sub>j</sub> = 1/(1 − R²<sub>j</sub>), where R²<sub>j</sub> is from regressing feature j on all the others. At R² = 0.90 the VIF is 10 and the coefficient's standard error is inflated by √10 ≈ <strong>3.2×</strong>. At R² = 0.99, VIF = 100 and the inflation is 10×. That is the mechanism behind "the sign flipped when I added a feature" — the interval was always wide enough to straddle zero, and you were reading noise.</div></div>
+
+<div class="card cg"><div class="card-title">What to do about uneven error variance</div>
+<div class="card-body">When the spread of the residuals changes across the data (heteroscedasticity), the OLS coefficients are still right on average, but the usual standard errors are wrong. First check that the residuals are centred on zero all the way along. A curve means the model is missing a term, and none of these fixes will supply it. If only the spread changes, choose by what you know about it:</div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>Fix</th><th>Use it when</th><th>What it costs</th></tr>
+<tr><td><strong>Robust standard errors</strong> (HC3, or HC1 on large samples)</td><td>you want the same coefficients with an honest interval. The default choice, since it needs no model of the variance</td><td>the estimate stays as noisy as before; intervals can be too narrow in small samples</td></tr>
+<tr><td><strong>Weighted least squares</strong>, weight = 1/variance</td><td>you know where the noise comes from, such as rows that are averages of n<sub>i</sub> records (weight by n<sub>i</sub>)</td><td>you must supply the variance. Badly guessed weights lose precision and make the standard errors wrong again, so pair them with robust ones</td></tr>
+<tr><td><strong>Log the target</strong></td><td>y is positive and its spread grows in proportion to its level, as with prices or incomes</td><td>coefficients become roughly percentage effects, and predictions need converting back to a mean</td></tr>
+<tr><td><strong>Separate models</strong></td><td>the spread jumps between segments whose slopes differ too, such as retail and wholesale customers</td><td>less data per model, and comparing segments takes an extra test</td></tr>
+</table>
+<div class="card-body" style="margin-top:10px">Here is how wrong the usual interval can be. The code simulates 4,000 datasets of 400 rows with a true slope of 2, where the noise grows with x, and counts how often each 95% interval contains the truth:</div>
+<div class="code-runner" id="runner-linlog" data-packages="numpy">
+    <div class="code-runner-header">
+      <span>Python · numpy</span>
+      <div class="runner-btns">
+        <button class="reset-btn" onclick="resetCode('runner-linlog')">↺ Reset</button>
+        <button class="run-btn" onclick="runCode('runner-linlog')">▶ Run</button>
+      </div>
+    </div>
+    <textarea class="code-input">import numpy as np
+
+rng = np.random.default_rng(0)
+n, true_slope = 400, 2.0
+
+def fit(X, y, w=None):
+    &quot;&quot;&quot;Least squares (weighted if w is given) with naive and robust standard errors.&quot;&quot;&quot;
+    w = np.ones(len(y)) if w is None else w
+    bread = np.linalg.inv(X.T @ (X * w[:, None]))
+    b = bread @ (X.T @ (w * y))
+    e = y - X @ b
+    naive = np.sqrt(np.diag(bread) * (w @ e**2) / (len(y) - X.shape[1]))
+    Xe = X * (w * e)[:, None]
+    robust = np.sqrt(np.diag(bread @ (Xe.T @ Xe) @ bread) * len(y) / (len(y) - X.shape[1]))  # HC1
+    return b[1], naive[1], robust[1]
+
+rows = []
+for _ in range(4000):
+    x = rng.exponential(10, n)                   # order size: a few very large ones
+    noise_sd = 1 + 0.5 * x                       # the fan: spread grows with x
+    y = 5 + true_slope * x + rng.normal(0, noise_sd)
+    X = np.column_stack([np.ones(n), x])
+    rows.append(fit(X, y) + fit(X, y, 1 / noise_sd**2))
+r = np.array(rows)
+
+def report(name, slope, se):
+    hit = np.abs(slope - true_slope) &lt; 1.96 * se
+    print(f&quot;{name:14s} mean slope {slope.mean():.3f}  real spread {slope.std():.3f}  &quot;
+          f&quot;claimed SE {se.mean():.3f}  95% CI covers {hit.mean():.1%}&quot;)
+
+report(&quot;OLS, naive SE&quot;,  r[:, 0], r[:, 1])
+report(&quot;OLS, robust SE&quot;, r[:, 0], r[:, 2])
+report(&quot;WLS&quot;,            r[:, 3], r[:, 4])</textarea>
+    <pre class="code-output">Click ▶ Run to execute…</pre>
+  </div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>Method</th><th>Mean slope</th><th>Real spread of the slope</th><th>Average claimed SE</th><th>95% interval covers</th></tr>
+<tr><td>OLS, usual SE</td><td>2.001</td><td>0.095</td><td>0.039</td><td><strong>58.7%</strong></td></tr>
+<tr><td>OLS, robust SE</td><td>2.001</td><td>0.095</td><td>0.089</td><td><strong>93.2%</strong></td></tr>
+<tr><td>WLS, true weights</td><td>2.000</td><td>0.042</td><td>0.041</td><td><strong>94.6%</strong></td></tr>
+</table>
+<div class="card-body" style="margin-top:10px">All three are centred on the right slope. The usual standard error is less than half the real spread, so an interval sold as 95% is right only 59% of the time. Robust errors repair the interval without improving the estimate. WLS also makes the estimate more than twice as precise, but only because it was given the true variances, which you rarely have. In statsmodels the robust version is <code>sm.OLS(y, X).fit(cov_type="HC3")</code>.</div>
+<div class="box warn"><div class="bl">what robust errors do not fix</div>
+<p>They correct the interval on a <em>coefficient</em>. A prediction interval for one new row still assumes the same spread everywhere, so it is too wide where the noise is low and too narrow where it is high. For that, model the variance or use <a href="#loss">quantile loss</a>. Plain robust errors also assume independent rows; repeated measures of the same customer need clustered ones.</p></div></div>
 
 <div class="g2">
 <div class="card cb"><div class="card-title">Regularisation in brief</div>
@@ -189,9 +272,9 @@ print(&quot;odds ratios  &quot;, np.exp(log.coef_[0]).round(3))
 <li><div class="qa-q">A colleague tunes <code>LogisticRegression</code> by grid-searching <code>C</code> over [1, 10, 100] on unscaled features. Name both problems.</div>
 <details class="qa-a"><summary>Show answer</summary>
 <div class="qa-body"><code>C</code> is the inverse penalty (C = 1/λ), so that grid only tries the default and two weaker penalties, never strong regularisation; search log-spaced values on both sides of 1. And the penalty on unscaled features depends on their units, so features measured in large numbers are barely penalised and small-unit ones are crushed. Put a scaler and the model in one <code>Pipeline</code> so it is refit inside each CV fold.</div></details></li>
-<li><div class="qa-q">Your logistic baseline scores 0.81 AUC. XGBoost on the same features scores 0.815. Which do you ship, and what would it mean if the logistic model had matched a boosted model at 0.99?</div>
+<li><div class="qa-q">A spend model gives 1.5 on emails sent and −1.1 on emails × member. A colleague concludes that emails reduce members' spending. The residuals also fan out as predicted spend grows. What do you correct, and what do you check?</div>
 <details class="qa-a"><summary>Show answer</summary>
-<div class="qa-body">Ship the logistic model: half a point of AUC says the problem is mostly linear, and the simple model is cheaper to run, explain and maintain. A large gap would mean real interactions worth chasing. A linear model matching a boosted ensemble at a near-perfect 0.99 is different: that is a leak alarm, so look for a feature that encodes the future before celebrating.</div></details></li>
+<div class="qa-body">The −1.1 is the difference in slopes. The member slope is 1.5 − 1.1 = <strong>+0.4</strong> per email: smaller than for non-members, but still positive. The fan means the usual standard errors can't be trusted, so refit with robust ones before saying whether −1.1 is a real difference. Then test the member slope itself as β₁ + β₃, including their covariance, because the p-value on the interaction doesn't answer that question.</div></details></li>
 <li><div class="qa-q">To forecast total claim cost, someone fits OLS to log(claim size), exponentiates the predictions and sums them. Why will the forecast come out too low?</div>
 <details class="qa-a"><summary>Show answer</summary>
 <div class="qa-body">Regression on log(y) fits the mean of log(y), and exponentiating that gives back roughly the <em>median</em> claim, not the mean. On a long right tail the mean sits well above the median, so the sum underestimates the total. Use a Gamma or Tweedie GLM, which models the mean directly, or apply a retransformation correction.</div></details></li>

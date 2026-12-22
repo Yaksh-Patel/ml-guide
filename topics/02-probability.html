@@ -97,6 +97,57 @@
 <p>A fair die: E[X] = 3.5, E[X²] = 15.167, so Var = 15.167 − 12.25 = 2.917. Two dice summed: E = 7, and because they are independent, Var = 5.833. Correlate them and that second number is simply wrong.</p></div></div>
 </div>
 
+<div class="card ca"><div class="card-title">Two expected-value puzzles: stopping rules and new information</div>
+<div class="card-body"><strong>Puzzle 1: stop at the first sale.</strong> Every call a sales team makes has a 20% chance of a sale, independently of the others. Each rep dials until the first sale, then goes home. Every rep's day ends on a success, so does the team's sales-per-call rate climb above 20%?</div>
+<div class="card-body" style="margin-top:8px">No. Each rep makes exactly one sale and, on average, 1/0.2 = 5 calls, so over many reps sales ÷ calls = 1/5 = <strong>20%</strong>. The rule decides how many calls happen, not how any call turns out. The same holds for any rule that uses only the results so far and stops after a finite number of calls on average.</div>
+<div class="box warn"><div class="bl">the common mistake</div>
+<p><strong>Averaging each rep's own rate.</strong> A rep who sells on call 1 scores 100%, on call 2 scores 50%, and the average of those rates is <strong>40.2%</strong>, twice the truth, because a lucky one-call day counts as much as an unlucky twelve-call day. Divide total sales by total calls instead.</p>
+<p style="margin-top:6px">The 20% also needs every rep to be equally good. Mix equal numbers of 10% and 30% reps and the weak ones make 10 calls each against 3.3, so the team rate is 15%, not 20%. And a stopping rule that leaves the rate alone can still wreck a p-value: see peeking in <a href="#abtest">A/B Testing &amp; Experimentation</a>.</p></div>
+<div class="card-body" style="margin-top:12px"><strong>Puzzle 2: pay now, or look first.</strong> A deal costs 40 to join and pays 100 if at least three of four pilot stores hit their target. Each store is an independent 50/50. Do you join, and what is it worth to see some results before deciding, at the same price?</div>
+<div class="card-body" style="margin-top:8px">Blind, the chance is 5/16, so the payout is worth 31.25 against a cost of 40: decline. Now let the first store report. If it hits, you need two of the other three, the chance is 1/2 and the payout is worth 50: join for a profit of 10. If it misses, you need all three, the chance is 1/8 and it is worth 12.5: walk away. Looking first is worth ½ × 10 + ½ × 0 = <strong>5</strong>.</div>
+<table class="tbl" style="margin-top:8px">
+<tr><th>Results seen before deciding</th><th>Join when</th><th>Expected profit</th></tr>
+<tr><td>0</td><td>never</td><td>0</td></tr>
+<tr><td>1</td><td>it hit</td><td>5.00</td></tr>
+<tr><td>2</td><td>both hit</td><td>8.75</td></tr>
+<tr><td>3</td><td>two or three hit</td><td>11.25</td></tr>
+<tr><td>4</td><td>three or four hit</td><td>18.75</td></tr>
+</table>
+<div class="box mem"><div class="bl">the intuition to keep</div>
+<p>News does not change the average, only the spread: ½ × 50 + ½ × 12.5 is still 31.25. <strong>The gain comes from being able to walk away.</strong> If you would join, or decline, whatever the result says, the result is worth nothing to you.</p></div>
+<div class="card-body" style="margin-top:8px;margin-bottom:8px">Both answers by simulation, which should land within about 0.1 of the table:</div>
+<div class="code-runner" id="runner-prob-ev" data-packages="numpy">
+    <div class="code-runner-header">
+      <span>Python · numpy</span>
+      <div class="runner-btns">
+        <button class="reset-btn" onclick="resetCode('runner-prob-ev')">↺ Reset</button>
+        <button class="run-btn" onclick="runCode('runner-prob-ev')">▶ Run</button>
+      </div>
+    </div>
+    <textarea class="code-input">import numpy as np
+
+rng = np.random.default_rng(0)
+
+# Puzzle 1: 200,000 reps, each dials until the first sale, p = 0.2 per call
+calls = rng.geometric(0.2, 200_000)
+print(f&quot;calls per rep          {calls.mean():.2f}&quot;)                 # 5.00
+print(f&quot;sales / all calls      {len(calls) / calls.sum():.3f}&quot;)     # 0.200
+print(f&quot;average of reps&#x27; rates {(1 / calls).mean():.3f}&quot;)           # 0.402
+
+# Puzzle 2: four 50/50 stores, 100 back if at least three hit, 40 to join
+hits = rng.random((400_000, 4)) &lt; 0.5
+payout = 100 * (hits.sum(axis=1) &gt;= 3)
+for k in range(5):
+    seen = hits[:, :k].sum(axis=1)               # hits so far
+    profit = 0
+    for s in range(k + 1):
+        group = seen == s
+        value = payout[group].mean()             # worth of the deal now
+        profit += group.mean() * max(value - 40, 0)
+    print(f&quot;decide after {k} results: {profit:5.2f}&quot;)</textarea>
+    <pre class="code-output">Click ▶ Run to execute…</pre>
+  </div></div>
+
 <div class="card cg"><div class="card-title">Normal, Bernoulli or Student's t: choose by what you are modelling</div>
 <div class="card-body">The three get mixed up because they meet in the same A/B test: each user's conversion is Bernoulli, the conversion rate is an average of those and so approximately normal, and a test on a small-sample mean uses t. Know their vital statistics and the right one is usually obvious.</div>
 <table class="tbl" style="margin-top:8px">
@@ -195,9 +246,9 @@ print(f&quot;E[x] = {x.mean():.3f}  vs  {prior*8 + (1-prior)*2:.3f}&quot;)</text
 <li><div class="qa-q">A Naive Bayes spam filter outputs 0.9999 for most spam and 0.0001 for most ham. Can you use those numbers as probabilities in a cost calculation?</div>
 <details class="qa-a"><summary>Show answer</summary>
 <div class="qa-body">No. Naive Bayes multiplies per-word likelihoods as if words were conditionally independent given the class, so correlated words ("space", "shuttle") count as separate evidence and the product is pushed to the extremes. That bias hits every class in the same direction, so the ranking and the argmax survive. Use it to rank, and calibrate on held-out data before treating the score as a probability.</div></details></li>
-<li><div class="qa-q">An analyst writes "p = 0.03, so there is a 3% chance the new feature has no effect." Which probability rule is being broken?</div>
+<li><div class="qa-q">A contract costs 50 and pays 90 if two suppliers both pass an audit. Each passes with probability 2/3, independently. Would you sign now, and what is it worth to see the first audit before deciding?</div>
 <details class="qa-a"><summary>Show answer</summary>
-<div class="qa-body">The conditional has been inverted. A p-value is P(data this extreme | no effect); the analyst reported it as P(no effect | data). Getting from one to the other needs Bayes' theorem and a prior on the effect being real, exactly as the rare-disease example needs the 1% prevalence. Without a prior, the p-value says nothing about the chance the null is true.</div></details></li>
+<div class="qa-body">Not now: the chance is 4/9, so the payout is worth 40 against a cost of 50. After a pass it is worth 2/3 × 90 = 60, a profit of 10; after a fail it is worth 0 and you walk away. Seeing the audit first is therefore worth 2/3 × 10 = 6.67. The average payout has not moved (2/3 × 60 = 40); the gain is entirely the right to decline.</div></details></li>
 </ol></div>
 
 <aside class="related" aria-labelledby="rel-prob"><div class="rel-h" id="rel-prob">Related</div>

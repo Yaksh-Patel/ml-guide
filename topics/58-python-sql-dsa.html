@@ -46,6 +46,92 @@ cv_scores = cross_val_score(pipe, X, y, cv=StratifiedKFold(5),
 <div class="card-body" style="margin-top:10px"><strong>Note which one is worst.</strong> Row-wise <code>apply</code> reads as idiomatic pandas and is dramatically slower than the explicit loop people are embarrassed to write, because it builds a Series object for every row on top of the same per-row Python dispatch. <code>apply(axis=1)</code> is not a vectorised operation with nicer syntax — it is a loop with overhead, and treating it as the "proper pandas way" is the most common version of this mistake.</div>
 <div class="card-body" style="margin-top:8px">The reason vectorised operations win is that the loop moves into C over a contiguous typed buffer: no per-element boxing, no interpreter dispatch, and the memory access pattern is one the CPU can prefetch. That also tells you when the advice stops applying — if the per-row work is genuinely irreducible Python (calling an API, parsing irregular text), vectorising buys nothing, and the answer is to reduce the number of rows or move to a real parallel framework rather than to keep looking for a clever one-liner.</div></div>
 
+<div class="card"><div class="card-title">Cleaning a messy table, in an order that works</div>
+<div class="card-body">Many pandas rounds hand you a dirty table and watch what you check first. The order matters because each step can hide the next one's problem: two copies of a row do not look like duplicates while one says "pune " and the other says "Pune". So fix types and labels first, deduplicate second, then deal with gaps and extremes, and merge last. Print a count at every step, so you can say what changed.</div>
+<table class="tbl" style="margin-top:10px">
+<tr><th>Problem</th><th>How to find it</th><th>What to do</th></tr>
+<tr><td>Wrong types</td><td><code>df.dtypes</code>; a numeric column that shows as text</td><td><code>pd.to_numeric</code> or <code>pd.to_datetime</code> with <code>errors='coerce'</code>, then count the new blanks and read the values that failed</td></tr>
+<tr><td>Inconsistent labels</td><td><code>df.city.value_counts(dropna=False)</code></td><td>Trim, fix case, then map true synonyms with a short dictionary you can defend</td></tr>
+<tr><td>Duplicates</td><td><code>df.duplicated().sum()</code>, then <code>df.order_id.is_unique</code></td><td>Drop exact copies. If a key repeats with <em>different</em> values, choose a rule, such as keeping the latest</td></tr>
+<tr><td>Missing values</td><td><code>df.isna().mean()</code>, overall and by group</td><td>Ask why it is blank before filling. For a model, add a flag as well (<a href="#featureeng">Feature Engineering</a>) and fit the fill value on training rows only</td></tr>
+<tr><td>Outliers</td><td><code>df.describe()</code>, mean against median, the IQR fence</td><td>Flag and trace to the source. Correct a proven error, keep a real extreme, and report results with and without it</td></tr>
+<tr><td>Merges</td><td>Row count before and after, unmatched keys, one total</td><td><code>validate='many_to_one'</code> and <code>indicator=True</code></td></tr>
+</table>
+<div class="card-body" style="margin-top:10px">Here is the whole pass on 11 rows of invented orders with every one of these faults. Run it, then break it.</div>
+<div class="code-runner" id="runner-coding" data-packages="pandas">
+    <div class="code-runner-header">
+      <span>Python · pandas</span>
+      <div class="runner-btns">
+        <button class="reset-btn" onclick="resetCode('runner-coding')">↺ Reset</button>
+        <button class="run-btn" onclick="runCode('runner-coding')">▶ Run</button>
+      </div>
+    </div>
+    <textarea class="code-input">import pandas as pd
+
+raw = pd.DataFrame([
+    (101, &#x27;C1&#x27;, &#x27;Pune&#x27;,   &#x27;1,200&#x27;, &#x27;2026-03-01&#x27;),
+    (102, &#x27;C2&#x27;, &#x27;pune &#x27;,  &#x27;950&#x27;,   &#x27;2026-03-02&#x27;),
+    (102, &#x27;C2&#x27;, &#x27;Pune&#x27;,   &#x27;950&#x27;,   &#x27;2026-03-02&#x27;),   # same order, sent twice
+    (103, &#x27;C3&#x27;, &#x27;Mumbai&#x27;, &#x27;N/A&#x27;,   &#x27;2026-03-02&#x27;),
+    (104, &#x27;C1&#x27;, &#x27;PUNE&#x27;,   &#x27;1,100&#x27;, &#x27;2026-02-30&#x27;),   # no such day
+    (105, &#x27;C4&#x27;, &#x27;Bombay&#x27;, &#x27;980&#x27;,   &#x27;2026-03-04&#x27;),
+    (106, &#x27;C2&#x27;, &#x27;Mumbai&#x27;, &#x27;95000&#x27;, &#x27;2026-03-05&#x27;),   # 950.00 without its point?
+    (107, &#x27;C9&#x27;, &#x27;mumbai&#x27;, &#x27;1,050&#x27;, &#x27;2026-03-05&#x27;),
+    (108, &#x27;C3&#x27;, &#x27;Pune&#x27;,   &#x27;890&#x27;,   &#x27;2026-03-06&#x27;),
+    (109, &#x27;C9&#x27;, &#x27;Mumbai&#x27;, &#x27;1,300&#x27;, &#x27;2026-03-07&#x27;),
+    (110, &#x27;C1&#x27;, &#x27;Pune&#x27;,   &#x27;&#x27;,      &#x27;2026-03-07&#x27;),
+], columns=[&#x27;order_id&#x27;, &#x27;cust&#x27;, &#x27;city&#x27;, &#x27;amount&#x27;, &#x27;day&#x27;])
+df = raw.copy()
+
+# 1. TYPES: text sorts as text. Convert, then count what failed to convert.
+print(&#x27;max of the text column:&#x27;, raw.amount.max())
+df[&#x27;amount&#x27;] = pd.to_numeric(df.amount.str.replace(&#x27;,&#x27;, &#x27;&#x27;), errors=&#x27;coerce&#x27;)
+df[&#x27;day&#x27;] = pd.to_datetime(df.day, format=&#x27;%Y-%m-%d&#x27;, errors=&#x27;coerce&#x27;)
+print(&#x27;max as a number:&#x27;, df.amount.max())
+print(&#x27;unparsed: amount&#x27;, df.amount.isna().sum(), &#x27;| day&#x27;, df.day.isna().sum())
+
+# 2. LABELS: trim and fix case, then map true synonyms by hand.
+df[&#x27;city&#x27;] = df.city.str.strip().str.title().replace({&#x27;Bombay&#x27;: &#x27;Mumbai&#x27;})
+print(&#x27;cities:&#x27;, raw.city.nunique(), &#x27;-&gt;&#x27;, df.city.nunique())
+
+# 3. DUPLICATES: only after the labels agree, and check the key as well.
+print(&#x27;exact duplicates: raw&#x27;, raw.duplicated().sum(), &#x27;| cleaned&#x27;, df.duplicated().sum())
+df = df.drop_duplicates()
+assert df.order_id.is_unique
+print(&#x27;rows:&#x27;, len(raw), &#x27;-&gt;&#x27;, len(df))
+
+# 4. MISSING: flag, do not fill yet.
+df[&#x27;amount_missing&#x27;] = df.amount.isna()
+
+# 5. OUTLIERS: flag for a look, do not delete.
+q1, q3 = df.amount.quantile([.25, .75])
+df[&#x27;amount_odd&#x27;] = df.amount &gt; q3 + 1.5 * (q3 - q1)
+z = (df.amount - df.amount.mean()) / df.amount.std()
+print(f&#x27;IQR fence {q3 + 1.5 * (q3 - q1):,.0f} flags {df.amount_odd.sum()} | largest z {z.max():.2f}&#x27;)
+print(f&#x27;mean {df.amount.mean():,.0f} | median {df.amount.median():,.0f}&#x27;)
+
+# 6. MERGE: C2 is listed twice, C9 is not listed at all.
+cust = pd.DataFrame({&#x27;cust&#x27;:    [&#x27;C1&#x27;, &#x27;C2&#x27;, &#x27;C2&#x27;, &#x27;C3&#x27;, &#x27;C4&#x27;],
+                     &#x27;tier&#x27;:    [&#x27;gold&#x27;, &#x27;basic&#x27;, &#x27;gold&#x27;, &#x27;basic&#x27;, &#x27;gold&#x27;],
+                     &#x27;updated&#x27;: [1, 1, 2, 1, 1]})
+bad = df.merge(cust, on=&#x27;cust&#x27;)
+print(f&#x27;inner merge: {len(df)} -&gt; {len(bad)} rows, but {bad.order_id.nunique()} orders&#x27;)
+print(f&#x27;  total {df.amount.sum():,.0f} -&gt; {bad.amount.sum():,.0f}&#x27;)
+try:
+    df.merge(cust, on=&#x27;cust&#x27;, how=&#x27;left&#x27;, validate=&#x27;many_to_one&#x27;)
+except pd.errors.MergeError as e:
+    print(&#x27;validate says:&#x27;, str(e).splitlines()[0])
+
+latest = cust.sort_values(&#x27;updated&#x27;).drop_duplicates(&#x27;cust&#x27;, keep=&#x27;last&#x27;)
+out = df.merge(latest, on=&#x27;cust&#x27;, how=&#x27;left&#x27;, validate=&#x27;many_to_one&#x27;, indicator=True)
+assert len(out) == len(df)
+print(&#x27;fixed:&#x27;, len(out), &#x27;rows | orders with no customer:&#x27;, (out._merge == &#x27;left_only&#x27;).sum())</textarea>
+    <pre class="code-output">Click ▶ Run to execute…</pre>
+  </div>
+<div class="card-body" style="margin-top:10px"><strong>Deduplicating first would have missed the repeat.</strong> The raw table has 0 exact duplicates; after the labels are cleaned it has 1, and 11 rows become 10.</div>
+<div class="card-body" style="margin-top:8px"><strong>The "three standard deviations" rule cannot work here.</strong> The order of 95,000 pulls the mean up to 12,809 while the median stays at 1,075, yet its z-score is only 2.47. An extreme value inflates the standard deviation it is judged by, and among $n$ values no z-score can exceed $(n-1)/\sqrt{n}$, which is 2.47 for the 8 amounts here. The IQR fence, at 1,604, catches it. The value looks like 950.00 with its decimal point lost, but that is a guess until the source confirms it.</div>
+<div class="card-body" style="margin-top:8px"><strong>The common mistake is trusting a matching row count after a merge.</strong> The inner merge goes from 10 rows to 10 rows and is wrong twice: customer C2 is listed twice, which adds two rows, and C9 is not listed, which removes two. Only 8 orders survive, and the total jumps from 102,470 to 196,070. <code>validate='many_to_one'</code> raises an error on the repeated key. A left merge keeps the unlisted customer's orders, and <code>indicator=True</code> lets you count them: 2.</div></div>
+
 <div class="card"><div class="card-title">SQL — data science patterns</div>
 <div class="formula-block"><div class="formula-lang-tag"><span>🗃️ SQL</span></div><pre class="language-sql"><code class="language-sql">-- Running average payment rate (window function)
 SELECT customer_id, month,
@@ -102,7 +188,7 @@ WHERE d.customer_id IS NOT NULL;</code></pre></div>
 <ul class="bul">
   <li><strong>Shuffled K-fold on time-ordered data.</strong> A <code>Pipeline</code> does not fix this one; it needs <code>TimeSeriesSplit</code> (<a href="#crossval">Cross-Validation</a>)</li>
   <li><strong><code>df.apply(axis=1)</code> mistaken for vectorisation.</strong> It is a per-row loop with extra overhead, slower even than the explicit loop it is meant to replace</li>
-  <li><strong>Membership tests against a list.</strong> O(n) per test where a set is O(1), for one character of difference in the type</li>
+  <li><strong>Membership tests against a list.</strong> O(n) per test where a set is O(1), for one character of difference in the type. To deduplicate a list and keep its order, use <code>dict.fromkeys(ids)</code></li>
   <li><strong>A filter on the right table in <code>WHERE</code> after a LEFT JOIN.</strong> It silently becomes an INNER JOIN and drops the unmatched rows — in a training set, that is the negative class disappearing. Put the predicate in <code>ON</code></li>
   <li><strong><code>ROWS</code> where <code>RANGE</code> was meant.</strong> "6 preceding rows" is not "6 preceding days" once dates are missing, and the rolling feature is quietly wrong</li>
   <li><strong>Self-joins and correlated subqueries where a window function fits.</strong> Slower, and read as unfamiliarity with anything after SQL-92</li>
@@ -185,9 +271,9 @@ print(f&quot;list {timed(lambda: sum(x in big for x in probes)):.0f} ms vs &quot
 <li><div class="qa-q">You need the "top 3 products per category by revenue", and two products tie for third place. Which of <code>ROW_NUMBER</code>, <code>RANK</code> and <code>DENSE_RANK</code> do you use?</div>
 <details class="qa-a"><summary>Show answer</summary>
 <div class="qa-body">It depends on what the business wants, which is why you ask. <code>ROW_NUMBER</code> returns exactly three rows and drops one of the tied products arbitrarily. <code>RANK</code> keeps both tied products (four rows) and would skip rank 4. <code>DENSE_RANK</code> returns the products with the top three distinct revenues, which can be many more than three rows.</div></details></li>
-<li><div class="qa-q">A colleague deduplicates two million user ids with <code>if uid not in seen: seen.append(uid)</code>, where <code>seen</code> is a list. It has been running for an hour. Why, and what is the fix?</div>
+<li><div class="qa-q">You inner-join 10,000 orders to a customer table and get exactly 10,000 rows back. Is the merge safe?</div>
 <details class="qa-a"><summary>Show answer</summary>
-<div class="qa-body"><code>in</code> on a list scans it, so each check is O(n) and the whole loop is O(n²). Make <code>seen</code> a set: membership is O(1) on average, the loop becomes O(n), and the page's own timing shows about five orders of magnitude between the two at a million items. If order does not matter, <code>set(ids)</code> does it in one line; if it does, <code>dict.fromkeys(ids)</code> keeps first-seen order.</div></details></li>
+<div class="qa-body">Not proven. Customers listed twice add rows and customers missing from the table remove them, and the two can cancel. Check that the customer key is unique (<code>validate='many_to_one'</code>), count the unmatched orders with a left merge and <code>indicator=True</code>, and compare one total, such as revenue, before and after.</div></details></li>
 <li><div class="qa-q">The scaler and model are wrapped in a <code>Pipeline</code> and scored with shuffled 5-fold cross-validation on two years of transactions. Is the score honest?</div>
 <details class="qa-a"><summary>Show answer</summary>
 <div class="qa-body">No. The pipeline stops preprocessing from seeing the held-out fold, but shuffled folds still train on transactions from after the ones they are tested on, so the model is scored with knowledge of the future. Use a time-ordered split such as <code>TimeSeriesSplit</code>, keeping the pipeline inside it.</div></details></li>

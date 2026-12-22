@@ -5,6 +5,13 @@ Read this first each session, update it last. v2 is finished; its plan
 are the record.
 
 ## Now
+- 2026-12-22: **v2.5 done, waiting on the owner's read:** seven content gaps closed. 02 two
+  expected-value puzzles (stopping rule, value of information); 03 partial pooling; 11 test setup and
+  segment effects; 12 interaction coefficients and uneven variance; 58 cleaning a messy table (pandas).
+  Seven new runners (26 topics have one). `smoke.mjs` caps Check-yourself at 5, so each topic lost one
+  older question whose point is still on the page. Full verify list green, axe clean. Plan:
+  [docs/PLAN-v2.5.md](docs/PLAN-v2.5.md). `/tmp/domtest` is wiped by reboots: copy `tools/*.mjs` to any
+  temp folder with jsdom, katex, puppeteer-core and axe-core.
 - 2026-12-18: **v2.4 = Wave A (small fixes), local verify green.** The 11 empty header
   corners are `<td class="tbl-corner">` (looks like a `<th>`, counted as one by wrapTables), 50's
   maths header has sr-only words, so axe reports **no** rule with violations site-wide (was 48
