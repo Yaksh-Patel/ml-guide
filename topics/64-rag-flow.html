@@ -246,7 +246,8 @@
 <li><strong>Caching.</strong> Identical and near-identical questions are answered from a cache keyed on the query embedding, skipping Steps 6 to 11</li>
 </ul>
 <div class="box warn"><div class="bl">faithful is not the same as correct</div>
-<p>A common misreading of the evaluation band is that a high faithfulness score means the answer is right. Faithfulness only asks whether each claim is supported by the chunks that were retrieved. If retrieval returned an outdated policy page, an answer that repeats it exactly scores 1.0 and is wrong. That is why faithfulness is read together with context recall against a reference answer, and why a drop in answer quality is diagnosed from the retrieval side first.</p></div></div>
+<p>A common misreading of the evaluation band is that a high faithfulness score means the answer is right. Faithfulness only asks whether each claim is supported by the chunks that were retrieved. If retrieval returned an outdated policy page, an answer that repeats it exactly scores 1.0 and is wrong. That is why faithfulness is read together with context recall against a reference answer, and why a drop in answer quality is diagnosed from the retrieval side first.</p></div>
+<div class="card-body" style="margin-top:8px"><a href="https://yaksh-patel.github.io/blog/2026/12/29/llm-app-02-grounded-answers/" target="_blank" rel="noopener"><strong>Worked example →</strong></a> The small documentation assistant I built checks its citations in code, and some of its answers still cite a real source and get the question wrong.</div></div>
 
 <aside class="related" aria-labelledby="rel-ragflow"><div class="rel-h" id="rel-ragflow">Related</div>
 <ul class="rel-list">

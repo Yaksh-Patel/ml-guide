@@ -312,7 +312,8 @@ response = client.messages.create(
 <li><strong>Constrain tool arguments by schema and validate them outside the model</strong> — an allowlist of recipients beats asking the model to be careful about who it emails</li>
 <li><strong>Log every action with its justification</strong>, because detection is the only layer that works after prevention fails</li>
 </ul>
-<div class="card-body" style="margin-top:8px"><strong>The framing worth carrying:</strong> treat every observation the loop ingests as hostile user input, and design so that a fully compromised model cannot do unacceptable damage. Any mitigation that relies on the model resisting persuasion is a soft control, not a boundary.</div></div>
+<div class="card-body" style="margin-top:8px"><strong>The framing worth carrying:</strong> treat every observation the loop ingests as hostile user input, and design so that a fully compromised model cannot do unacceptable damage. Any mitigation that relies on the model resisting persuasion is a soft control, not a boundary.</div>
+<div class="card-body" style="margin-top:8px"><a href="https://yaksh-patel.github.io/blog/2026/12/29/llm-app-04-agent-injection-cost/" target="_blank" rel="noopener"><strong>Worked example →</strong></a> In a small test I ran, a 9B model obeyed 3 of 12 instructions planted in a document, the same 3 with or without a prompt rule telling it to ignore them.</div></div>
 
 <!-- Evaluation -->
 <div class="card cp"><div class="card-title">Evaluating agents — much harder than evaluating LLMs</div>

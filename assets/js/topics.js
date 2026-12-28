@@ -154,7 +154,7 @@ export const GROUPS = [
       { id: 'rag', num: '44', title: 'RAG & Retrieval', blurb: 'Chunking, hybrid search, reranking, RAGAS eval', short: 'RAG & Retrieval',
         file: 'topics/44-rag.html', time: 18, prereqs: ['llm', 'vectordb'] },
       { id: 'agents', num: '45', title: 'Agentic AI', blurb: 'ReAct, tool calling, multi-agent, memory, guardrails', short: 'Agentic AI',
-        file: 'topics/45-agentic-ai.html', time: 18, prereqs: ['llm', 'rag'] },
+        file: 'topics/45-agentic-ai.html', time: 19, prereqs: ['llm', 'rag'] },
       { id: 'multimodal', num: '46', title: 'Multimodal Models', blurb: 'CLIP, LLaVA, vision-language, image-text embeddings', short: 'Multimodal Models',
         file: 'topics/46-multimodal.html', time: 15, prereqs: ['cnn', 'bert'] },
     ],

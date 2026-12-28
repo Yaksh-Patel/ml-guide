@@ -223,6 +223,7 @@
 <tr><td><strong>Answer correctness</strong></td><td>Is the final answer factually correct? (requires ground truth)</td><td>Semantic + factual similarity to reference answer</td><td>&gt;0.75</td></tr>
 </table>
 <div class="box info" style="margin-top:10px"><div class="bl">the two failure modes look nothing alike</div><p>A RAG system that retrieves badly and one that generates badly produce different symptoms, and conflating them wastes weeks. <strong>Retrieval failure</strong> looks like a confident, well-written answer about the wrong thing — or "I don't have information on that" when the document plainly exists. <strong>Generation failure</strong> looks like an answer contradicting a chunk that was correctly retrieved and is sitting in the context. The first is fixed by chunking, hybrid search and reranking; the second by prompting, a better model, or enforced citation. <strong>Log the retrieved chunks alongside every answer</strong> — without them you cannot tell which you have, and most teams add this after building the pipeline rather than before.</p></div>
+<div class="card-body" style="margin-top:8px"><a href="https://yaksh-patel.github.io/blog/2026/12/29/llm-app-01-search/" target="_blank" rel="noopener"><strong>Worked example →</strong></a> In a small documentation assistant I built, a 9B model got 44 of 51 test questions fully right when search found a right section, and 2 of 16 when it did not.</div>
 </div>
 
 <div class="card cg"><div class="card-title">Retrieval metrics (without LLM judge)</div>
