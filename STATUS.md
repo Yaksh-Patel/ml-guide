@@ -5,6 +5,10 @@ Read this first each session, update it last. v2 is finished; its plan
 are the record.
 
 ## Now
+- 2026-12-30: 37 Attention's √dₖ "Rule of thumb" said the divisor does not change as heads are added; now
+  says that at a fixed width more heads means a smaller dₖ and divisor (matches its Check yourself).
+  No repeats elsewhere in the repo. Full verify list green. `ds-docs-rag` keeps its frozen copy of the
+  old text on purpose (test in progress).
 - 2026-12-29: one "Worked example" link each from 42, 44, 45 and 64 to the LLM app series on the personal site (numbers come from
   `ds-docs-rag/results`). Python checks, smoke and layout at 390 and 1440 passed. No other change.
 - 2026-12-22: **v2.5 done, waiting on the owner's read:** seven content gaps closed. 02 two

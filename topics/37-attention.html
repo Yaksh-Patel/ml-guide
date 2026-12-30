@@ -116,7 +116,7 @@ d_k &= \text{key/query dimension (scale factor prevents softmax saturation)}
 <tr><td><strong>Divided by √64 = 8</strong></td><td>1</td><td>0.731</td><td><strong>0.197</strong></td></tr>
 </table>
 <div class="card-body" style="margin-top:10px">The unscaled softmax puts 99.97% of its weight on one position — it has become a hard argmax — and the gradient it passes back is <strong>587× smaller</strong>. So the layer stops learning <em>which</em> positions to attend to, because it is already certain, and that certainty came from the dimension of the vectors rather than from the data. Scaling keeps the softmax in the range where it can still be taught.</div>
-<div class="box mem"><div class="bl">Rule of thumb</div><p>dₖ = 64 → divide by 8. dₖ = 512 → divide by ~22.6. The divisor is always √dₖ, and note that it depends on the <em>head</em> dimension, not the model width — so it does not change as you add heads.</p></div></div>
+<div class="box mem"><div class="bl">Rule of thumb</div><p>dₖ = 64 → divide by 8. dₖ = 512 → divide by ~22.6. The divisor is always √dₖ. It depends on the <em>head</em> dimension, not the model width directly: at a fixed width, dₖ = d_model / heads, so more heads means a smaller dₖ and a smaller divisor.</p></div></div>
 <div class="card cg"><div class="card-title">Self-attention vs cross-attention</div>
 <ul class="bul">
   <li><strong>Self-Attention:</strong> Q, K, V all from the <em>same</em> sequence. Each token attends to all other tokens in the same sequence. Used in both Encoder and Decoder self-attention blocks.</li>
