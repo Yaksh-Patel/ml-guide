@@ -1,568 +1,127 @@
-# ML Atlas
+<p align="center">
+  <img src="assets/favicon.svg" width="64" height="64" alt="ML Atlas mark: three inputs meeting at a node.">
+</p>
 
-A field guide to machine learning and data science in 58 topics and 6 algorithm maps — maths and statistics
-through evaluation, classical models, trees, neural networks, deep learning, language models,
-applied domains and production — plus **Algorithm Maps**: step-by-step flowcharts of single
-algorithms (XGBoost, Random Forest). Static site, no build step, hosted on GitHub Pages.
+<h1 align="center">ML Atlas</h1>
 
-Reading order and numbering are defined by the order of `assets/js/topics.js`. The twelve
-groups run Maths & Statistics → Evaluation & Experimentation → Classical Models → Trees &
-Ensembles → Data, Tuning & Interpretation → Neural Network Foundations → Deep Learning
-Architectures → Language Models & the LLM Era → Applied Domains → Production & Governance →
-Reference → Algorithm Maps. A topic's number and file name (`NN-slug.html`) follow its
-position; `tools/renumber.py` keeps them in step. Topic **ids** never change (URLs, reading
-progress and the sandbox's links use them).
+<p align="center">
+  A field guide to machine learning and data science.<br>
+  58 topics and 6 algorithm maps, from maths and statistics to language models and production.
+</p>
+
+<p align="center">
+  <a href="https://yaksh-patel.github.io/ml-guide/"><b>Open the site</b></a> ·
+  <a href="docs/CONTRIBUTING.md">Add or edit a topic</a> ·
+  <a href="#how-it-is-built">How it is built</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Yaksh-Patel/ml-guide/actions/workflows/validate.yml"><img src="https://github.com/Yaksh-Patel/ml-guide/actions/workflows/validate.yml/badge.svg?branch=main" alt="Status of the validate workflow, which checks every topic on each push."></a>
+</p>
+
+<p align="center">
+  <a href="https://yaksh-patel.github.io/ml-guide/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset=".github/readme/home-dark.png">
+      <source media="(prefers-color-scheme: light)" srcset=".github/readme/home-light.png">
+      <img src=".github/readme/home-light.png" width="720" alt="The ML Atlas home page. The sidebar lists twelve groups of topics, each with its own icon and colour. The page offers a first topic, Linear Algebra, a progress tile and six reading paths.">
+    </picture>
+  </a>
+</p>
+
+ML Atlas covers maths and statistics, evaluation, classical models, trees, neural networks, deep learning,
+language models, applied domains and production. Six **algorithm maps** are step-by-step flowcharts of k-means,
+random forest, XGBoost, neural network training, the transformer and RAG. You can read in book order or follow one
+of six reading paths. The pages you mark as read are remembered in your browser and never sent anywhere.
+
+## What a topic looks like
+
+Every topic opens with a 30-second summary, has at least one diagram and a worked code example, and ends with
+check-yourself questions and related topics. The pictures show, in order:
+
+1. a diagram in Bias-Variance Tradeoff
+2. part of the XGBoost map
+3. Python code run in the browser (26 topics have an editor like this)
+4. search across every page
+
+<p align="center">
+  <a href="https://yaksh-patel.github.io/ml-guide/#biasvar"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/topic-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset=".github/readme/topic-light.png">
+    <img src=".github/readme/topic-light.png" width="400" alt="A diagram in the Bias-Variance Tradeoff topic. As model complexity grows, bias falls and variance rises, and total error is lowest at a sweet spot in between.">
+  </picture></a>
+  <a href="https://yaksh-patel.github.io/ml-guide/#xgbflow"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/map-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset=".github/readme/map-light.png">
+    <img src=".github/readme/map-light.png" width="400" alt="Part of the XGBoost map. A decision box asks whether the best gain is above 0 and the depth is below max_depth. No leads to making the node a leaf, yes to splitting it.">
+  </picture></a>
+  <a href="https://yaksh-patel.github.io/ml-guide/#linalg"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/runner-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset=".github/readme/runner-light.png">
+    <img src=".github/readme/runner-light.png" width="400" alt="The code editor in the Linear Algebra topic after pressing Run. The NumPy code is above and its printed results, such as eigenvalues and rank, are below.">
+  </picture></a>
+  <a href="https://yaksh-patel.github.io/ml-guide/"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/search-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset=".github/readme/search-light.png">
+    <img src=".github/readme/search-light.png" width="400" alt="Search open with the words early stopping. It shows 12 results, each naming the topic and the section, with the words highlighted.">
+  </picture></a>
+</p>
+
+## The twelve groups
+
+In reading order, left to right and top to bottom:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/groups-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset=".github/readme/groups-light.svg">
+    <img src=".github/readme/groups-light.svg" width="640" alt="Twelve groups in reading order: Maths and Statistics, 4 topics; Evaluation and Experimentation, 7; Classical Models, 7; Trees and Ensembles, 5; Data, Tuning and Interpretation, 4; Neural Network Foundations, 7; Deep Learning Architectures, 5; Language Models and the LLM Era, 7; Applied Domains, 5; Production and Governance, 4; Reference, 3; Algorithm Maps, 6 maps.">
+  </picture>
+</p>
+
+## Open it
 
 **Live:** https://yaksh-patel.github.io/ml-guide/
+
+### Running locally
+
+Any static server works; the topic fetches need HTTP, not `file://`.
+
+```bash
+python3 -m http.server 8000
+# then open http://localhost:8000
+```
+
+## How it is built
+
+Static site, no build step, hosted on GitHub Pages. Each topic is one HTML file in `topics/`, loaded when you open
+it. One list, `assets/js/topics.js`, sets the order, the numbers, the sidebar, the home page and the search. The
+[architecture page](docs/ARCHITECTURE.md) has the rest.
+
+## Adding or editing a topic
+
+1. To edit, open the topic's file in `topics/`.
+2. To add or move one, write the file, change its entry in `assets/js/topics.js`, then run `tools/renumber.py`.
+3. Run the checks before you push. The [full steps](docs/CONTRIBUTING.md) and the
+   [list of checks](docs/MAINTAINING.md#tools) are in `docs/`.
+
+## Read more
+
+| Page | What is in it |
+|---|---|
+| [Adding or editing a topic](docs/CONTRIBUTING.md) | Reading order and numbering, editing a topic, adding or moving one |
+| [Architecture](docs/ARCHITECTURE.md) | Files, loading, search, keyboard keys, routing, [progress storage](docs/ARCHITECTURE.md#progress-storage) |
+| [Design system](docs/DESIGN.md) | [Layout](docs/DESIGN.md#layout), group colours and icons, motion, component classes, [diagrams](docs/DESIGN.md#diagrams), [algorithm maps](docs/DESIGN.md#algorithm-maps-flowcharts) |
+| [Maintaining the content](docs/MAINTAINING.md) | Invariants, CI, [tools](docs/MAINTAINING.md#tools), interactive runners, traps that cost real time, deploying |
 
 **Companion:** [Credit Scorecard Sandbox](https://yaksh-patel.github.io/credit-scorecard-sandbox/)
 — an interactive build-and-operate scorecard covering the ground in Credit Risk & Scorecards,
 ML System Design and Responsible AI & Fairness.
 Those topics link into the relevant panel; the sandbox links back to the theory.
 
----
-
-## Adding or editing a topic
-
-### To edit content
-
-Open the topic's file in `topics/`. Each one is a standalone HTML fragment whose root is
-
-```html
-<section class="section" id="sec-<id>"> … </section>
-```
-
-The `sec-<id>` must match the topic's `id` in the manifest — the router looks the section
-up by that. Use the component classes below; don't add page-level `<style>` blocks.
-Card titles are sentence case ("Why soft labels are better"); keep capitals for names,
-acronyms and products.
-
-Reading times in `topics.js` are computed, not guessed: after a sizeable edit (or a new topic)
-run `python3 tools/reading_times.py` (dry run) and `--apply`. It counts the page's words at
-216 wpm, with an allowance for each formula and figure; home's path totals add these up.
-
-### To add or move a topic
-
-1. Write `topics/NN-slug.html` with `<section class="section" id="sec-<id>">` (any number
-   prefix will do).
-2. Add one entry to **`assets/js/topics.js`** — the single source of truth — at its place in
-   the reading order (or move an existing entry there):
-
-```js
-{ id: 'myid', num: '99', title: 'Full Title', blurb: 'One line for the home card',
-  short: 'Sidebar Label', file: 'topics/99-slug.html', time: 12,
-  prereqs: ['linalg'] },
-```
-
-3. Run `python3 tools/renumber.py` (dry run), then `--apply`. It sets every `num` from its
-   position (maps continue after the last topic), `git mv`s each file to `<num>-<slug>.html`
-   and rewrites its `file:`, and fixes prose cross-references of the form `<num> <Title>`
-   ("Derived in 13 Support Vector Machines"). A new topic gets a new id; existing ids never
-   change.
-
-That's it. The sidebar, home grid, learning-path map, search index, prev/next order,
-progress total and breadcrumbs are all derived from that array. **Nothing else needs
-editing** — the previous version required the same topic to be declared in four separate
-places (sidebar markup, `TOPIC_FILES`, `TOPIC_META`, `TOPIC_NAMES`) plus twice more in the
-home page, and one topic had already fallen out of sync and become unreachable.
-
----
-
-## Architecture
-
-```
-index.html                 shell only: sidebar frame, topbar, palette, icon sprite
-assets/style.css           the whole design system (tokens at the top)
-assets/prism-theme.css     Prism token colours and the <pre> block only (lazy-loaded, so it
-                           must not restyle runners, inline code or KaTeX: style.css owns those)
-assets/js/
-  topics.js                SOURCE OF TRUTH: groups, topics, metadata
-  app.js                   router, generated nav, search, progress, TOC, pager, motion
-  lazy.js                  on-demand loaders for the heavy third-party deps
-  frame.js                 topic page frame: Read-first chips, Related links, Check-yourself reveals
-  deep.js                  folded derivations; opens a fold a search hit lands in; the fold rule
-  paths.js                 the active reading path (`ml-guide-path`): set on home, read by the
-                           Continue tile and the end-of-topic button
-assets/codemirror-init.js  editor for the interactive runners (lazy)
-topics/00-home.html        header, tiles, tab strip and panel mount points (hero art, tiles,
-                           paths, map, grid and progress rows are generated by app.js from
-                           topics.js GROUPS and PATHS)
-topics/NN-*.html           one fragment per topic
-```
-
-### Loading
-
-Topics are fetched on demand and cached; the next topic is prefetched while you read the
-current one, and hovering a sidebar item warms it too.
-
-**Everything heavy is lazy.** The previous version loaded KaTeX, four Prism scripts,
-CodeMirror *and Pyodide* on every single page view — Pyodide being a multi-megabyte WASM
-runtime that then installed numpy and scikit-learn through micropip. Now:
-
-| Dependency | Loaded when |
-|---|---|
-| KaTeX | a topic that actually contains `$…$` math is opened |
-| Prism | a topic containing `language-*` code is opened |
-| CodeMirror | a topic containing `.code-runner` is opened |
-| Pyodide | you press **Run** — never before |
-| `assets/js/flow.js` | a topic containing a `.flow` (Algorithm Maps) is opened |
-
-Python packages are loaded on demand too, from the runner's `data-packages` attribute
-(default `numpy`). Every run used to install **scikit-learn via micropip** — by far the
-slowest step — even though no runner imported it.
-
-`assets/js/lazy.js` caches each loader in a promise, so nothing loads twice.
-
-### Search
-
-Full-text across every topic. The index is built by fetching all fragments in parallel,
-triggered either by opening the palette or by `requestIdleCallback` after first paint —
-whichever comes first. Previously the index only held topics you had already opened, so
-search on a fresh visit returned nothing.
-
-The index is per section: a topic's intro, each top-level card and each top-level figure,
-with the original text for display and a lower-cased copy for matching (block and cell
-elements are separated by a space, so table cells do not fuse). A hit reads "Topic ›
-Section" and opens the topic at that section (`{ kind, n }`: the n-th top-level `.card` or
-`.anim-wrap`). The empty palette offers Continue, the next three unread topics and recent
-searches.
-
-### Keyboard
-
-| Key | Action |
-|---|---|
-| `⌘K` / `Ctrl+K` / `/` | open search palette |
-| `↑` `↓` `↵` | move / open within the palette |
-| `j` / `→` | next topic |
-| `k` / `←` | previous topic |
-| `m` | mark current topic read |
-| `h` | home (also the logo) |
-| `←` `→` `Home` `End` | switch home tab (on the tab strip) |
-| `Esc` | close palette |
-
-Shortcuts other than `⌘K` / `Ctrl+K` ignore any key pressed with Alt, Ctrl or ⌘, so Alt+←
-(the browser's Back) and ⌘M / ⌘H never fire them.
-
-### Routing
-
-`go()` sets the tab title to "Topic · ML Atlas", moves focus to the page title (or to the
-section a search hit opened), and gives the topic divs heading roles (`markHeadings()`:
-page title 1, sections and part headings 2, cards in a `.g2` / `.g3` 3). Back and Forward
-restore the scroll position the topic had when you left it (sessionStorage); links and keys
-open topics at the top. An unknown hash shows "No topic called …" (a group id lists its
-topics); a failed fetch shows "Could not load this topic" with Retry. While a topic loads,
-its sidebar row is already marked and the progress line under the top bar sweeps.
-
-Home has four tabs, Paths · Map · All topics · Progress, with the state in the URL: `#home`
-(Paths), `#home/paths/<path id>`, `#home/map`, `#home/all`, `#home/all/<group id>`,
-`#home/progress`. Switching a tab, a filter chip, or following a link inside home replaces the
-history entry (tabs are views of one page, as in SQL Atlas), so Back leaves home; arriving from
-another page pushes. An unknown tab falls back to Paths and the URL is corrected. The tab strip
-follows the WAI-ARIA tabs pattern (← → Home End, roving tabindex). A deep link or reload of a
-tab keeps the page at the top; `#home/all/<group>` from a topic and `#home/paths/<id>` scroll to
-what they name. On home the top bar reads "Home › <tab>", named by the tab panel's own heading,
-so the Paths tab shows "Reading paths" (and "Reading paths · <path>" with a path open) while
-the strip keeps the short label. On a topic it reads
-"ML Atlas › Group › Topic": ML Atlas links home, the group opens All topics filtered to it (the
-label ellipsises from 1024 to 1199px, icon only below; phones hide the crumbs and the pager
-gets a Home / All topics in <group> row).
-
-**Reading paths.** A path card on home shows a five-stop window around where you are (Show all
-opens it; `#home/paths/<id>` arrives open). *Follow this path* stores the active path
-(`paths.js`, key `ml-guide-path`): the Continue tile then shows the path's first unread topic,
-and the end-of-topic button reads "Next on <path>: <topic>" and finishes at the path's card.
-The pager and `j` / `k` always keep book order. Algorithm Maps sit in a path right after their
-topic. A search hit inside a folded derivation or a Check-yourself answer opens it
-(`revealHit()` in deep.js).
-
----
-
-## Design system
-
-Tokens are defined twice at the top of `style.css` — `:root, [data-theme="dark"]` and
-`[data-theme="light"]`. **Change a colour there, never in a rule.** The theme is resolved
-by an inline script in `<head>` before first paint, so there's no flash of the wrong
-palette.
-
-The palette matches [yaksh-patel.github.io](https://yaksh-patel.github.io): cool ink
-neutrals, a signal-teal accent, Space Grotesk for display, IBM Plex Sans for body,
-JetBrains Mono for metadata only.
-
-### Layout
-
-| Token | Value | What |
-|---|---|---|
-| `--prose-w` | 720px | text column; text is centred in the article, tables start on its left edge and grow right |
-| `--wide-w` | 1080px | article column cap; figures, grids, runners and wide tables break out to it |
-| `--sb-w` | 248px | sidebar |
-| `--main-pad` | 32px | `.main` side padding (16px up to 768px) |
-| `--toc-w` | 208px | "on this page" rail, its own grid track at the far right |
-| `--toc-gap` | 40px | between article and rail |
-| `--fs-*` | 11 / 12 / 13 / 14 / 16 / 18 / 22 / 28 / 36 | type scale: `label` `meta` `caption` `small` `body` (`h3`) `lede` `h2` `title` `title-lg`; nothing readable under 11px |
-
-| Viewport | Sidebar open | Sidebar collapsed |
-|---|---|---|
-| ≥ 1440px | rail; article 880px at 1440 | rail |
-| 1200–1439px | **On this page** menu; article 968px at 1280 | rail |
-| 769–1199px | menu | menu |
-| ≤ 768px | sidebar is a drawer; menu | (same) |
-
-`.content-shell` is a grid: the article, plus the rail track when a topic has 4+ headings and
-the article would still have a wide tier beside it (table above). Otherwise the rail becomes
-the top bar's **On this page** menu. Up to 768px the sidebar is a drawer opened from the top
-bar's menu button; up to 560px the top-bar buttons are icon-only and figures go edge to edge.
-From 769 to 1023px with the sidebar open, the top bar also goes icon-only (On this page,
-Mark read; the reading time hides) so the topic title keeps room. The rail is sticky with
-`margin-bottom: -96px`, so on short screens it is never pushed under the top bar; a rail
-taller than the screen scrolls inside itself.
-Nothing in the article can reach the rail, and `tools/layout_check.mjs` asserts it (run it
-with `--sidebar collapsed` too). `#topic-container` is a size container (`article`): `.g2` /
-`.g3` take as many columns as fit at 380 / 280px a card (at most 2 / 3), a lone last card
-spans the row, and a `.g2` holding a table goes one column under 900px.
-
-Tables are wrapped in a `.tbl-wrap` scroller by `enhance()` (a focusable, labelled region):
-cells keep a 9ch minimum (26ch for long cells, `.tbl-long`), the first column stays in view
-while scrolling, numeric columns (`.tbl-num`) are right-aligned with tabular figures.
-A header row's empty top-left cell is `<td class="tbl-corner"></td>`, never an empty `<th>`
-(axe empty-table-header): style.css makes it look like the header cells, and `wrapTables()`
-counts it as a header cell. A `<th>` whose only content is maths needs words for screen
-readers: `<span class="sr-only">…</span>` plus the KaTeX in `<span aria-hidden="true">`
-(axe reads no text from `<math>`; the region name skips the hidden part). `.tbl-fit` tables
-narrow their cell gutters to 6px at ≤ 380px so they fit at 360.
-
-A top-level `.card` is an **open section**: no box, a number from a CSS counter, a hairline
-above. A `.card-title` directly in the section (not in a card) is a **part heading** that
-groups the sections after it (mono uppercase with a trailing hairline, neutral colour).
-
-### Group colour and icons
-
-Each group has a colour. Any element with `data-group="<group id>"` gets `--grp`, `--grp-bg`
-and `--grp-bd` (style.css §1). app.js sets it on `.main` for the current topic, on each sidebar
-group and on each home group, so section numbers, the rail marker, captions, progress bars and
-the Run button all follow the topic's group. Callout colours stay semantic.
-
-| Colour | Groups |
-|---|---|
-| blue | Maths & Statistics |
-| amber | Evaluation & Experimentation, Applied Domains |
-| green | Classical Models, Trees & Ensembles |
-| cyan | Data, Tuning & Interpretation; Production & Governance |
-| purple | Neural Network Foundations, Deep Learning Architectures |
-| accent (teal) | Language Models & the LLM Era, Algorithm Maps, home |
-| neutral (`--text2`) | Reference |
-
-Neighbours in the sidebar never share a colour except the two related pairs (green, purple).
-Red is kept for callouts. Long group names wrap to a balanced second line in the sidebar
-(two lines at most) instead of an ellipsis.
-
-Group icons are `<symbol>`s in the sprite at the top of `index.html` (24px viewBox, 1.5px
-line). A group's `icon:` in `topics.js` is the symbol id, `i-g-<group id>`; add the symbol with
-the group. Classical Models is axes with a fitted line, Trees & Ensembles a branching node,
-Evaluation a gauge, Data/Tuning three sliders, Language Models a chat bubble with a sparkle.
-No emoji in the shell.
-
-### Motion
-
-All of it is an enhancement: content is visible without JS, and none of it runs under
-`prefers-reduced-motion` or without IntersectionObserver (`MOTION` in app.js).
-- Blocks that start below the fold get `.rv`, then `.rv-in` as they scroll in (fade and
-  rise 12px, once). `backwards` fill only, so hover transforms still work afterwards.
-- The rail's `.toc-marker` slides to the active entry.
-- The theme switch grows the new theme as a circle from the toggle (a view transition,
-  `toggleTheme()`), with `.theme-switching` turning colour transitions off while it runs;
-  the sun and moon cross-fade with a turn. Instant without `startViewTransition`.
-- Home: the tiles rise in turn, the progress ring counts up and the group bars grow; the tab
-  underline slides to the chosen tab; a panel rises in with its cards staggered (and the map's
-  read stops fill in order) the first time it shows in a visit, then quickly (160 ms) after;
-  a path card opened from its tile flashes once, the next stop on a path breathes three times;
-  following a path slides the new topic into the Continue tile; the hero network animates
-  and pauses off screen (still frame under reduced motion).
-- Topic frame: the tldr's edge draws in and its bullets stagger; Check-yourself answers and
-  derivation folds open smoothly (`::details-content` height) where supported, and snap open
-  elsewhere or under reduced motion. Closing a long fold from its end button keeps the text
-  after it still while the fold shrinks, so the summary slides back into view. Read-first
-  chips stagger in; on phones they are one scrolling row with edge fades.
-- Maths, tables and phone figures that scroll sideways fade the edge with more behind it
-  (`.xs-l`/`.xs-r`, `scrollHints()`); a table's sticky first column takes a rule instead of
-  the left fade.
-
-### Component classes for topic content
-
-| Class | Use |
-|---|---|
-| `.card` + `.cb .cg .ca .cr .cp .cc` | a top-level card renders as an open section (numbered heading, rule above, no box); inside `.g2`/`.g3` it is a light card and the colour class becomes its top edge |
-| `.card-title` `.card-body` | inside a card. A `.card-title` directly in the section is a part heading |
-| `.box` + `.story .ideal .mem .warn .info .tip` | callout; label goes in `.bl`, with no emoji (CSS draws the icon). `.mem` renders as a pull-quote |
-| `.g2` `.g3` | two / three column grids, sized by the article container (one column when narrow) |
-| `.bul` `.num` | styled `ul` / `ol` |
-| `.tbl` | table: no box, hairline rows, starts on the text's left edge, as wide as its content (never narrower than the text column, never past the article); scrolls sideways in its `.tbl-wrap` when it must |
-| `.formula` `.math-formula` `.formula-block` | maths and pseudo-code blocks |
-| `.tag` + `.tb .tg .ta .tr .tp .tc` | inline pills |
-| `.cgrid` `.ch` `.cg-cc` `.ctp .ctn .cfp .cfn` | confusion-matrix grid |
-| `.anim-wrap` `.anim-title` | figure panel for an inline SVG diagram; the title shows as a caption below it |
-| `.code-runner` | interactive Python block; `data-packages="numpy,pandas"` declares what Pyodide must load |
-| `.sec-desc` | under the page title: **one** hook sentence, at most 30 words; anything it would list belongs in the tldr |
-| `.tldr` > `.tldr-h` + `ul` | "In 30 seconds", right after `.sec-desc`: 3–4 one-line bullets (what it is, the one idea, when to use it, the trap). Inline maths is fine; avoid inline `\frac` |
-| `.card.check` > `ol.qa` > `li` > `.qa-q` + `details.qa-a` > `summary` + `.qa-body` | "Check yourself", the last top-level card: 3–5 understanding questions, each answer behind a native reveal. frame.js flips the summary text and adds a Show all button |
-| `aside.related` > `.rel-h` + `ul.rel-list` > `li` > `a.rel-link` (empty) + `.rel-why` | "Related", the last block: 3–4 links (smoke enforces it) to canonical homes, the topic's Algorithm Map first. frame.js fills "num Title" and the group colour; `.rel-why` is a short, specific reason |
-| `nav.read-first` / `.rf-chip` | generated by frame.js from `prereqs`, plus a dashed "See it as a map" chip (`.rf-map`) when Related links an Algorithm Map; never written by hand. Related is also listed in the rail and the phone menu |
-| `details.deep` > `summary` + `.deep-body` | folded optional steps (a derivation, a worked example) inside a top-level card, never around one; the result stays visible above it. The summary is plain text starting "Show …" (deep.js swaps it to "Hide …"). No figures or runners inside. A search hit inside opens it; it prints open. **Fold rule** (contract in deep.js): fold only worked steps, never a definition or a result; nothing under ~250 px open at 1440; at most two per card and about four per topic; labels ≤ 34 characters after "Show". A body over 400 px gets a "Hide …" button at its end (`closeAtEnd`) |
-
-Every topic carries a diagram and a worked code example. The diagrams share one
-visual language (L-shaped axes, mono micro-labels, the same six semantic hues),
-so they read as one guide rather than 55 unrelated illustrations. Draw new ones
-with the legacy palette hexes — section 8 of `style.css` maps those onto the
-live tokens, so a diagram follows both themes for free.
-
-### Diagrams
-
-Every `.anim-wrap` figure but one (A/B Testing's power explorer, script-built) is drawn by a module in `tools/figures/` with the kit in
-`tools/figkit.py`, and swapped into its topic by `python3 tools/figures/build.py <module>`
-(only the `<svg>` changes; wrapper and caption stay). **Edit the module, never the SVG in the
-topic file**: CI runs `build.py --verify`, which fails when the two differ. A module is
-`f_<topic id>_<n>.py` with `TARGET = ('<topic id>', n)` (the n-th `.anim-wrap`, from 0); it
-names the topic by id, never by number, so renumbering cannot break it.
-
-- Canvas 560 wide (up to 640). app.js renders at most 1.45 px per unit, so every figure's text
-  comes out the same size; labels are 10 / 9 / 8.5 units.
-- Draw geometry first, then labels with `Fig.label()` / `Fig.along()`: they take the first spot
-  clear of every label, line and edge. `Fig.check()` fails a figure whose text touches any of
-  them; `tools/figure_lint.mjs` checks the rendered page (clipped or overlapping labels).
-- Direct labels, no legend boxes; at most one takeaway line inside the figure.
-- Arrows: one fixed-size head (`markerUnits="userSpaceOnUse"`), stopping short of the target.
-- Colours: red = error / bad, green = correct / total, blue = primary series, amber = the thing
-  to look at, purple = secondary.
-- **Correctness first.** The 2026 figure revamp found many figures contradicting their own
-  prose or code (wrong signs, hand-drawn curves with impossible numbers, mislabelled axes);
-  what was wrong and why is recorded as "History:" in each module's docstring. Check a new
-  figure against the text and code it sits next to, and when a number can be computed, compute
-  it (several modules run the topic's own code).
-- **Motion** is SMIL on one shared clock (`figkit.Anim`) with one easing. Set `Fig.still` to a
-  time whose frame shows the whole picture: under `prefers-reduced-motion` app.js freezes the
-  figure there, and it pauses animated figures while they are off screen.
-- **Interactive figures** draw their static frame with a module and keep only the moving parts
-  in their script; controls and readouts use `.fx-controls`, `.fx-chip`, `.fx-read`, `.fx-note`.
-- Each SVG's `<defs>` ids are prefixed per figure at load time, because loaded topics stay in
-  the page and duplicate ids (37 topics once shared `#ah`) make arrowheads vanish.
-- **Phones:** a figure drawn below 85% of its design size gets an expand button that opens it
-  full-screen, pannable and pinch-zoomable; the real SVG moves there and back.
-
-### Algorithm maps (flowcharts)
-
-The *Algorithm Maps* group holds one big flowchart per page. A map is **HTML, not an SVG
-figure**: every box is a real element (selectable text, KaTeX maths), and
-`assets/js/flow.js` draws all the arrows in one SVG layer from the boxes' measured
-positions. A ResizeObserver redraws whenever anything moves (resize, browser zoom, maths
-or fonts arriving), so an arrow cannot come loose from its box at any zoom.
-
-- **Zoom:** the bar above each map has −, %, +, Fit (whole chart on screen) and Full
-  screen (Esc leaves). The canvas is laid out at its natural width (at least 600px, or
-  `data-min` on the `.flow`) and scaled with a transform, so text is re-rendered, never
-  stretched. Narrower than that (phones), it starts fitted to the width. ⌘/Ctrl + wheel and
-  trackpad pinch zoom around the pointer; dragging the background pans with a mouse.
-- **Markup:** `.fl-stack` (vertical, arrows go in its gaps), `.fl-loop` + `.fl-loop-h`
-  (loop with side gutters for loop-back rails; loops nest), `.fl-zone` + `.fl-zone-h`
-  (a band that groups steps), `.fl-branches` (two columns under a gate), `.fl-row` of
-  `.fl-lane` / `.fl-lane-main` (parallel lanes). Boxes: `.fl-node`, `.fl-node.fl-term`
-  (start/end), `.fl-node.fl-mini`, `.fl-gate` (decision hexagon), `.fl-note` (inside a stack it
-  is a callout in the right half, beside the arrow, not a step); inside them
-  `.fl-k` kicker, `.fl-t` title, `.fl-b` body, `.fl-f` formula, `.fl-ex` worked numbers,
-  `.fl-tag` pill. `data-tone` = blue / green / amber / purple / red / cyan on any of them.
-- **Edges** are declared, never drawn: `<div class="fl-edges" hidden><i data-e="from to"
-  data-route="v|side|rail" data-rail="loop-id" data-side="l|r" data-label="Yes"
-  data-tone="amber" data-dash="1"></i></div>`. `v` goes bottom → top with an elbow (fan-outs
-  turn near the source, fan-ins near the target); `side` leaves a gate's point; `rail` runs
-  in a loop's gutter and enters the target's side (one rail per gutter per loop).
-  Ids are page-unique (prefix them: `xg-`, `rf-`).
-
-### A note on diagram colours
-
-The inline SVGs across the topic files carry hardcoded hexes from the original dark
-palette. Section 8 of `style.css` maps those 15 values onto the current design tokens, so
-the diagrams now follow **both** themes — previously they were dark-only with a light-mode
-patch. New diagrams can keep using the same hexes and they will be remapped too.
-
----
-
-## Running locally
-
-Any static server works; the topic fetches need HTTP, not `file://`.
-
-```bash
-python3 -m http.server 8000     # then open http://localhost:8000
-```
-
-## Maintaining the content
-
-The 55 topics were rewritten over 20 batches; the working notes lived in
-`REVAMP-PLAN.md`, now deleted. What follows is the part worth keeping — the
-invariants, the tooling, and the traps that cost real time to find.
-
-### Invariants
-
-- Root element stays `<section class="section" id="sec-<id>">`, one per file, and the
-  id must match `topics.js` — the router looks the section up by it.
-- `div`/`section` balanced and `$$` paired. `tools/check_topics.py` verifies both with
-  a real HTML parser, not a line count.
-- No page-level `<style>` blocks in topic files. `assets/style.css` owns styling.
-- Diagram colours use the legacy palette hexes (`#5ba4fb`, `#22d3a0`, `#f5a623`,
-  `#f06767`, `#b97cf8`, `#4e5a7a`, `#1a1f2e`, `#2e3a58`…), which section 8 of
-  `style.css` remaps onto the live tokens. `tools/svgkit.py` draws in that vocabulary.
-- Topic metadata lives **only** in `assets/js/topics.js`.
-- `{{` and `{%` are fine now that `.nojekyll` exists, but keep them inside
-  `<pre>`/`<textarea>` — there is a dbt snippet in Data Engineering for ML (`pipelines`).
-
-### CI
-
-`.github/workflows/validate.yml` runs every check below on push and on pull request, as five
-parallel jobs (static Python checks, layout with the sidebar open, layout collapsed, a11y, and
-the other browser checks), so the slowest job (layout, ~5 min) bounds the run. The node jobs
-share their setup steps by YAML anchor (`*node`, `*nodecheck`). Each job's log is visible only
-to a signed-in user. A page-load timeout is not "runner load" until proven: the a11y timeout
-on xgbflow@390 (v2.1, v2.2) was a real redraw loop on the maps under reduced motion (the
-reduced-motion rule gave every element a .01ms transition), and a retry could not fix it
-(v2.3.1; `tools/idle.mjs` now checks for it; `--cpu 8` imitates the runner locally).
-**Each tool exits non-zero on failure**, and that was verified the only way it can be —
-by deliberately introducing each class of break and confirming the build goes red:
-an unclosed `<div>`, a malformed `.bl` label, a deleted diagram, a `→` inside
-`\text{}`, a bad inline formula, and a renamed section id. Before this existed all six
-of those passed silently, because four of the tools printed their findings and still
-exited 0.
-
-If you add a tool, give it an exit code and prove it fails. A green check that cannot
-go red is worse than no check.
-
-### Tools
-
-| Path | Does |
-|---|---|
-| `tools/check_topics.py` | structural validation. `--all` or named topics |
-| `tools/assets.py` | asset accounting vs a baseline commit, matching each topic by its section id (not its file name); a table is a `class="tbl"` or `class="tbl …"` (cell classes like `tbl-corner` do not count); `blocks()`, `codecard()` |
-| `tools/check_css_hooks.py` | every class the JS adds must be matched by a CSS rule — catches dead class hooks, which no smoke test can see |
-| `tools/audit_markup.py` | full tag balance, `.bl` labels, depth-matched boxes, `$` in prose |
-| `tools/kxstrict.mjs` | renders every `$$` block under KaTeX `strict:'error'` |
-| `tools/kxinline.mjs` | same for inline `$…$`, per text node — the display check misses these |
-| `tools/svgkit.py` | the original SVG vocabulary (figures drawn before the figure revamp) |
-| `tools/figkit.py` | v2 drawing kit: 560 canvas, three text sizes, direct labels, colour markers; `Fig.check()` rejects overlapping or off-canvas text |
-| `tools/figures/` | one module per redrawn figure, `f_<topic id>_<n>.py`: `TARGET = ('<topic id>', n)`, `draw()`. `build.py` finds the topic's file by id and swaps the figure into its Nth `.anim-wrap`, keeping wrapper and caption. `--check` writes nothing |
-| `tools/figure_lint.mjs` | real-browser figure check: labels cut off by the viewBox, labels printed over each other, render scale per figure. Text over lines is not detected; look at the figure |
-| `tools/reading_times.py` | sets every `time` in `topics.js` from the page's words (÷ 216 wpm; formulas and figures get an allowance); dry run unless `--apply` |
-| `tools/renumber.py` | sets every topic's `num` and file name from its position in `topics.js` and fixes `<num> <Title>` prose cross-references; dry run unless `--apply` |
-| `tools/topicmap.py` | reads `topics.js` from Python: `manifest()`, `file_for(id)`, `id_of(file)`. Tools look topics up by id here, never by a hard-coded file name |
-| `tools/run_runners.py` | executes the code inside every `.code-runner` and fails if any errors |
-| `tools/smoke.mjs` | jsdom smoke test: boots the app, renders home, navigates, then asserts 57 invariants — sidebar/home/map counts against the manifest, the app globals, pager and TOC, that **every** topic in `topics.js` resolves to a file with a matching `id="sec-<id>"`, the home tabs, URL state, paths and breadcrumb, the topic frame on every page (tldr, Check yourself, Related; Related only on maps), Read-first chips against prereqs, that folds sit inside a top-level card, the sidebar percentage, the two-step Reset, Related in the rail, and the end-of-topic button with and without an active path |
-| `tools/interact.mjs` | real-browser home check (`node interact.mjs <repo> [width]`, CI runs 1440 and 390): tabs and URL state, Back / Forward, path windows and Follow, the breadcrumb, two-step Reset, deep links that must not scroll, once-per-visit tab motion |
-| `tools/deepcheck.mjs` | real-browser fold check (`--pages calc,backprop,xgb`): folds start closed, label swaps, nothing overflows once open, the close-at-end button (≤ 3 px drift, focus back on the summary), search hits open the right fold, print opens them all |
-| `tools/flowshot.mjs` | real-browser Algorithm Map check, six maps × 1440 / 1024 / 820 / 390: F1 boxes overlap, F2 content overflows its box, F3 a display formula wider than its box (from drawn glyphs; flow.js shrinks to 80% first), F4 an edge label on a box, F5 an edge through a box that is not its end, F6 every declared edge drawn, F7 the map starts fitted |
-| `tools/idle.mjs` | real-browser "goes quiet" check: the six maps × 360 / 390 / 600 / 820 / 1024 / 1440, each with and without reduced motion; after load + 3 s, main-thread tasks over a 2 s window must stay under 5% and layout run ≤ 2 times. Catches ResizeObserver redraw loops (v2.3.1: the reduced-motion rule turned every map redraw into transitions). `--cpu N` throttles Chrome to imitate the slower CI runner (use a longer `--settle` with it). A failing page is traced for 1 s more and the log names what keeps resizing and which attributes are rewritten, since CI logs need a sign-in. ~2 min |
-| `tools/a11y.mjs` | axe-core (WCAG 2.0–2.2 A/AA + best practice) over home's four tabs, all 64 pages and four states (palette, Reset armed, drawer, full-screen map) at 1440 / 390, light and dark; fails on serious / critical. `ALLOW` holds commented false positives, `KNOWN` real problems pending in another file; both fail when an entry goes stale. A page whose load or tab setup throws (the browser context included) gets one retry in a fresh context (printed as `retried`); a second failure fails. ~3 min |
-| `tools/layout_check.mjs` | real-browser layout check (puppeteer-core + installed Chrome; serves the repo itself). 22 pages (home's four tabs, one topic per group plus Explainability, the six maps) × 8 widths (390–2560, incl. 768 / 820 / 1024) × 2 themes, folds opened: no sideways scroll, nothing under the "on this page" rail, prose width, rail/dropdown by breakpoint, and A5: the home tab and panel match the route, the tab strip is on the first screen from 1280, no panel over 1.5 screens from 1440; A6 the topic top bar is one row and the title keeps ≥ 120 px. A rail pass (`--heights 700,800,900`, `--rail-pages`) on the longest rails: A7 rail on screen, A8 its contents reachable, A9 the highlighted entry in view. `--expect-fail` marks known gaps, and an entry that starts passing everywhere fails the run. `--shots DIR` saves screenshots |
-
-The `.mjs` tools need jsdom, katex and puppeteer-core, which are not vendored:
-
-```bash
-mkdir -p /tmp/domtest && cd /tmp/domtest && npm init -y >/dev/null && npm i jsdom katex puppeteer-core@24.10.0 axe-core --silent
-cp <repo>/tools/{smoke,kxstrict,kxinline,layout_check,interact,deepcheck,figure_lint,flowshot,idle,a11y}.mjs .
-node smoke.mjs <repo>      # expect: 57/57 checks passed
-node kxstrict.mjs <repo>   # 195 display formulas: 0 failures, 0 strict warnings
-node kxinline.mjs <repo>   # 377 inline formulas: 0 failures, 0 strict warnings
-node layout_check.mjs <repo>   # ~5 min; same flags as CI
-```
-
-Install those deps **outside** the repo, as above. A `package.json` at the repo root
-breaks module resolution for `tools/*.mjs`; `.gitignore` covers it, but the simplest
-fix is not to create one there.
-
-Also **run the code cards**. Every worked number in the prose should be one a reader
-can reproduce, so extract a topic's `language-python` block and execute it in a
-throwaway venv. This repeatedly caught numbers that no validator would see — a
-printed vector computed a different way from the prose, a sample-size table using a
-different formula than its own code card.
-
-### Interactive runners
-
-26 topics carry a live editor rather than a static block: every example whose imports stay
-within numpy and the standard library. Adding more is a `data-packages` change — Pyodide
-ships scipy, pandas and scikit-learn as native wheels, so `data-packages="pandas"` on the
-runner is all a pandas example needs.
-
-The editor's accessible name is the textarea's ("Python code, editable", set by
-`initRunners()` in app.js, so it survives without CodeMirror); `codemirror-init.js` puts it
-and an sr-only "Escape, then Tab" hint (`<runner id>-hint`) on `.cm-content` through
-`EditorView.contentAttributes`, so the editor is named from its first paint.
-
-`tools/run_runners.py` executes all of them in CI. That check exists because a runner
-promises "press Run and it works" and nothing else in the toolchain ever opens one — which
-is how Linear Algebra shipped an assertion that had never been executed, comparing a
-covariance spectrum against the SVD of **uncentred** data. It runs under CPython + numpy
-rather than Pyodide, so it is a tight proxy, not a guarantee; keep runners to numpy and the
-stdlib and it stays tight.
-
-### Traps that cost real time
-
-- **A class hook with no CSS rule fails silently.** `codemirror-init.js` set
-  `cm-active-runner` to hide the raw `<textarea>` once the editor mounted, and no rule ever
-  matched it — so every runnable block showed its code twice, both copies editable, and only
-  the CodeMirror copy was the one `runCode()` read. jsdom applies no stylesheets, so no smoke
-  test could see it. `tools/check_css_hooks.py` now covers it. Note the textarea must stay
-  visible when CodeMirror does *not* mount, because `runCode()` falls back to reading it.
-
-- **Asset retention.** Rewrite prose *around* diagrams, code cards and tables; never
-  retype them. Use `blocks()` from `tools/assets.py`, never a hand-rolled regex —
-  wrappers carry `style` attributes (`06-bias-variance`), a widget's `<script>` can sit
-  *outside* its wrapper div (`09-confusion-roc`), and `code-runner\b` also matches
-  `code-runner-header`, which silently duplicated a header. Then check with
-  `python3 tools/assets.py 13a1cf4 <topics…>` — **any count going down is a lost asset,
-  not a simplification.** Do not "fix" `counts()`: it deliberately counts raw string
-  occurrences, so `runner=2` for a single widget is correct.
-- **`check_topics.py` only tracks `div` and `section`.** A stray `</tt>`, an unclosed
-  `<th>`, a malformed `.bl` label — none of it is caught, because the parser watches
-  only the two tags the router depends on. Run `tools/audit_markup.py` alongside it,
-  never instead of it. Note a `.bl` label that swallows its closing tag still leaves
-  the divs *balanced*, so `check_topics.py` reports ok.
-- **Unsupported Unicode inside `\text{}`.** KaTeX's text mode rejects `×`, `→`, `←`,
-  `÷`, `≤`, `≥` and friends. Close the text group and emit `\times` / `\rightarrow` in
-  maths mode. Em and en dashes are fine. Check with `strict:'error'`, not the default,
-  which only warns.
-- **Dollar amounts in prose rendering as maths.** KaTeX matches `$…$` within a *single
-  text node*, so two `$` in one sentence render as inline maths. Wrap each amount in its
-  own element so each `$` sits in its own text node. Scan with an HTMLParser pass over
-  text nodes — a line-based grep both misses these and false-positives on multi-line
-  `$$` blocks.
-- **Maths rendered as raw LaTeX.** `looksLikeMath` in `lazy.js` used to require both `$`
-  on one line; display maths spans newlines. Fixed — don't reintroduce it.
-- **Content overlapping the "on this page" rail.** Grid/flex children default to
-  `min-width: auto`, so a wide KaTeX block pushes its column past the container. Fixed
-  with `min-width: 0` on card/grid containers plus `overflow-x: auto` on `.katex-display`.
-  Since the visual revamp the rail also has its own grid track (`.content-shell`), so
-  content cannot reach it at all; `layout_check.mjs` A2 asserts it.
-
-### Deploying
-
-- **Push once per batch.** GitHub Pages cancels an in-progress build when a new one
-  starts; three rapid pushes once cancelled each other and a whole commit never
-  deployed. It looked like CDN lag, but the build had been cancelled.
-- **`.nojekyll` is required and present.** This is a plain static site; the default
-  Jekyll build was pure overhead and slow enough for pushes to collide.
-- **Fragments are CDN-cached for 600s.** A topic can serve old content for ten minutes
-  after a successful deploy. To verify content immediately check
-  `raw.githubusercontent.com`, not the Pages URL.
-- Check a build with
-  `curl -s "https://api.github.com/repos/Yaksh-Patel/ml-guide/actions/runs?per_page=3"`
-  and parse with `json.load(f, strict=False)` — the payload contains control characters
-  that strict JSON rejects.
-
----
-
-## Progress storage
-
-Read state lives in `localStorage` under `ml-guide-progress-v2` — per browser, never sent
-anywhere. The key is unchanged from the previous version, so existing progress carries
-over. "Reset" in the home page's Progress tab clears it (two presses: the first arms it in
-place, with Cancel; no dialog). It keeps the active path.
-
-Other keys, all per browser: `ml-guide-last` (last topic opened, for home's "Continue
-reading"), `ml-guide-path` (the followed reading path, a `PATHS` id), `ml-guide-theme`, `ml-guide-sb` (sidebar hidden), `ml-grp-<group id>` (a group the
-reader opened or closed by hand; groups without one are open only while you read in them),
-`ml-guide-recent` (the last five searches that opened a result). Per tab, in sessionStorage:
-`ml-guide-scroll` (scroll position per topic, for Back).
+<p align="center">
+  <sub>Also by me:
+  <a href="https://yaksh-patel.github.io/sql-atlas/">SQL Atlas</a> ·
+  <a href="https://yaksh-patel.github.io/case-atlas/">Case Atlas</a> ·
+  <a href="https://yaksh-patel.github.io">yaksh-patel.github.io</a></sub>
+</p>
