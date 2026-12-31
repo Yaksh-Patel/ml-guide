@@ -4,7 +4,7 @@
 One figure = one module in tools/figures/ with TARGET = (topic id,
 figure index) and draw() -> Fig. `python3 tools/figures/build.py` renders it
 and swaps it into that topic's Nth .anim-wrap, keeping the wrapper and the
-caption. Rules are in README → Design system → Diagrams; in short:
+caption. Rules are in docs/DESIGN.md → Diagrams; in short:
 
   * Canvas 560 wide (up to 640 if the content needs it). app.js renders at
     most 1.45 px per unit; a 560 canvas gets ~1.36 at 1440 with the rail, so

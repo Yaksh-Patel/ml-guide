@@ -20,7 +20,7 @@
    Routes (data-route on an edge): v (default: bottom → top, with
    an elbow), side (from a gate's left/right point, across, down),
    rail (out to a loop's gutter, along it, into the target's side).
-   README → Algorithm maps has the markup contract.
+   docs/DESIGN.md → Algorithm maps has the markup contract.
    ========================================================== */
 
 const $  = (s, r = document) => r.querySelector(s);

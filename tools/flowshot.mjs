@@ -1,7 +1,7 @@
 // flowshot.mjs: real-browser checks for the Algorithm Maps (flow.js flowcharts).
 //
 // A map is HTML boxes plus one SVG layer of arrows that flow.js draws from the
-// boxes' measured positions (README → Algorithm maps). Neither jsdom nor
+// boxes' measured positions (docs/DESIGN.md → Algorithm maps). Neither jsdom nor
 // layout_check can see whether two boxes land on each other or an arrow runs
 // through a box, so this drives the installed Chrome via puppeteer-core and
 // measures each map as drawn, at its starting zoom.
@@ -24,7 +24,7 @@
 //   F6  every declared edge is drawn (data-e on .fl-edges > i ↔ data-e on .fe), and
 //       flow.js logged no "flow: missing node / rail" warning
 //   F7  the map starts fitted to its frame: no wider than the view (phones start
-//       fitted to the width, README → Algorithm maps)
+//       fitted to the width, docs/DESIGN.md → Algorithm maps)
 //   JS  no page errors
 //
 // Default widths: 1440 (desktop, sidebar open, article 880px); 1024 (the article is

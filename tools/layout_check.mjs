@@ -60,7 +60,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
 
-// ---- design contract (keep in step with README → Design system → Layout) --
+// ---- design contract (keep in step with docs/DESIGN.md → Layout) --
 const PROSE_W = 720;            // max text column width
 const TOC_MIN_W = 1440;         // viewport width from which the rail shows (sidebar open)
 const TOC_MIN_W_COLLAPSED = 1200; // the same with the sidebar collapsed

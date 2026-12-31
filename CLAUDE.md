@@ -9,8 +9,9 @@ giving the owner the exact prompt for the next one, and put it in STATUS.md too.
 Static site (no build step), GitHub Pages. 58 topics + 6 Algorithm Maps in 12 groups, one
 fragment each in `topics/`, router in `assets/js/app.js`, the **only** topic manifest in
 `assets/js/topics.js`, the whole design system in `assets/style.css` (tokens at the top).
-README has the full architecture, invariants, tools and traps. Read the relevant README
-section before touching that area.
+Architecture is in `docs/ARCHITECTURE.md`, the design rules in `docs/DESIGN.md`, invariants, tools
+and traps in `docs/MAINTAINING.md`, and adding content in `docs/CONTRIBUTING.md`. Read the relevant
+one before touching that area.
 
 ## Rules that bite
 - Topic root stays `<section class="section" id="sec-<id>">`, matching `topics.js`.

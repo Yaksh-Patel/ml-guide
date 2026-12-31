@@ -1221,7 +1221,7 @@ hr.div { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
    Nodes are HTML (real text, KaTeX maths); flow.js measures them and
    draws every arrow in one SVG layer (.flow-edges), and scales the
    canvas for zoom. Tones: data-tone on a node, loop, zone, lane or edge
-   sets --t / --t-bg / --t-bd. README → Algorithm maps. */
+   sets --t / --t-bg / --t-bd. docs/DESIGN.md → Algorithm maps. */
 .flow, .flow [data-tone], .flow-edges .fe { --t: var(--text3); --t-bg: var(--bg3); --t-bd: var(--border2); }
 .flow [data-tone="blue"],   .flow-edges [data-tone="blue"]   { --t: var(--blue);   --t-bg: var(--blue-bg);   --t-bd: var(--blue-bd); }
 .flow [data-tone="green"],  .flow-edges [data-tone="green"]  { --t: var(--green);  --t-bg: var(--green-bg);  --t-bd: var(--green-bd); }
@@ -2610,7 +2610,7 @@ a.as-card:hover .as-name { color: var(--accent); }
 /* ═══ 8. LEGACY SVG COLOUR MAPPING ════════════════════════
    The inline diagrams across topics/*.html carry hardcoded
    hexes from the previous dark palette. Rather than rewrite
-   848KB of content, map those 15 values onto the current
+   848KB of content, map those 16 values onto the current
    tokens — so the diagrams now follow BOTH themes, where
    before they only had a light-mode patch.
    New diagrams can keep using these same hexes.
